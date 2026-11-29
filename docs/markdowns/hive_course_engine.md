@@ -34,7 +34,7 @@ Still open:
 - the skins' art (Gerold);
 - the course version's data (below).
 
-## What is built (2026-11-25, `hive.html`)
+## What is built (2026-11-25 to 11-29, `hive.html`)
 
 - **The nearby check.** It is asked before the prompt shows, and the screen does not rest while it asks. A no draws another sense, never the same one again that trip. It is saved as `checks: [{sense, nearby}]` and `declined: [{sense, why: 'nothing nearby'}]`.
 - **Turned-from senses.** "A different sense" saves `declined: [{sense, why: 'different'}]`, so a trip keeps what it turned from on the way.
@@ -43,7 +43,7 @@ Still open:
   - pick a length: a few breaths (15 s), about a minute, a few minutes (3 min), longer (7 min);
   - pick when: just now, within the hour, earlier today.
   - Home's word screen follows.
-  - The trip is saved with `told: true, est, when` and drawn dashed in both skins. Its detail says "logged afterwards".
+  - The trip is saved with `told: true, est, when` and drawn dashed in every skin. Its detail says "logged afterwards".
 - **Paths** (`?skin=paths`, or the "As paths" switch in the bar; prototype only). The same record, drawn as a park seen from above.
   - The house is doing, and each sense has a place (a glyph in its hue).
   - Each sense has its own lane (2026-11-26, Norm: paths to hearing ran through touch). The places stand on a fan around the house's door, one direction each, so a path to one place never crosses another place.
@@ -54,10 +54,15 @@ Still open:
   - Stays are scuffs in front of a bench by the house.
   - Tapping a place shows the words brought back from it, how often you were out there this week, and how often you turned from it.
   - Out walks a little way toward the offered place. Home draws the walk as it happens, then walks back.
+- **Harbour and Quilt** (built 2026-11-29 from a Fable agent's plan; on main). The bar's switch now cycles the four skins in course order (Harbour → Quilt → Hive → Paths), naming the next one; `?skin=harbour|quilt|hive|paths` opens one directly. Each skin is a row in one table (`SKIN`: brand, labels, renderer, the Out, Home and stay animations), so the controls and the record are shared.
+  - **Harbour.** Open water above a quay; the quay is doing. Each trip brings a boat in: the hull in its sense's hue with the sense's glyph, the sail as tall as the trip was long (capped at three minutes, like the honey), and the word as the boat's name while the boats are big enough. The fleet fans out from the quay, earliest nearest, and shrinks to fit; no basin, berths or walls are drawn. A trip logged afterwards has dashed lines. Senses turned from on the way fly as pennants at the masthead (up to two). Stays are faint ripples by the skiff, which rests on the quay and is the moving figure.
+  - **Quilt.** A quilt on a table, grown from one patch at the middle; the spool and needle are doing. Each trip is a patch: the sense's hue and glyph, an inner square as large as the trip was long (capped), and the word embroidered along the bottom while patches are large enough. Patches go on in rings, offset by half a patch row to row, so the edge is always ragged and there is no border or binding. A patch logged afterwards is basted on (dashed seam). A sense turned from on the way is a corner in its colour. Stays are darning stitches on a scrap by the spool. Home sews once round the new patch.
+  - Both show the whole record, as the comb does (Fable: a rolling window would make boats leave, which reads as loss). Past what fits at the smallest size (boats 16 px, patches 14 px; several hundred trips), only the newest are drawn; Your day lists every trip.
+  - Every skin's trip detail now adds the senses turned from on the way.
 - **The record** adds: trips logged afterwards, senses turned from, and taste or smell asked about with nothing nearby.
 - **The sample month** turns from touch more often than not, often asks again until sight or hearing comes up, sometimes has nothing to taste or smell nearby, and logs about one trip in eight afterwards. Its paths therefore show both kinds.
 
-Not built: Harbour, Quilt, the pull tap (week 3), any staging by week, and anything server-side.
+Not built: the pull tap (week 3), any staging by week (the set trip; showing each week's skin by course day), the day-28 view of all four, the Day 14 thread, Gerold's art, and anything server-side.
 
 ## The week-by-week plan, against the Quests
 

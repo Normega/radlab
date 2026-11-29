@@ -400,7 +400,7 @@ const now = () => Math.round(Date.now() + offset);
 const empty = () => ({ trips: [], stays: [], tight: {}, current: null, seenIntro: true, skin: null });
 let store = { ...empty(), seenIntro: false };
 // the same record, drawn as the hive or as paths (prototype: ?skin=, or the switch)
-const SKINS = ['hive', 'paths'];
+const SKINS = ['harbour', 'quilt', 'hive', 'paths'];   // the course's four weeks, in order
 let skin = SKINS.includes(Q.get('skin')) ? Q.get('skin') : 'hive';
 let busy = false;
 
@@ -483,7 +483,7 @@ function goOut(sense, instant) {
   if (instant || document.hidden) { showOut(); return; }
   busy = true;
   const back = () => { busy = false; if (store.current && !store.current.end) showOut(); };
-  if (skin === 'paths') walkOut(s, DIRT, back); else flyOut(SENSES[s].bright, back);
+  SKIN[skin].out(s, back);
 }
 
 // senses not to offer again on this trip: the one showing, and any with
@@ -555,7 +555,7 @@ function stayIn(instant) {
 function stayed(instant) {
   showHive(null);
   setStatus('Staying in, on purpose.', 12000);
-  if (!instant && !document.hidden) { if (skin === 'paths') walkToBench(); else hop(); }
+  if (!instant && !document.hidden) SKIN[skin].stay();
 }
 
 // ─── What tipped you off ────────────────────────────────────────────────────
@@ -881,18 +881,210 @@ function openPlace(sense) {
   el.hidden = false;
 }
 
-// one entry point for whichever skin is showing
-function render(hideLast) { if (skin === 'paths') renderPaths(hideLast); else renderHive(hideLast); }
+// ─── Harbour (week 1) ───────────────────────────────────────────────────────
+// Open water above a quay; the quay is doing. Each trip brings a boat in: the
+// hull in its sense's hue with the sense's glyph, the sail as tall as the trip
+// was long (capped, as the comb's honey is), the word as the boat's name. The
+// fleet fans out from the quay, earliest nearest; no basin, berths or walls
+// are drawn, so there is nothing to fill. Senses turned from on the way fly as
+// pennants at the masthead. Stays are ripples by the skiff, pulled up on the quay.
+const QUAY = 30;
+const HSLOTS = (() => {
+  const a = [];
+  for (let r = 0; r <= 40; r++) for (let c = -40; c <= 40; c++) {
+    const x = 2.6 * (c + (r & 1) / 2), y = 2.5 * r;
+    if (Math.abs(x) > 60) continue;
+    a.push({ x, y, k: Math.hypot(2 * x, y) });   // a fan about as tall as the water is high
+  }
+  return a.sort((m, n) => m.k - n.k || m.x - n.x);
+})();
+// fit the newest units into a box, shrinking to no less than `min`; past
+// that only the newest that fit are drawn (Your day still lists every trip)
+function fitSlots(slots, n, fit, min) {
+  let k = n, f = null;
+  while (k > 0) { f = fit(slots.slice(0, k)); if (f.u >= min || k === 1) break; k = Math.floor(k * 0.92); }
+  return { k, ...(f || { u: 0 }) };
+}
+function harbourLayout() {
+  const st = $('stage');
+  const W = st.clientWidth, H = st.clientHeight, n = store.trips.length;
+  const cells = new Array(n).fill(null);
+  const f = fitSlots(HSLOTS, n, (sl) => {
+    const minX = Math.min(...sl.map((q) => q.x)), maxX = Math.max(...sl.map((q) => q.x)), maxY = Math.max(...sl.map((q) => q.y));
+    return { u: Math.min(28, (W - 40) / (maxX - minX + 2.6), (H - QUAY - 30) / (maxY + 2.9)), minX, maxX };
+  }, 8);
+  const ox = W / 2 - f.u * ((f.minX || 0) + (f.maxX || 0)) / 2;
+  for (let j = 0; j < f.k; j++) {   // slot j holds trip n-k+j, so the newest always show
+    const q = HSLOTS[j], i = n - f.k + j;
+    cells[i] = { x: ox + f.u * q.x, y: H - QUAY - 0.75 * f.u - f.u * q.y, row: q.y };
+  }
+  return { W, H, u: f.u, cells, rest: { x: W - 34, y: H - 13 }, restA: 180 };
+}
+function renderHarbour(hideLast) {
+  const g = geo = harbourLayout();
+  const { W, H, u, cells } = g;
+  const svg = $('svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H);
+  const r = mulberry32(11);
+  let waves = '';
+  for (let k = 0; k < 30; k++) {
+    const x = r() * W, y = r() * (H - QUAY - 8);
+    waves += `<path d="M ${x.toFixed(0)} ${y.toFixed(0)} q 3 -2 6 0 q 3 2 6 0" fill="none" stroke="#b9cfd9" stroke-width="1.2" stroke-linecap="round"/>`;
+  }
+  const last = store.trips.length - 1, fs = Math.max(9, Math.min(11, u * 0.4));
+  const order = cells.map((c, i) => ({ c, i })).filter(({ c }) => c).sort((a, b) => b.c.row - a.c.row || a.i - b.i);
+  const boats = order.map(({ c, i }) => {
+    const t = store.trips[i], sc = SENSES[t.sense] || SENSES.hearing, q = mulberry32(Math.floor(t.start / 1000) % 2147483647);
+    const x = c.x + (q() - 0.5) * 0.5 * u, y = c.y + (q() - 0.5) * 0.3 * u, rot = (q() - 0.5) * 8;
+    const h = u * (0.6 + 1.2 * fillOf(t.end - t.start)), sel = i === selected;
+    const dash = t.told ? ' stroke-dasharray="3 3"' : '';
+    const stroke = sel ? '#252a38' : sc.deep, sw = sel ? 2 : 1;
+    const pens = [...new Set((t.declined || []).filter((v) => v.why === 'different' && SENSES[v.sense]).map((v) => v.sense))].slice(0, 2)
+      .map((v, k) => `<path d="M -1 ${(-h - 1 + k * 0.26 * u).toFixed(1)} l ${(-0.38 * u).toFixed(1)} ${(0.09 * u).toFixed(1)} l ${(0.38 * u).toFixed(1)} ${(0.09 * u).toFixed(1)} Z" fill="${SENSES[v].deep}" opacity=".8"/>`).join('');
+    const word = t.word && u >= 22 && t.word.length * fs * 0.56 < 2.2 * u
+      ? `<text y="${(0.55 * u + fs + 1).toFixed(1)}" text-anchor="middle" font-family="Bricolage Grotesque,system-ui,sans-serif" font-weight="600" font-size="${fs.toFixed(1)}" fill="${sc.deep}">${esc(t.word)}</text>` : '';
+    return `<g class="cell" data-i="${i}" transform="translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${rot.toFixed(1)})"><g class="pop" transform="scale(${hideLast && i === last ? 0 : 1})">`
+      + `<path d="M 0 1 V ${(-h - 1).toFixed(1)}" stroke="#565d72" stroke-width="${Math.max(1, u / 18).toFixed(1)}"/>`
+      + `<path d="M 2 ${(-h).toFixed(1)} L ${(0.8 * u).toFixed(1)} -2 L 2 -2 Z" fill="#fbf8f2" stroke="${stroke}" stroke-opacity="${sel ? 1 : 0.45}" stroke-width="${sw}"${dash}/>`
+      + pens
+      + `<path d="M ${-u} 0 Q ${(-0.7 * u).toFixed(1)} ${(0.55 * u).toFixed(1)} 0 ${(0.55 * u).toFixed(1)} Q ${(0.7 * u).toFixed(1)} ${(0.55 * u).toFixed(1)} ${u} 0 Z" fill="${sc.soft}" stroke="${stroke}" stroke-opacity="${sel ? 1 : t.told ? 0.7 : 0.5}" stroke-width="${sw}"${dash}/>`
+      + `<g transform="translate(0,${(0.25 * u).toFixed(1)}) scale(${(u / 18).toFixed(2)})" fill="${sc.deep}" stroke="${sc.deep}">${GLYPH[t.sense] || ''}</g>`
+      + word + `</g></g>`;
+  }).join('');
+  const ripples = store.stays.map((st) => { const q = mulberry32(Math.floor(st.at / 1000) % 2147483647); const x = W - 58 + q() * 22, y = H - QUAY - 4 - q() * 8;
+    return `<path d="M ${x.toFixed(1)} ${y.toFixed(1)} q 4 -2 9 0" fill="none" stroke="#7d9fb0" stroke-width="1.4" stroke-linecap="round" opacity=".3"/>`; }).join('');
+  const quay = `<rect y="${H - QUAY}" width="${W}" height="${QUAY}" fill="#e6dccb"/><path d="M 0 ${H - QUAY} H ${W}" stroke="#b9a684" stroke-width="2"/>`
+    + [0.16, 0.5].map((k) => `<circle cx="${(W * k).toFixed(0)}" cy="${H - QUAY + 8}" r="3.2" fill="#565d72" opacity=".55"/>`).join('');
+  svg.innerHTML = `<rect width="${W}" height="${H}" fill="#e4eef2"/>` + waves + quay + ripples
+    + `<g id="boats">${boats}</g><g id="trails"></g>`
+    + `<g id="bee"><g id="beeInner"><path d="M -9 -3.4 Q 1 -5.4 10 0 Q 1 5.4 -9 3.4 Z" fill="#f0e6d8" stroke="#252a38" stroke-width="1.2"/><path d="M -4 -3.6 V 3.6 M 2 -3.8 V 3.8" stroke="#252a38" stroke-opacity=".5" stroke-width="1"/></g></g>`;
+  setBee(g.rest.x, g.rest.y, g.restA);
+}
+// out: the skiff slips off the quay and out to sea
+function sailOut(sense, done) {
+  const { W, H, rest: r } = geo;
+  fly(`M ${r.x} ${r.y} C ${r.x - 30} ${r.y - 50}, ${W * 0.8} ${H * 0.5}, ${W * 0.6} -40`, SENSES[sense].bright, 1000, done);
+}
+// home: in from the sea, past the new boat as it comes in, back to the quay
+function sailIn(trip) {
+  const { W, H, rest: r, cells } = geo, c = cells[store.trips.length - 1];
+  if (!c) { busy = false; return; }
+  busy = true;
+  fly(`M ${W * 0.4} -30 C ${W * 0.15} ${H * 0.3}, ${c.x - 60} ${c.y - 50}, ${c.x} ${c.y - 6} S ${r.x - 30} ${r.y - 40}, ${r.x} ${r.y}`, SENSES[trip.sense].bright, 1300, () => {
+    setBee(r.x, r.y, geo.restA); busy = false;
+  });
+  setTimeout(() => popCell(store.trips.length - 1), 700);
+}
+
+// ─── Quilt (week 2) ─────────────────────────────────────────────────────────
+// A quilt on a table, grown from one patch at the middle; the spool and needle
+// are doing. Each trip is a patch: its sense's hue and glyph, an inner square
+// as large as the trip was long (capped), the word embroidered along the
+// bottom. Patches go on in rings, offset by half a patch row to row, so the
+// edge is always ragged: never a rectangle with a part-filled row, no border,
+// no binding. A patch logged afterwards is basted on (dashed seam); a sense
+// turned from on the way is a corner in its colour. Stays are darning stitches
+// on a scrap by the spool.
+const QSLOTS = (() => {
+  const a = [];
+  for (let r = -24; r <= 24; r++) for (let q = -24; q <= 24; q++) {
+    const x = q + (((r % 2) + 2) % 2) / 2, y = r;
+    a.push({ x, y, k: Math.hypot(x, y), t: Math.atan2(y, x) });
+  }
+  return a.sort((m, n) => m.k - n.k || m.t - n.t);
+})();
+function quiltLayout() {
+  const st = $('stage');
+  const W = st.clientWidth, H = st.clientHeight, n = store.trips.length;
+  const cells = new Array(n).fill(null);
+  const f = fitSlots(QSLOTS, n, (sl) => {
+    const xs = sl.map((q) => q.x), ys = sl.map((q) => q.y);
+    const b = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    return { u: Math.min(64, (W - 32) / (b.maxX - b.minX + 1), (H - 76) / (b.maxY - b.minY + 1)), ...b };
+  }, 14);
+  const S = f.u, ox = W / 2 - S * ((f.minX || 0) + (f.maxX || 0)) / 2, oy = (H - 44) / 2 - S * ((f.minY || 0) + (f.maxY || 0)) / 2;
+  for (let j = 0; j < f.k; j++) { const q = QSLOTS[j], i = n - f.k + j; cells[i] = { x: ox + S * q.x, y: oy + S * q.y }; }
+  return { W, H, S, cells, rest: { x: W - 58, y: H - 20 }, restA: -20, spool: { x: W - 28, y: H - 26 } };
+}
+function renderQuilt(hideLast) {
+  const g = geo = quiltLayout();
+  const { W, H, S, cells, spool } = g;
+  const svg = $('svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', W); svg.setAttribute('height', H);
+  const last = store.trips.length - 1, a = S / 2, fs = Math.max(8, Math.min(10.5, S * 0.17));
+  const patches = cells.map((c, i) => {
+    if (!c) return '';
+    const t = store.trips[i], sc = SENSES[t.sense] || SENSES.hearing, f = fillOf(t.end - t.start), sel = i === selected;
+    const m = S * (0.45 + 0.5 * f) / 2, hasWord = t.word && S >= 44 && t.word.length * fs * 0.56 < S - 8;
+    const cy = hasWord ? -S * 0.08 : 0;
+    const corners = [...new Set((t.declined || []).filter((v) => v.why === 'different' && SENSES[v.sense]).map((v) => v.sense))].slice(0, 2)
+      .map((v, k) => k === 0
+        ? `<path d="M ${-a} ${-a} h ${(0.28 * S).toFixed(1)} L ${-a} ${(-a + 0.28 * S).toFixed(1)} Z" fill="${SENSES[v].deep}" opacity=".75"/>`
+        : `<path d="M ${a} ${-a} h ${(-0.28 * S).toFixed(1)} L ${a} ${(-a + 0.28 * S).toFixed(1)} Z" fill="${SENSES[v].deep}" opacity=".75"/>`).join('');
+    return `<g class="cell" data-i="${i}" transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})"><g class="pop" transform="scale(${hideLast && i === last ? 0 : 1})">`
+      + `<rect x="${-a}" y="${-a}" width="${S}" height="${S}" fill="${sc.soft}" fill-opacity=".35"/>`
+      + `<rect x="${(-m).toFixed(1)}" y="${(cy - m).toFixed(1)}" width="${(2 * m).toFixed(1)}" height="${(2 * m).toFixed(1)}" fill="${sc.soft}"/>`
+      + corners
+      + `<g transform="translate(0,${cy.toFixed(1)}) scale(${(S / 40).toFixed(2)})" fill="${sc.deep}" stroke="${sc.deep}">${GLYPH[t.sense] || ''}</g>`
+      + (hasWord ? `<text y="${(a - 6).toFixed(1)}" text-anchor="middle" font-family="Bricolage Grotesque,system-ui,sans-serif" font-weight="600" font-size="${fs.toFixed(1)}" fill="${sc.deep}">${esc(t.word)}</text>` : '')
+      + `<rect x="${-a + 0.5}" y="${-a + 0.5}" width="${S - 1}" height="${S - 1}" fill="none" stroke="${sel ? '#252a38' : sc.deep}" stroke-opacity="${sel ? 1 : t.told ? 0.65 : 0.35}" stroke-width="${sel ? 2 : 1}"${t.told ? ' stroke-dasharray="3 3"' : ''}/>`
+      + `</g></g>`;
+  }).join('');
+  const r = mulberry32(7);
+  let weave = '';
+  for (let k = 0; k < 18; k++) { const y = r() * H; weave += `<path d="M 0 ${y.toFixed(0)} H ${W}" stroke="#e6dfd0" stroke-width="1"/>`; }
+  const stays = store.stays;
+  const scrap = stays.length ? `<rect x="${W - 112}" y="${H - 38}" width="34" height="22" rx="2" fill="#ebe3d3" stroke="#565d72" stroke-opacity=".25"/>`
+    + stays.map((st) => { const q = mulberry32(Math.floor(st.at / 1000) % 2147483647); const x = W - 108 + q() * 24, y = H - 33 + q() * 12, an = (q() - 0.5) * 1.2;
+      return `<path d="M ${x.toFixed(1)} ${y.toFixed(1)} l ${(7 * Math.cos(an)).toFixed(1)} ${(7 * Math.sin(an)).toFixed(1)}" stroke="#565d72" stroke-width="1.2" stroke-linecap="round" opacity=".3"/>`; }).join('') : '';
+  const spoolSvg = `<g transform="translate(${spool.x},${spool.y})"><rect x="-9" y="-12" width="18" height="4" rx="1" fill="#c9a77a"/><rect x="-7" y="-8" width="14" height="16" fill="#d26b8f"/>`
+    + `<path d="M -7 -4 H 7 M -7 0 H 7 M -7 4 H 7" stroke="#95405c" stroke-opacity=".5" stroke-width=".8"/><rect x="-9" y="8" width="18" height="4" rx="1" fill="#c9a77a"/></g>`;
+  svg.innerHTML = `<rect width="${W}" height="${H}" fill="#f3efe6"/>` + weave
+    + `<g id="patches">${patches}</g>` + scrap + spoolSvg + `<g id="trails"></g>`
+    + `<g id="bee"><g id="beeInner"><path d="M -10 0 H 9" stroke="#565d72" stroke-width="1.8" stroke-linecap="round"/><ellipse cx="-7.5" rx="2.2" ry="1" fill="#fff" stroke="#565d72" stroke-width=".8"/></g></g>`;
+  setBee(g.rest.x, g.rest.y, g.restA);
+}
+// out: the needle leaves the spool, trailing thread
+function needleOut(sense, done) {
+  const { W, H, rest: r } = geo;
+  fly(`M ${r.x} ${r.y} C ${r.x - 30} ${r.y - 80}, ${W * 0.2} ${H * 0.55}, ${W * 0.3} -40`, SENSES[sense].bright, 1000, done);
+}
+// home: the needle comes back, stitches once round the new patch, and rests by the spool
+function sewIn(trip) {
+  const { W, H, S, rest: r, cells } = geo, c = cells[store.trips.length - 1];
+  if (!c) { busy = false; return; }
+  const a = S / 2;
+  busy = true;
+  fly(`M -40 ${H * 0.3} C ${W * 0.2} ${H * 0.7}, ${c.x - S} ${c.y + S}, ${c.x - a} ${c.y - a} L ${c.x + a} ${c.y - a} L ${c.x + a} ${c.y + a} L ${c.x - a} ${c.y + a} L ${c.x - a} ${c.y - a} Q ${(c.x + r.x) / 2} ${r.y - 40}, ${r.x} ${r.y}`, SENSES[trip.sense].bright, 1600, () => {
+    setBee(r.x, r.y, geo.restA); busy = false;
+  });
+  setTimeout(() => popCell(store.trips.length - 1), 650);
+}
+
+// One entry point for whichever skin is showing. A skin is only a way of
+// drawing the record, so each is a row here; the controls never change.
+const SKIN = {
+  harbour: { brand: 'Harbour', aria: 'Boats in a harbour', as: 'As the harbour', intro: 'Each trip brings a boat into the harbour.',
+    idle: 'The harbour starts with your first trip out.', render: renderHarbour, out: sailOut, home: sailIn, stay: hop, cells: true, scale: 1.3, flip: false },
+  quilt: { brand: 'Quilt', aria: 'A quilt of patches', as: 'As a quilt', intro: 'Each trip becomes a patch in the quilt.',
+    idle: 'The quilt starts with your first trip out.', render: renderQuilt, out: needleOut, home: sewIn, stay: hop, cells: true, scale: 1.2, flip: false },
+  hive: { brand: 'Hive', aria: 'The comb', as: 'As the hive', intro: 'Each trip becomes a cell in the comb.',
+    idle: 'The comb starts with your first trip out.', render: renderHive, out: (s, done) => flyOut(SENSES[s].bright, done), home: flyIn, stay: hop, cells: true, scale: 1.15, flip: true },
+  paths: { brand: 'Paths', aria: 'Paths across a park', as: 'As paths', intro: 'Each trip wears a path across the park.',
+    idle: 'The paths start with your first trip out.', render: renderPaths, out: (s, done) => walkOut(s, DIRT, done), home: walkIn, stay: walkToBench, cells: false, scale: 1, flip: false },
+};
+const nextSkin = () => SKINS[(SKINS.indexOf(skin) + 1) % SKINS.length];
+function render(hideLast) { SKIN[skin].render(hideLast); }
 function setSkin(s) {
   if (!SKINS.includes(s)) return;
   skin = s; store.skin = s; save();
   selected = -1; selPlace = null; $('detail').hidden = true;
-  $('introDraw').textContent = s === 'paths' ? 'Each trip wears a path across the park.' : 'Each trip becomes a cell in the comb.';
+  $('introDraw').textContent = SKIN[s].intro;
   if (screen === 'hive') showHive(null);
 }
 
 function setBee(x, y, a = 0) {
-  const flip = Math.abs(a) > 90 && skin === 'hive' ? -1 : 1, k = skin === 'hive' ? 1.15 : 1;
+  const S = SKIN[skin], flip = Math.abs(a) > 90 && S.flip ? -1 : 1, k = S.scale;
   $('bee').setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${a.toFixed(1)}) scale(${k},${k * flip})`);
 }
 
@@ -924,7 +1116,7 @@ function flyOut(color, done) {
   fly(`M ${r.x} ${r.y} C ${r.x + 40} ${r.y + H * 0.5}, ${W * 0.05} ${H * 0.75}, ${W * 0.3} ${H * 0.45} S ${W * 0.85} ${-H * 0.05}, ${W + 60} ${H * 0.08}`, color, 1000, done);
 }
 function flyIn(trip) {
-  const { W, H, rest: r, cells } = geo, c = cells[cells.length - 1];
+  const { W, H, rest: r, cells } = geo, c = cells[store.trips.length - 1];
   setBee(-60, H * 0.1);
   busy = true;
   fly(`M -60 ${H * 0.12} C ${W * 0.2} ${H * 0.9}, ${c.x + 70} ${c.y + 80}, ${c.x} ${c.y} S ${r.x + 30} ${r.y - 40}, ${r.x} ${r.y}`, SENSES[trip.sense].bright, 1300, () => {
@@ -938,7 +1130,7 @@ function hop() {
   const r = geo.rest;
   busy = true;
   fly(`M ${r.x} ${r.y} C ${r.x - 6} ${r.y - 34}, ${r.x - 46} ${r.y - 26}, ${r.x - 30} ${r.y - 4} S ${r.x - 4} ${r.y - 10}, ${r.x} ${r.y}`, '#9aa0b3', 900, () => {
-    setBee(r.x, r.y, 0); busy = false;
+    setBee(r.x, r.y, geo.restA || 0); busy = false;
   });
 }
 function popCell(i) {
@@ -959,7 +1151,7 @@ const idleLine = () => {
   const u = usualTell();
   if (u && noticings() % 2 === 1) return `Your usual tell: ${u}.`;
   return store.trips.length ? 'When you notice you’ve been doing for a while, go out, or stay in on purpose.'
-    : skin === 'paths' ? 'The paths start with your first trip out.' : 'The comb starts with your first trip out.';
+    : SKIN[skin].idle;
 };
 function setStatus(text, revertMs) {
   $('status').textContent = text;
@@ -969,14 +1161,14 @@ function setStatus(text, revertMs) {
 function showHive(arriving) {
   show('hive');
   $('demoBar').hidden = !DEMO;
-  $('brand').textContent = skin === 'paths' ? 'Paths' : 'Hive';
-  $('demoBar').querySelector('a').setAttribute('href', skin === 'paths' ? 'hive.html?skin=paths' : 'hive.html');
-  $('skinBtn').textContent = skin === 'paths' ? 'As the hive' : 'As paths';
-  $('svg').setAttribute('aria-label', skin === 'paths' ? 'Paths across a park' : 'The comb');
+  const S = SKIN[skin];
+  $('brand').textContent = S.brand;
+  $('demoBar').querySelector('a').setAttribute('href', skin === 'hive' ? 'hive.html' : `hive.html?skin=${skin}`);
+  $('skinBtn').textContent = SKIN[nextSkin()].as;
+  $('svg').setAttribute('aria-label', S.aria);
   render(!!arriving);
-  const paths = skin === 'paths';
-  if (arriving && !document.hidden) { if (paths) walkIn(arriving); else flyIn(arriving); setStatus('Back to what you were doing.', 12000); }
-  else if (arriving) { if (paths) renderPaths(false); else popCell(store.trips.length - 1); setStatus('Back to what you were doing.', 12000); }
+  if (arriving && !document.hidden) { S.home(arriving); setStatus('Back to what you were doing.', 12000); }
+  else if (arriving) { if (S.cells) popCell(store.trips.length - 1); else render(false); setStatus('Back to what you were doing.', 12000); }
   else setStatus(idleLine());
 }
 
@@ -990,13 +1182,15 @@ function lengthWords(ms) {
 }
 function openDetail(i) {
   const t = store.trips[i]; if (!t) return;
-  selected = i; renderHive(false);
+  selected = i; render(false);
   const s = SENSES[t.sense], el = $('detail');
   senseVars(el, s);
   const when = new Date(t.start).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const turned = [...new Set((t.declined || []).filter((v) => v.why === 'different').map((v) => v.sense))];
   el.innerHTML = `<p class="label">${esc(t.sense)}</p><p class="p">${esc(t.prompt || 'A trip of your own')}</p>`
     + `<p class="m">${t.word ? `Brought back: <b>${esc(t.word)}</b>` : 'Nothing brought back.'}</p>`
-    + `<p class="m">${esc(when)} · ${esc(tripLength(t))}${t.told ? ', logged afterwards' : ''}</p>`;
+    + `<p class="m">${esc(when)} · ${esc(tripLength(t))}${t.told ? ', logged afterwards' : ''}</p>`
+    + (turned.length ? `<p class="m">Turned from on the way: ${turned.map(esc).join(', ')}.</p>` : '');
   el.hidden = false;
 }
 function closeDetail() {
@@ -1246,7 +1440,7 @@ $('homeBtn').addEventListener('click', comeHome);
 $('rerollBtn').addEventListener('click', reroll);
 $('checkYes').addEventListener('click', () => answerNearby(true));
 $('checkNo').addEventListener('click', () => answerNearby(false));
-$('skinBtn').addEventListener('click', () => setSkin(skin === 'paths' ? 'hive' : 'paths'));
+$('skinBtn').addEventListener('click', () => setSkin(nextSkin()));
 $('earlierBtn').addEventListener('click', showEarlier);
 $('eClose').addEventListener('click', () => showHive(null));
 for (const [id, key] of [['eSense', 'sense'], ['eLen', 'est'], ['eWhen', 'when']])
@@ -1317,7 +1511,7 @@ window.__hive = {
 
 // ─── Start ──────────────────────────────────────────────────────────────────
 load();
-$('introDraw').textContent = skin === 'paths' ? 'Each trip wears a path across the park.' : 'Each trip becomes a cell in the comb.';
+$('introDraw').textContent = SKIN[skin].intro;
 if (store.current) {
   const c = store.current;
   if (!c.end && c.hiddenAt != null) { c.hiddenMs += now() - c.hiddenAt; c.hiddenAt = null; save(); }
