@@ -7,7 +7,9 @@
 //   2. node src/games/BcatThreshold/e2e/drive.mjs <outDir> [scenario ...]
 //        scenarios: simulate (all three arms), demo_touch, blur_vision, reminder_touch, reminder_vision,
 //                   fullscreen_vision, fullscreen_iframe, fullscreen_noapi, fullscreen_rejected,
-//                   gate_once_touch, gate_fail_touch, timeout_vision, simulate_c (Stage C)   (default: all)
+//                   gate_once_touch, gate_fail_touch, timeout_vision, simulate_c (Stage C),
+//                   part_b_vision, part_b_touch, part_b_breath (Stage R: demo with Part B)   (default: all)
+//        Stage R runs save bt_r_*.png and part_b_<arm>.json in <outDir>.
 //        Stage C runs save bt_c_*.png and stage_c_<tag>.json in <outDir>.
 //        reminder_* save screenshots bt_reminder_*.png in <outDir>; fullscreen_* save bt_fullscreen_*.png
 //        Full screen in headless Chrome: entry is a real request from a trusted space-bar press; an "exit" is
@@ -78,7 +80,7 @@ async function waitFor(page, pred, ms = 60000) {
  *   onPage(u)  awaited on every page before it presses the space bar
  */
 async function participant(page, { arm, lagMs = 150, onCircle = null, holdWBeforeAnswerOn = null, exitFullscreenInGate = false, offTaskOn = [], practiceOff = null,
-  onPage = null, onQuestion = null, stopAt = null, log = () => {} }) {
+  onPage = null, onQuestion = null, onRating = null, stopAt = null, log = () => {} }) {
   let held = null, last = null, nMain = 0, nPractice = 0, gateSeen = false, gateExit = null
   const t0 = Date.now()
   while (Date.now() - t0 < 20 * 60 * 1000) {
@@ -121,6 +123,24 @@ async function participant(page, { arm, lagMs = 150, onCircle = null, holdWBefor
           held = want
         }
       }
+    } else if (u.what === 'rating') {
+      // Part B: the rating screen. A real mouse click on the scale (twice, now and then), then on Confirm.
+      if (held) { await page.keyboard.up(held); held = null }
+      await sleep(250)
+      if (onRating) await onRating(u)
+      const box = await page.evaluate(() => {
+        const r = el => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height } }
+        return { line: r(document.querySelector('.bt-rating-line')), points: [...document.querySelectorAll('.bt-rating-point')].map(r), confirm: r(document.querySelector('.bt-rating button')) }
+      })
+      const place = async () => {
+        if (box.line) await page.mouse.click(box.line.x + box.line.w * (0.15 + 0.7 * Math.random()), box.line.y + box.line.h / 2)
+        else { const p = box.points[Math.floor(Math.random() * box.points.length)]; await page.mouse.click(p.x + p.w / 2, p.y + p.h / 2) }
+      }
+      await place()
+      if (Math.random() < 0.3) { await sleep(200); await place() }
+      await sleep(200)
+      await page.mouse.click(box.confirm.x + box.confirm.w / 2, box.confirm.y + box.confirm.h / 2)
+      await waitFor(page, x => x.what !== 'rating' || x.trial_index !== u.trial_index || x.phase !== u.phase, 10000)
     } else if (u.what === 'question') {
       if (held) { await page.keyboard.up(held); held = null }
       if (u.phase === 'main') nMain += 1
@@ -552,6 +572,66 @@ const SCENARIOS = {
     return res
   },
 }
+
+// ── Stage R: Part B, one demo run per arm (Part A, the midpoint break, the page between the parts, Part B) ──
+async function partBRun(browser, arm, extra = '') {
+  const tag = `part_b_${arm}`
+  const { page, blocked, log } = await openPage(browser, `${BASE}/dev/bcat-threshold?arm=${arm}${extra.includes("simulate=1") ? "" : "&demo=1"}&part_b=1${extra}`)
+  const pagesSeen = [], shots = {}
+  let emptyCheck = null
+  const p = await participant(page, {
+    arm, log: m => console.log(`  ${tag} ` + m),
+    onPage: async u => {
+      const text = await page.evaluate(() => document.querySelector('.bt-card')?.innerText)
+      pagesSeen.push({ id: u.id, text })
+      if ((u.id === 'part_b_intro' || u.id === 'block_intro') && !shots[u.id]) { shots[u.id] = `bt_r_${u.id}_${arm}.png`; await page.screenshot({ path: path.join(OUT, shots[u.id]) }) }
+    },
+    onRating: async u => {
+      if (emptyCheck) return
+      // the first rating screen: no marker, Confirm disabled; a click on Confirm and the keys do nothing
+      if (!shots.rating) { shots.rating = `bt_r_rating_empty_${arm}.png`; await page.screenshot({ path: path.join(OUT, shots.rating) }) }
+      const before = await page.evaluate(() => ({ marker: !!document.querySelector('.bt-rating-marker'), checked: document.querySelectorAll('.bt-rating-point.on').length,
+        disabled: document.querySelector('.bt-rating button')?.disabled }))
+      const b = await page.evaluate(() => { const r = document.querySelector('.bt-rating button').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })
+      await page.mouse.click(b.x, b.y)
+      for (const k of ['Enter', 'Space', 'ArrowUp', 'ArrowRight']) await page.keyboard.press(k)
+      await sleep(300)
+      const still = await ui(page)
+      emptyCheck = { ...before, still_on_rating_after_click_and_keys: still.what === 'rating' && still.trial_index === u.trial_index, order: u.order, phase: u.phase }
+    },
+  })
+  const snap = await snapshot(page)
+  fs.writeFileSync(path.join(OUT, `${tag}.json`), JSON.stringify(snap))
+  const rows = snap.trials, b = rows.filter(r => r.part === 'B'), mb = b.filter(r => r.phase === 'main')
+  const res = {
+    participant: p, status: snap.result.status, pages: pagesSeen.map(x => x.id),
+    part_b_intro_text: pagesSeen.find(x => x.id === 'part_b_intro')?.text, block_lines: pagesSeen.filter(x => x.id === 'block_intro').map(x => x.text.split('\n')[0]),
+    rows: rows.length, part_a_main: rows.filter(r => r.part === 'A' && r.phase === 'main').length, part_b_practice: b.filter(r => r.phase === 'practice').length,
+    part_b_main: mb.length, part_b_repeats: b.filter(r => r.phase === 'repeat').length,
+    start_order: snap.run.part_b_start_order, order_source: snap.run.part_b_order_source,
+    per_b_trial: b.map(r => ({ phase: r.phase, block: r.part_b_block, item: r.part_b_item, type: r.part_b_trial_type, order: r.rating_order, cell: r.cell,
+      magnitude: r.magnitude === null ? null : +r.magnitude.toFixed(4), response: r.response, rating: r.rating_value, first: r.rating_first_value, adj: r.rating_n_adjustments,
+      rating_onset_ms: r.rating_onset_ms === null ? null : Math.round(r.rating_onset_ms), detection_onset_ms: r.detection_onset_ms === null ? null : Math.round(r.detection_onset_ms),
+      first_place_ms: r.rating_first_place_ms === null ? null : Math.round(r.rating_first_place_ms), confirm_ms: r.rating_confirm_ms === null ? null : Math.round(r.rating_confirm_ms),
+      detection_rt_ms: r.detection_rt_ms === null ? null : Math.round(r.detection_rt_ms), compliant: r.compliant, interrupted: r.interrupted })),
+    order_ok: mb.every(r => (r.rating_order === 'rating_first' ? r.rating_onset_ms < r.detection_onset_ms : r.detection_onset_ms < r.rating_onset_ms)),
+    every_b_row_rated: b.every(r => typeof r.rating_value === 'number'),
+    part_a_readout_rows: rows.filter(r => r.part_a_readout).length, result_part_a_readout: !!snap.result.part_a_readout,
+    result: { n_part_b_main: snap.result.n_part_b_main, n_part_b_rated: snap.result.n_part_b_rated, part_b_completed: snap.result.part_b_completed,
+      part_b_intro_ms: snap.result.part_b_intro?.duration_ms, readout_n: snap.result.readout?.n_trials_total, part_a_n: snap.result.part_a_readout?.n_trials_total, break_taken: snap.result.break_taken },
+    empty_scale_check: emptyCheck, timing: timing(rows), screenshots: shots,
+    problems: checkRows(snap, { arm }).filter(m => !/vision: no W\/S/.test(m)), blocked: blocked.length,
+    errors: log.filter(l => /error/i.test(l) && !/Failed to load resource/.test(l)),
+  }
+  console.log(`${tag}:`, JSON.stringify(res, null, 1))
+  await page.close()
+  return res
+}
+SCENARIOS.part_b_vision = browser => partBRun(browser, 'vision', '&rating_scale=points')
+SCENARIOS.part_b_touch = browser => partBRun(browser, 'touch')
+SCENARIOS.part_b_breath = browser => partBRun(browser, 'breath', '&start_order=detection_first')
+// the simulated observer in the browser, full length (A 16 + B 48): nothing shown, the worker engine
+SCENARIOS.part_b_simulate = browser => partBRun(browser, "touch", "&simulate=1").then(r => ({ ...r, per_b_trial: r.per_b_trial.length }))
 
 const browser = await puppeteer.launch({
   executablePath: CHROME, headless: true,
