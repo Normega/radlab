@@ -82,7 +82,7 @@ export function createPracticeGate({ cfg, arm }) {
     /** Resume: replay saved practice rows (chain order) into the gate; a set counts once it has a verdict. */
     restore(rows) {
       for (const r of rows || []) {
-        if (r.phase !== 'practice') continue
+        if (r.phase !== 'practice' || r.part === 'B') continue   // Part B's practice rating trials are not gated
         api.add({ compliant: r.compliant, coverage: r.compliance_coverage })
         const pg = r.practice_gate
         if (pg && typeof pg === 'object' && pg.verdict) {

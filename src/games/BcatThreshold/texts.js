@@ -234,3 +234,46 @@ export const SAVE_FAILED = {
 export const ENGINE_CHANGED = {
   paragraphs: ['Sorry, this part of the session cannot be continued, because the task was updated after you started it.', 'Please contact the research team.'],
 }
+
+// ── Stage R: Part B, the rating trials (Norm, 2026-11-29). ALL DRAFT, NEW: the wording is not final. ──
+// The rating's question and end labels are settings (config.part_b.rating; these are their defaults, the brief's
+// own words). `about` is the rating question as the other Part B texts refer to it ("the question about how
+// awake you feel"); it goes with the question and changes with it.
+export const RATING_DEFAULTS = Object.freeze({
+  question: 'How awake do you feel right now?',
+  label_low: 'Not at all awake',
+  label_high: 'Extremely awake',
+  about: 'how awake you feel',
+})
+
+/** The rating screen's button, and the line under the scale. NEW, draft. */
+export const RATING_CONFIRM = 'Confirm'
+export function ratingHint(scale) {
+  return scale === 'points' ? 'Click a number, then press Confirm.' : 'Click on the line, then press Confirm.'
+}
+
+/**
+ * The page between Part A and Part B. It counts as a break (session.js records how long it was up). NEW, draft.
+ * @param {{ question: string, label_low: string, label_high: string, about: string }} rating  config.part_b.rating
+ * @param {{ counterbalanced: boolean, practice: boolean }} o
+ */
+export function partBIntroPage(rating, { counterbalanced = true, practice = true } = {}) {
+  return {
+    heading: 'Part 2',
+    paragraphs: [
+      'You have finished the first part. Take a break if you like, and continue when you are ready.',
+      `The second part has the same rounds, with one more question each time: “${rating.question}” You answer it on a scale from “${rating.label_low}” to “${rating.label_high}”. Click on the scale, then press Confirm. There are no right or wrong answers.`,
+      ...(counterbalanced
+        ? [`In some blocks of rounds the question about ${rating.about} comes first, and in others the question “${ANSWER_QUESTION}” comes first. Each block starts with a line that says which.`]
+        : []),
+      ...(practice ? ['First, two practice rounds.'] : []),
+    ],
+  }
+}
+
+/** The one line that opens each Part B block (a page with Continue). NEW, draft. */
+export function blockLine(order, rating) {
+  return order === 'rating_first'
+    ? `In this block, the question about ${rating.about} comes first.`
+    : `In this block, the question “${ANSWER_QUESTION}” comes first.`
+}

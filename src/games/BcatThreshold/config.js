@@ -13,7 +13,8 @@
 // Both are switchable (changeTrialsPerDirection, catchTrials). Belt recording and Biopac triggers are a
 // later stage (PLAN.md stage F); `mode` is the switch they will hang from.
 
-import { validateConfig, deepCopy, deepMerge, VERSION as PORT_VERSION } from './engine/adaptive.js'
+import { validateConfig, deepCopy, deepMerge, safeMaxMagnitude, VERSION as PORT_VERSION } from './engine/adaptive.js'
+import { RATING_DEFAULTS } from './texts.js'
 
 /** Recorded with every run. Bump the suffix whenever anything in engine/ changes what a session does. */
 export const ENGINE_VERSION = `sdt-${PORT_VERSION}+radlab.1`
@@ -173,6 +174,88 @@ const BASE = {
 // half the demo's own plan) and the practice gate (sets of the same three trials) need nothing shorter.
 const DEMO_BASE = { exclusion: { moving_window: 3 } }
 
+// ── Part B, the rating trials (Stage R; Norm, 2026-11-29) ────────────────────
+//
+// The standard session becomes two parts: Part A, the threshold trials above (detection only), then Part B, blocks
+// of rating trials: each trial has the detection question and one rating, and the engine goes on learning from
+// every detection answer (partB.js, session.js). OFF by default: with Part B off makeConfig() returns exactly the
+// Stage C object, with no `part_b` key at all, so configHash(cfg.engine), every row and every replay are Stage C's.
+//
+// Switched on with makeConfig({ partB: true }) (these defaults) or makeConfig({ partB: { ...settings } }). It sits
+// outside `engine`, but three engine settings change when it is on, so configHash(cfg.engine) does too:
+//   placement.reserved_every    null (no reserved d' 0.5 / 3 trials in Part A, as simulated in 12_two_part_sim)
+//   placement.sub_target_dprime part_b.target_dprime: Part B's threshold-level trials are sized by the engine's own
+//                               fixed-d' rule (nextMagnitude 'fixed_sub'), unused in Part A once reserved_every is null
+//   stopping.change_trials_per_cell  part_b.part_a_change_trials_per_direction (16) unless changeTrialsPerDirection
+//                               is given (16, 20 and 24 were simulated); the demo keeps its 3
+// Counts: n_no_change no-change trials, and n_threshold_per_direction and n_large_per_direction trials of each
+// direction, over n_blocks blocks (partB.js says how they are spread). The default is the 48-trial version (6 blocks,
+// 12 / 9 / 9); the 32-trial version is { n_blocks: 4, n_no_change: 8, n_threshold_per_direction: 6, n_large_per_direction: 6 }.
+// large_ratio: the large trials' changed pulse is baseline x ratio (slowing) or / ratio (speeding): 1.5 makes the
+// 4-s pulse 6 s or 2.67 s. Off the engine's stimulus grid (engine.js, logLikRowAt).
+// rating_order: 'counterbalanced' (blocks ABBA or BAAB; the starting order is the assignment slot
+// bcat_rating_order in a study, the seed in a preview or a simulated run), 'rating_first' or 'detection_first'.
+// rating: the question and end labels (texts.js RATING_DEFAULTS, draft wording) and the scale ('line': 0 to line_max,
+// click or drag, then confirm; 'points': n_points numbered points, click one, then confirm). No default value.
+// practice: two practice rating trials after the page between the parts, one in each order (both in the one order
+// when it is fixed), at practice_ratio; none when cfg.practice.enabled is false.
+// Defaults (Norm, 2026-11-29, revised the same day): Part A 16 change trials per direction, Part B the 48-trial version.
+export const PART_B_DEFAULTS = Object.freeze({
+  part_a_change_trials_per_direction: 16,
+  n_blocks: 6,
+  n_no_change: 12,
+  n_threshold_per_direction: 9,
+  n_large_per_direction: 9,
+  target_dprime: 1.5,
+  large_ratio: 1.5,
+  rating_order: 'counterbalanced',
+  practice: true,
+  practice_ratio: 1.5,
+  rating: Object.freeze({ ...RATING_DEFAULTS, scale: 'line', line_max: 100, n_points: 6 }),
+})
+export const RATING_ORDER_SETTINGS = Object.freeze(['counterbalanced', 'rating_first', 'detection_first'])
+export const RATING_SCALES = Object.freeze(['line', 'points'])
+
+// The demo's Part B: two blocks of three trials, each one no-change, one threshold-level and one large trial
+// (partB.js spreads the directions: speeding threshold-level and slowing large in one block, the reverse in the other).
+const DEMO_PART_B = { n_blocks: 2, n_no_change: 2, n_threshold_per_direction: 1, n_large_per_direction: 1 }
+
+const isWhole = (v, min = 0) => Number.isInteger(v) && v >= min
+
+/** The Part B settings for opts.partB (true, or an object of settings), or null when it is off. Throws on a bad one. */
+export function resolvePartB(option, { demo = false } = {}) {
+  if (option === undefined || option === null || option === false) return null
+  if (option !== true && (typeof option !== 'object' || Array.isArray(option))) throw new Error('partB must be true, false or an object of settings.')
+  const over = option === true ? {} : option
+  for (const k of Object.keys(over)) if (!(k in PART_B_DEFAULTS)) throw new Error(`partB: unknown setting ${k}`)
+  if (over.rating !== undefined) for (const k of Object.keys(over.rating || {})) if (!(k in PART_B_DEFAULTS.rating)) throw new Error(`partB.rating: unknown setting ${k}`)
+  let pb = deepMerge(deepCopy(PART_B_DEFAULTS), demo ? DEMO_PART_B : {})
+  pb = deepMerge(pb, over)
+  return pb
+}
+
+/** Checks the Part B settings against the engine config they will run with. Throws on anything that cannot run. */
+export function validatePartB(pb, engine) {
+  if (!isWhole(pb.part_a_change_trials_per_direction, 1)) throw new Error('part_b.part_a_change_trials_per_direction must be a whole number >= 1.')
+  if (!isWhole(pb.n_blocks, 1)) throw new Error('part_b.n_blocks must be a whole number >= 1.')
+  for (const k of ['n_no_change', 'n_threshold_per_direction', 'n_large_per_direction']) if (!isWhole(pb[k])) throw new Error(`part_b.${k} must be a whole number >= 0.`)
+  if (pb.n_no_change + 2 * (pb.n_threshold_per_direction + pb.n_large_per_direction) < pb.n_blocks) throw new Error('part_b: every block needs at least one trial.')
+  if (!RATING_ORDER_SETTINGS.includes(pb.rating_order)) throw new Error(`part_b.rating_order must be one of ${RATING_ORDER_SETTINGS.join(', ')}.`)
+  if (pb.rating_order === 'counterbalanced' && pb.n_blocks % 2 !== 0) throw new Error('part_b: a counterbalanced rating order needs an even number of blocks.')
+  if (!(pb.target_dprime > 0 && pb.target_dprime < engine.placement.supra_target_dprime)) throw new Error('part_b.target_dprime must be > 0 and below placement.supra_target_dprime.')
+  const safe = safeMaxMagnitude(engine.stimulus)
+  for (const k of ['large_ratio', 'practice_ratio']) {
+    if (!(pb[k] > 1) || Math.log(pb[k]) > safe + 1e-12) throw new Error(`part_b.${k} must be > 1 and keep the pulse within ${engine.stimulus.min_pulse_s} to ${engine.stimulus.max_pulse_s} s.`)
+  }
+  if (typeof pb.practice !== 'boolean') throw new Error('part_b.practice must be true or false.')
+  const r = pb.rating
+  for (const k of ['question', 'label_low', 'label_high', 'about']) if (typeof r[k] !== 'string' || !r[k].trim()) throw new Error(`part_b.rating.${k} must be a text.`)
+  if (!RATING_SCALES.includes(r.scale)) throw new Error(`part_b.rating.scale must be one of ${RATING_SCALES.join(', ')}.`)
+  if (!(Number.isFinite(r.line_max) && r.line_max > 0)) throw new Error('part_b.rating.line_max must be > 0.')
+  if (!isWhole(r.n_points, 2) || r.n_points > 11) throw new Error('part_b.rating.n_points must be a whole number from 2 to 11.')
+  return pb
+}
+
 /**
  * makeConfig, but a bad option (an unknown `mode` prop, say) comes back as { error } for the step's error screen
  * instead of throwing where nothing catches it (review item 10).
@@ -185,8 +268,10 @@ export function tryMakeConfig(opts) {
 /**
  * @param {{ mode?: 'online'|'lab', demo?: boolean, catchTrials?: boolean, changeTrialsPerDirection?: number,
  *           practice?: boolean, fixationMs?: number, reminders?: boolean, fullscreen?: boolean,
- *           maxTotalMs?: number|null, practiceGate?: boolean, breakAtHalf?: boolean, movingWindow?: number }} [opts]
+ *           maxTotalMs?: number|null, practiceGate?: boolean, breakAtHalf?: boolean, movingWindow?: number,
+ *           partB?: boolean|object }} [opts]
  *   maxTotalMs: null switches the time limit off (tests only)
+ *   partB: off by default (no `part_b` key); true or an object of settings switches Part B on (PART_B_DEFAULTS)
  */
 export function makeConfig(opts = {}) {
   const mode = opts.mode === undefined ? 'online' : opts.mode
@@ -202,6 +287,15 @@ export function makeConfig(opts = {}) {
     engine.stopping.change_trials_per_cell = n
   }
   if (opts.catchTrials !== undefined) engine.design.catch_trials.enabled = !!opts.catchTrials
+  const partB = resolvePartB(opts.partB, { demo: !!opts.demo })
+  if (partB) {
+    // the three engine settings Part B changes (see PART_B_DEFAULTS above)
+    engine.placement.reserved_every = null
+    engine.placement.sub_target_dprime = partB.target_dprime
+    if (opts.changeTrialsPerDirection === undefined && !opts.demo) engine.stopping.change_trials_per_cell = partB.part_a_change_trials_per_direction
+    partB.part_a_change_trials_per_direction = engine.stopping.change_trials_per_cell   // the snapshot says what ran
+    validatePartB(partB, engine)
+  }
   validateConfig(engine)
 
   let cfg = deepCopy(BASE)
@@ -230,5 +324,5 @@ export function makeConfig(opts = {}) {
   const pg = cfg.practice.gate
   if (!Number.isInteger(pg.window) || pg.window < 1) throw new Error('practice.gate.window must be a whole number >= 1.')
   if (!Number.isInteger(pg.max_sets) || pg.max_sets < 1) throw new Error('practice.gate.max_sets must be a whole number >= 1.')
-  return { mode, demo: !!opts.demo, engine_version: ENGINE_VERSION, engine, ...cfg }
+  return { mode, demo: !!opts.demo, engine_version: ENGINE_VERSION, engine, ...cfg, ...(partB ? { part_b: partB } : {}) }
 }

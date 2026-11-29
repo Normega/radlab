@@ -13,9 +13,15 @@
 // checked against the trial the controller offers at that point (trial_index, cell, placement, level), as
 // replay() does; any difference throws. `trials` are savedTrial(row, row.engine_response) in chain order.
 // The reply has init's shape, so the caller treats it as the start of the engine trials.
+//
+// Part B (Stage R): with part_b: { items } (the run's buildPartBPlan items), saved Part B trials are replayed through
+// the controller's own 'part_b_trial' message, item by item in the plan's order (replay.js, offerPartB), so a resume
+// rebuilds the posterior through Part B exactly and checks that the block and order sequence is the saved one. The
+// reply then also says n_part_b_replayed; its `trial` is null once the adaptive trials have ended (Part B's next item
+// is asked for by session.js, as in a run that was never interrupted).
 
 import { makeController } from './adaptive.js'
-import { checkExpect, ReplayMismatchError } from './replay.js'
+import { checkExpect, ReplayMismatchError, offerPartB } from './replay.js'
 
 const LEVEL_TOL = 1e-12
 
@@ -30,10 +36,15 @@ export function makeTaskController(now) {
     checkExpect(msg.expect, msg.cfg)
     const t0 = clock()
     const init = handle({ type: 'init', cfg: msg.cfg, seed: msg.seed })
-    let current = init.trial, lastTrial = init.last_trial, running = init.prior_running
+    let current = init.trial, lastTrial = init.last_trial, running = init.prior_running, nB = 0
+    const items = msg.part_b ? msg.part_b.items : undefined
     msg.trials.forEach((saved, i) => {
       const where = `saved trial ${i + 1} (trial_index ${saved && saved.trial_index})`
       if (!saved || typeof saved !== 'object' || saved.response === undefined) throw new ReplayMismatchError(`${where}: not a saved trial with a response field`, { saved })
+      if (saved.part_b) {
+        if (current) throw new ReplayMismatchError(`${where}: a saved Part B trial before the adaptive trials have ended`, { saved })
+        current = offerPartB(saved, items, nB++, item => handle({ type: 'part_b_trial', item }).trial, where)
+      }
       if (!current) throw new ReplayMismatchError(`${where}: the restored session had already finished`, { saved })
       const same = current.trial_index === saved.trial_index && current.cell === saved.cell && current.placement === saved.placement &&
         Math.abs(Number(current.magnitude) - Number(saved.magnitude)) <= LEVEL_TOL
@@ -47,6 +58,6 @@ export function makeTaskController(now) {
       running = r.running
     })
     return { type: 'trial', restored: true, trial: current, finished: current === null, last_trial: lastTrial, running,
-      n_replayed: msg.trials.length, replay_ms: clock() - t0 }
+      n_replayed: msg.trials.length, replay_ms: clock() - t0, ...(items ? { n_part_b_replayed: nB } : {}) }
   }
 }

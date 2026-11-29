@@ -62,8 +62,9 @@ test('rows: an unknown field goes to extra, never to the insert; identity in a r
 })
 
 test('the column lists match the migration draft (when the draft is reachable)', () => {
+  // Stage R: the draft that adds the Part B columns (20261129) supersedes the 20261112 one
   let sql
-  try { sql = readFileSync('I:/Shared drives/Interoception 2025/NextStudy/Thresholds/7_radlab_site_plan/stage_c_migration_draft/20261112_bcat_threshold_tables.sql', 'utf8') } catch { return }
+  try { sql = readFileSync('I:/Shared drives/Interoception 2025/NextStudy/Thresholds/7_radlab_site_plan/stage_c_migration_draft/20261129_bcat_threshold_tables.sql', 'utf8') } catch { return }
   for (const [table, cols] of Object.entries(COLUMNS)) {
     const body = sql.slice(sql.indexOf(`CREATE TABLE IF NOT EXISTS public.${table} (`))
     const block = body.slice(0, body.indexOf('\n);'))

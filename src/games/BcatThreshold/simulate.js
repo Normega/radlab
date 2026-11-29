@@ -19,6 +19,11 @@
 // trial advances it by its circle, its response time and `pauseMs`. A simulated run's time limit and break run on
 // it, so a run that "takes" an hour costs a second. SIM_SCENARIOS names the participants the tests and the
 // preview (?simulate=1&sim=<name>) can ask for; the default passes the practice gate and finishes in time.
+//
+// Part B (Stage R). A request with `rating: { order }` is a rating trial: the observer also gives a rating (line: a
+// value around 60 of 100; points: one of the points), sometimes moved once, after a log-normal 2-s or so, and the
+// two questions' onsets and times are in the order asked. These draws are made only for rating trials, so a run
+// without Part B draws exactly what it drew before. `interruptOn(n, phase)` (tests) marks chosen trials interrupted.
 
 /** Named simulated participants: options for createSimulatedPresenter. */
 export const SIM_SCENARIOS = Object.freeze({
@@ -45,7 +50,7 @@ export const SIM_TIMING = Object.freeze({ rt_median_ms: 1200, key_lag_ms: 250, k
  *   pauseMs — extra simulated time before each answer (the clock only; nothing waits)
  * @returns {((req: { phase: string, spec?: object, specPromise?: Promise<object|null>, reminder?: boolean }) => Promise<object>) & { now: () => number }}
  */
-export function createSimulatedPresenter({ cfg, arm, seed, observer = SIM_OBSERVER, timing = SIM_TIMING, offTask = null, pauseMs = 0 }) {
+export function createSimulatedPresenter({ cfg, arm, seed, observer = SIM_OBSERVER, timing = SIM_TIMING, offTask = null, pauseMs = 0, interruptOn = null }) {
   const rng = makeRng((seed ^ 0x5bd1e995) >>> 0)
   const obs = new SimulatedObserver({ ...observer })
   const answerKey = cfg.keys.answers
@@ -53,7 +58,7 @@ export function createSimulatedPresenter({ cfg, arm, seed, observer = SIM_OBSERV
   let clock = 0, shownN = 0
   present.now = () => clock
   return present
-  async function present({ phase, spec, specPromise }) {
+  async function present({ phase, spec, specPromise, rating = null }) {
     if (!spec) spec = await specPromise
     if (!spec) return { no_trial: true }
     shownN += 1
@@ -84,7 +89,24 @@ export function createSimulatedPresenter({ cfg, arm, seed, observer = SIM_OBSERV
     const rtMs = timing.rt_median_ms * Math.exp(0.35 * rng.normal())
     const pulses = planned.slice(1, -1).map((b, i) => planned[i + 2] - b)
     const t0 = clock
+    let questionOnsetMs = total, rated = null
+    if (rating) {
+      // Part B: the rating's own draws (rating trials only), then the two questions in the order asked
+      const r = cfg.part_b.rating
+      const ratingMs = 2000 * Math.exp(0.4 * rng.normal())
+      const moved = rng.random() < 0.2
+      const draw = () => (r.scale === 'points' ? 1 + Math.min(r.n_points - 1, Math.floor(rng.random() * r.n_points))
+        : Math.round(Math.min(r.line_max, Math.max(0, r.line_max * (0.6 + 0.15 * rng.normal()))) * 10) / 10)
+      const first = draw(), value = moved ? draw() : first
+      const ratingOnset = rating.order === 'rating_first' ? total : total + rtMs + 17
+      if (rating.order === 'rating_first') questionOnsetMs = total + ratingMs + 17
+      const firstPlace = Math.min(ratingMs * 0.6, ratingMs - 100)
+      rated = { value, first_value: first, n_adjustments: moved ? 1 : 0, onset_ms: ratingOnset, first_place_ms: firstPlace, confirm_ms: ratingMs,
+        events: [{ type: 'place', t: firstPlace, value: first }, ...(moved ? [{ type: 'place', t: firstPlace + 300, value }] : []), { type: 'confirm', t: ratingMs, value }] }
+      clock += ratingMs + 17
+    }
     clock += total + rtMs + pauseMs
+    const interrupted = !!(interruptOn && interruptOn(shownN, phase))
     return {
       pres: {
         spec, timeline: tl, t0, t_end: total,
@@ -93,8 +115,10 @@ export function createSimulatedPresenter({ cfg, arm, seed, observer = SIM_OBSERV
         n_frames: null, dropped_frames: null, max_frame_gap_ms: null, frame_period_ms: null,
         level_ready_ms: 0, level_wait_ms: 0, simulated: true,
       },
-      answer: { response, key: answerKey[response], rtMs, questionOnsetMs: total },
-      interrupted: false,
+      answer: { response, key: answerKey[response], rtMs, questionOnsetMs },
+      interrupted,
+      ...(interrupted ? { interruptionReasons: ['blur'] } : {}),
+      ...(rated ? { rating: rated } : {}),
       focusEvents: [],
       keys: { events: ended.events, repeats: ended.repeats, blurs: ended.blurs, summary },
       tStartMs: t0,

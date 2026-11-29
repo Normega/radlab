@@ -174,3 +174,82 @@
   margin: 0 0 16px;
   white-space: pre-wrap;
 }
+
+/* Part B: the rating screen, in the question's place under the still circle. The stage hides the pointer; the
+   rating needs it. No marker until a value is placed (rating.js). */
+.bt-rating {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 5vh + 24px);
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px));
+  text-align: center;
+  color: var(--tx);
+  cursor: default;
+}
+.bt-rating-q {
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-size: 28px;
+  line-height: 1.25;
+  margin: 0 0 24px;
+}
+.bt-rating-scale { margin: 0 auto; width: 100%; }
+.bt-rating-line {
+  position: relative;
+  height: 48px;
+  margin: 0 16px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.bt-rating-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 12px;
+  background: var(--bds);
+}
+.bt-rating-marker {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: var(--pkd);
+  pointer-events: none;
+}
+.bt-rating-points { display: flex; justify-content: space-between; gap: 8px; margin: 0 16px; user-select: none; }
+.bt-rating-point {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--bds);
+  border-radius: 24px;
+  background: var(--bgc);
+  color: var(--tx);
+  font-family: 'Space Mono', monospace;
+  font-size: 16px;
+  cursor: pointer;
+}
+.bt-rating-point.on { background: var(--pkd); border-color: var(--pkd); color: var(--bgc); }
+.bt-rating-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--tx2);
+}
+.bt-rating-actions { justify-content: center; margin-top: 24px; }
+.bt-btn:disabled, .bt-btn:disabled:hover { background: var(--bds); color: var(--tx2); cursor: default; }
+@media (max-height: 540px) {
+  .bt-rating-q { font-size: 20px; margin-bottom: 16px; }
+  .bt-rating-actions { margin-top: 16px; }
+}
