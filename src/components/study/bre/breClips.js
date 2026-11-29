@@ -7,9 +7,9 @@
 // second (averages: S4 89, S8 76, S5 62.5, S6 38; A3 87.5, A4 55, A1 33.5, A7 32.5).
 //   O1  sad 1 = S6 -> S4, sad 2 = S5 -> S8; anger 1 = A7 -> A3, anger 2 = A1 -> A4
 //   O2  main-version neutrals: N3, N5, then N8 as the washout
-//   O3  neutral version: not yet chosen by Maya. Default: the same lead-in and washout as the main
+//   O3  neutral version (decided by Norm, Nov 29, as proposed): the same lead-in and washout as the main
 //       version (N3, N5, N8), so the versions differ only in the two blocks, which take the other four
-//       neutral clips (P1+P2, N1+N2). If O3 changes, give the plan a new id.
+//       neutral clips (P1+P2, N1+N2). Any later change to the plan gets a new id.
 // The dry-run plan before this was 'provisional-2026-11-23'; rows record which plan they ran under.
 
 export const CLIP_PLAN = Object.freeze({
@@ -21,7 +21,7 @@ export const CLIP_PLAN = Object.freeze({
   },
   // main version: neutral 1, neutral 2, washout
   mainNeutral: { n1: 'N3', n2: 'N5', w: 'N8' },
-  // neutral version: the seven positions, fixed for everyone (O3 default, see above)
+  // neutral version: the seven positions, fixed for everyone (O3, see above)
   neutralOrder: { n1: 'N3', n2: 'N5', b1: ['P1', 'P2'], w: 'N8', b2: ['N1', 'N2'] },
 })
 
