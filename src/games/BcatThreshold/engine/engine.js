@@ -7,6 +7,8 @@
 // (no-loss-of-precision). No line of the computation was changed, so the numerics are the
 // source's. engine.test.mjs replays the seven reference sessions against the Python output at 1e-9.
 // Do not "improve" this file: any change must keep engine.test.mjs passing unchanged.
+// One radlab addition (Stage R, 2026-11-29), no existing line changed: Spec.logLikRowAt and Engine.updateChangeAt,
+// the update for a change size off the stimulus grid (Part B's large trials); equal to the grid update on grid sizes.
 //
 // Source header, unchanged:
 //
@@ -208,6 +210,56 @@ class Spec {
     return out;
   }
 
+  /**
+   * radlab addition (Stage R, 2026-11-29): the likelihood row for a change of ANY size x, written into out, as log L.
+   * Part B's large trials (pulse x 1.5) are off the stimulus grid, so their Phi values are not in the table. They are
+   * computed here with the very expressions the table was filled with in the constructor (dp = (x / a)^b, then
+   * ndtr(dp - c) and ndtr(-dp - c)), and the row is then built exactly as logLikRow builds it. For a grid value the
+   * row is therefore logLikRow's, bit for bit (offGrid.test.mjs checks it). Nothing else in this file changed.
+   */
+  logLikRowAt(x, outcome, out) {
+    const { A, M, B, C, L, J } = this;
+    const xv = Number(x);
+    const fPt = new Float64Array(A * B * C), fNt = new Float64Array(A * B * C);
+    for (let ia = 0; ia < A; ia++) for (let ib = 0; ib < B; ib++) {
+      const dp = Math.pow(xv / this.a[ia], this.b[ib]);
+      const base = (ia * B + ib) * C;
+      for (let ic = 0; ic < C; ic++) {
+        fPt[base + ic] = ndtr(dp - this.cGrid[ic]);
+        fNt[base + ic] = ndtr(-dp - this.cGrid[ic]);
+      }
+    }
+    const one = 1;
+    for (let ia = 0; ia < A; ia++) for (let im = 0; im < M; im++) {
+      const mu = this.muGrid[im];
+      for (let ib = 0; ib < B; ib++) {
+        const own = (ia * M + im) * B + ib;
+        const pbase = (ia * B + ib) * C;
+        for (let ic = 0; ic < C; ic++) {
+          const fP = fPt[pbase + ic], fN = fNt[pbase + ic];
+          for (let il = 0; il < L; il++) {
+            const lam = this.lamGrid[il];
+            const pcor = (one - mu) * ((one - lam) * fP + lam / 3);
+            const pwrong = (one - mu) * ((one - lam) * fN + lam / 3);
+            const psame = one - pcor - pwrong;
+            let v;
+            if (this.cats === 3) {
+              const l0 = clip(pcor), l1 = clip(psame), l2 = clip(pwrong);
+              const sum = l0 + l1 + l2;
+              v = outcome === 0 ? l0 / sum : (outcome === 1 ? l1 / sum : l2 / sum);
+            } else {
+              const l0 = clip(pcor + pwrong), l1 = clip(psame);
+              const sum = l0 + l1;
+              v = outcome === 0 ? l0 / sum : l1 / sum;
+            }
+            out[own * J + ic * L + il] = Math.log(v);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   /** Marginals of a normalized posterior M (own x J): Mab (A*B), Mj (J), Mm (M). */
   abMarginal(Mpost) {
     const { A, M, B, J } = this;
@@ -265,6 +317,14 @@ class Engine {
 
   updateChange(k, sidx, outcome) {
     const row = this.ss[k].logLikRow(sidx, outcome, this._row[k]);
+    const lg = this.logL[k];
+    for (let i = 0; i < lg.length; i++) lg[i] += row[i];
+    this._lse[k] = null;
+  }
+
+  /** radlab addition (Stage R): updateChange for a size x off the stimulus grid (Spec.logLikRowAt). */
+  updateChangeAt(k, x, outcome) {
+    const row = this.ss[k].logLikRowAt(x, outcome, this._row[k]);
     const lg = this.logL[k];
     for (let i = 0; i < lg.length; i++) lg[i] += row[i];
     this._lse[k] = null;
