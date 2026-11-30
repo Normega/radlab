@@ -11,7 +11,7 @@
     --pk:#f068a4; --pkd:#c04a82; --line:rgba(70,46,70,0.16);
   }
   html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#c9cdcb;}
-  canvas#c{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:manipulation;}
+  canvas#c{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
   .serif{font-family:Georgia,'Times New Roman',serif;}
   .panel{
     position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;
@@ -47,12 +47,25 @@
     display:flex;flex-direction:column;align-items:center;gap:8px;
     box-shadow:0 4px 18px rgba(20,10,30,0.18);opacity:0;transition:opacity 0.9s ease, transform 0.25s ease, box-shadow 0.25s ease;
   }
-  .choice.show{opacity:0.5;pointer-events:none;}
-  .choice.show.listen{pointer-events:auto;cursor:default;}  /* a sound sign can be heard during the pause */
+  .choice.show{opacity:0.5;pointer-events:auto;cursor:default;}  /* a press during the pause is answered by the caption, not ignored */
   .choice.show.listen.playing:not(.ready){opacity:0.8;}
-  .choice.ready{opacity:1;pointer-events:auto;}
-  .choice.ready.listen{cursor:pointer;}
-  #prompt .hint{display:block;margin-top:8px;font-family:system-ui,sans-serif;font-style:normal;font-size:14px;opacity:0.85;}
+  .choice.ready{opacity:1;pointer-events:auto;cursor:pointer;}
+  #prompt .hint{display:block;margin:12px auto 0;width:fit-content;max-width:100%;box-sizing:border-box;padding:4px 16px;border-radius:24px;
+    background:rgba(30,24,40,0.4);font-family:system-ui,sans-serif;font-style:normal;font-size:16px;line-height:1.5;text-shadow:none;}
+  /* "Use your senses": shown while the signs wait, gone when they can be chosen; an early press pulses it */
+  #prompt .wait{display:block;margin-top:12px;font-size:clamp(16px,2vw,18px);transition:opacity 0.8s ease;}
+  #prompt .wait i{display:block;width:96px;height:2px;margin:8px auto 0;border-radius:2px;background:rgba(255,255,255,0.3);overflow:hidden;}
+  #prompt .wait i b{display:block;height:100%;width:100%;background:#fff;transform-origin:left;transform:scaleX(0);}
+  #prompt .wait.done{opacity:0;}
+  #prompt .wait.pulse{animation:pulse 0.7s ease;}
+  @keyframes pulse{0%{transform:scale(1);}30%{transform:scale(1.14);text-shadow:0 0 18px rgba(255,255,255,0.9),0 1px 14px rgba(0,0,0,0.6);}100%{transform:scale(1);}}
+  #walknote{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:10;
+    font-family:system-ui,sans-serif;font-size:16px;color:#fff;background:rgba(30,24,40,0.4);border-radius:24px;padding:8px 16px;
+    opacity:0;transition:opacity 1.2s;pointer-events:none;text-align:center;max-width:calc(100% - 32px);box-sizing:border-box;}
+  #walknote.on{opacity:1;}
+  .facts{margin:16px 0;padding:16px 16px 4px;border-radius:12px;background:var(--paper2);}
+  .facts ul{margin:0;padding:0 0 0 16px;}
+  .facts li{font-size:16px;line-height:1.5;margin:0 0 8px;}
   .choice.ready:hover{box-shadow:0 6px 24px rgba(20,10,30,0.28);transform:translate(-50%,-100%) translateY(-2px);}
   .choice.picked{opacity:1;box-shadow:0 0 0 3px var(--pk),0 6px 24px rgba(20,10,30,0.28);}
   .choice.gone{opacity:0 !important;pointer-events:none !important;}
@@ -108,10 +121,13 @@
     #mini{width:96px;height:106px;}
     #prompt{top:calc(56px + env(safe-area-inset-top,0px));}
     #looknote{width:calc(100% - 48px);bottom:calc(80px + env(safe-area-inset-bottom,0px));}
+    #walknote{bottom:calc(136px + env(safe-area-inset-bottom,0px));}
   }
   @media (prefers-reduced-motion:reduce){
     .choice.playing .bars i{animation:none;height:10px;}
+    #prompt .wait.pulse{animation:pulseQuiet 0.7s ease;}
   }
+  @keyframes pulseQuiet{0%,100%{opacity:1;}40%{opacity:0.4;}}
 </style>
 </head>
 <body>
@@ -123,6 +139,7 @@
 <canvas id="mini"></canvas>
 <button id="snd" type="button" hidden>sound on</button>
 <div id="looknote">Take your time here.</div>
+<div id="walknote"></div>
 <button id="onward" type="button" hidden>continue</button>
 <div id="fade"></div>
 
@@ -132,7 +149,8 @@
   <p>You're going on a walk. The path will fork <span id="nForks">eight</span> times, and where it leads depends on what your senses notice.</p>
   <p>At each fork, notice what you see, hear and feel right now, and let that choose the way. There are no right answers. Notice what each side offers, and go the way you lean.</p>
   <p>If nothing comes, take the faint path in the middle: <i>nothing right now</i>. That counts too.</p>
-  <p class="small">Choose with <kbd>←</kbd> <kbd>→</kbd>, <kbd>↑</kbd> for the middle path, or tap a sign. Sound on, if you can. Nothing you do here leaves this device.</p>
+  <p>Between forks, stop whenever something catches you. Look around, and more of the place comes to you.</p>
+  <p class="small"><span class="kb">Hold <kbd>space</kbd> to stop and <kbd>←</kbd> <kbd>→</kbd> to look around. At a fork, choose with <kbd>←</kbd> <kbd>→</kbd>, <kbd>↑</kbd> for the middle path, or click a sign.</span><span class="tc" hidden>Touch and hold the screen to stop, and drag to look around. At a fork, tap a sign.</span> Sound on, if you can. Nothing you do here leaves this device.</p>
   <div class="row"><button class="btn" id="begin" type="button">Begin the walk</button></div>
 </div>
 
@@ -150,10 +168,15 @@
 <div class="panel" id="debrief" hidden>
   <h2>Here is where your senses brought you.</h2>
   <p><span id="bareLine">You started on a grey plain. Everything here is something you noticed.</span> Another day you will notice other things, and the path will go somewhere else.</p>
+  <div class="facts" id="facts"><p class="eyebrow">Your walk</p><ul id="factList"></ul></div>
   <div class="route" id="route"></div>
   <p>On this walk you were sense foraging: shifting your attention from doing to sensing, taking in what is here through your senses, with curiosity.</p>
   <details><summary>Why this?</summary>
     <p class="small" style="margin-top:8px">Segal and Farb (2026) report that in remitted depression, the patients whose sensory brain regions were most inhibited during sadness had an eightfold increase in the risk of recurrence over two years of follow-up. They propose sense foraging as a way to keep sensation available as a resource in the long-term management of mood disorders.</p>
+  </details>
+  <details><summary>Recordings</summary>
+    <p class="small" style="margin-top:8px">The animals are field recordings from <a href="https://xeno-canto.org" target="_blank" rel="noopener">xeno-canto</a>, licensed CC BY-NC-SA 4.0 unless noted, and one from the US National Park Service. Water, wind, rain and the sea are from BBC Sound Effects (RemArc licence).</p>
+    <ul class="small" id="credits" style="margin:0;padding-left:16px"></ul>
   </details>
   <div class="row"><button class="btn ghost" id="save" type="button">Save this place</button><button class="btn" id="debriefGo" type="button">Continue</button></div>
 </div>
@@ -196,6 +219,15 @@
    autumn wood, a coyote in the canyon), and the chosen animal
    turns up now and then in the middle distance and calls from
    where it stands.
+
+   The walk goes on by itself; holding space (or a touch)
+   stops it, and while stopped the gaze turns and more of the
+   land comes to the walker: plants grow in close by and the
+   chosen animal comes out (Norm, 2026-11-30). At a fork the
+   signs wait four seconds under "Use your senses", and a press
+   in that time pulses the caption rather than being ignored.
+   The end lists only what the walker did: forks, senses, time
+   at the forks, stops and the animals met.
 
    Forks are dealt from one deck per sense: one from each deck
    before any deck repeats, never the same sense twice in a
@@ -467,28 +499,41 @@ const CL = () => CLIMATES[climateKey()] || CLIMATES.summer;
 function biomeName(){ const ck = climateKey(), tk = terrainKey(); return ck ? (tk ? CLIMATES[ck][tk].name : CLIMATES[ck].flat) : null; }
 // The animals each land answers with (2026-11-09): birdsong, a chorus of small voices and one
 // far call, in the land's own species. clips are fired as separate calls, a bed plays under
-// everything; sprite is how the animal looks when it turns up beside the path.
+// everything; sprite is how the animal looks when it turns up beside the path. The recordings
+// (2026-11-30, replacing BBC clips that sounded strange) are xeno-canto field recordings, mostly
+// quality A, and one US National Park Service recording; CREDITS lists each one.
 const ANIMALS = {
-  summer: { birds: { clips: ['NHU05096015', 'NHU05085203'], sprite: 'blackbird', word: 'blackbirds and wrens singing' },
-    chorus: { bed: 'NHU05072033', sprite: 'cricket', word: 'crickets in the long grass', forms: [['long', 4]] },
-    chorusLake: { bed: 'NHU05006134', sprite: 'frog', word: 'frogs in a lily pond', forms: [['pond', 1]], vol: 0.28 },
-    call: { clips: ['NHU05084193'], slice: 2.6, sprite: 'cuckoo', word: 'a cuckoo calling' } },
-  winter: { birds: { clips: ['NHU05050235', 'NHU05085203'], sprite: 'robin', word: 'a robin and a wren singing in the cold' },
-    chorus: { clips: ['NHU05082204'], slice: 3, every: [1.5, 4], sprite: 'flock', word: 'a flock of small birds' },
-    call: { clips: ['NHU05085238'], slice: 4.5, sprite: 'owl', word: 'an owl calling' } },
-  hotdry: { birds: { clips: ['NHU05059156', 'NHU05098083'], sprite: 'lark', word: 'larks and doves' },
-    chorus: { bed: 'NHU05080056', sprite: 'cicada', word: 'cicadas in the heat', forms: [['dry', 3]], vol: 0.22 },
-    call: { clips: ['NHU05102197'], slice: 6, sprite: 'coyote', word: 'a coyote howling' } },
-  hotwet: { birds: { clips: ['NHU05005151', 'NHU05069096'], sprite: 'toucan', word: 'toucans and hornbills' },
-    chorus: { bed: 'NHU05012180', sprite: 'treefrog', word: 'tree frogs', forms: [['leaf', 3]] },
-    call: { clips: ['NHU05072171'], slice: 6, sprite: 'gibbon', word: 'a gibbon calling' } },
-  colddry: { birds: { clips: ['NHU05073017', 'NHU05090105'], sprite: 'curlew', word: 'curlews and skylarks', vol: 0.46 },
-    chorus: { bed: 'NHU05072033', sprite: 'cricket', word: 'crickets in the dry grass', forms: [['long', 3]] },
-    call: { clips: ['NHU05100229'], slice: 5, sprite: 'stag', word: 'a stag roaring' } },
-  coldwet: { birds: { clips: ['NHU05017161', 'NHU05011138'], sprite: 'ptarmigan', word: 'snow buntings and ptarmigan' },
-    chorus: { clips: ['NHU05082204'], slice: 3, every: [1.5, 4], sprite: 'flock', word: 'a flock of snow buntings' },
-    call: { clips: ['NHU05081095'], slice: 7, sprite: 'wolf', word: 'a wolf howling' } },
+  summer: { birds: { clips: ['xc1142409', 'xc1078119'], sprite: 'blackbird', name: 'a blackbird', word: 'blackbirds and wrens singing' },
+    chorus: { bed: 'xc825219', sprite: 'cricket', name: 'bush-crickets', word: 'bush-crickets in the long grass', forms: [['long', 4]] },
+    chorusLake: { bed: 'xc904438', sprite: 'frog', name: 'frogs', word: 'marsh frogs in a lily pond', forms: [['pond', 1]], vol: 0.28 },
+    call: { clips: ['xc546155'], slice: 4, sprite: 'cuckoo', name: 'a cuckoo', word: 'a cuckoo calling' } },
+  winter: { birds: { clips: ['xc1067655', 'xc1078119'], sprite: 'robin', name: 'a robin', word: 'a robin and a wren singing in the cold' },
+    chorus: { clips: ['xc1168743'], slice: 3, every: [1.5, 4], sprite: 'flock', name: 'a flock of redpolls', word: 'a flock of redpolls' },
+    call: { clips: ['xc987710'], slice: 6, sprite: 'owl', name: 'a tawny owl', word: 'a tawny owl hooting' } },
+  hotdry: { birds: { clips: ['xc923861', 'xc807126'], sprite: 'lark', name: 'a canyon wren', word: 'canyon wrens and mourning doves' },
+    chorus: { bed: 'xc736143', sprite: 'cicada', name: 'cicadas', word: 'cicadas in the heat', forms: [['dry', 3]], vol: 0.22 },
+    call: { clips: ['npscoyote'], slice: 7, sprite: 'coyote', name: 'coyotes', word: 'coyotes howling' } },
+  hotwet: { birds: { clips: ['xc1006066', 'xc983941'], sprite: 'toucan', name: 'a toucan', word: 'toucans and hornbills' },
+    chorus: { bed: 'xc974091', sprite: 'treefrog', name: 'tree frogs', word: 'tree frogs calling', forms: [['leaf', 3]] },
+    call: { clips: ['xc1105183'], slice: 10, gap: 1.5, minLen: 4, sprite: 'gibbon', name: 'a gibbon', word: 'a gibbon calling' } },
+  colddry: { birds: { clips: ['xc830500', 'xc1151848'], sprite: 'curlew', name: 'a curlew', word: 'curlews and skylarks' },
+    chorus: { bed: 'xc846127', sprite: 'cricket', name: 'grasshoppers', word: 'grasshoppers in the dry grass', forms: [['long', 3]] },
+    call: { clips: ['xc1135345'], slice: 5, sprite: 'stag', name: 'a stag', word: 'a stag roaring' } },
+  coldwet: { birds: { clips: ['xc1010216', 'xc26647'], sprite: 'ptarmigan', name: 'a ptarmigan', word: 'snow buntings and ptarmigan' },
+    chorus: { clips: ['xc1168743'], slice: 3, every: [1.5, 4], sprite: 'flock', name: 'a flock of redpolls', word: 'a flock of redpolls in the snow' },
+    call: { clips: ['xc768019'], slice: 8, sprite: 'wolf', name: 'a wolf', word: 'a wolf howling' } },
 };
+// who made each recording (shown under "Recordings" at the end). xeno-canto licences are
+// CC BY-NC-SA unless noted: fine for this non-commercial prototype, not for a product.
+const CREDITS = [
+  ['Blackbird', 'David Darrell-Lambert', 'xc1142409', 'CC BY-NC 4.0'], ['Wren', 'João Tomás', 'xc1078119'], ['Cuckoo', 'Benoît Van Hecke', 'xc546155', 'CC BY-SA 4.0'],
+  ['Robin', 'David Bissett', 'xc1067655'], ['Tawny owl', 'Eric Lewenhaupt', 'xc987710'], ['Canyon wren', 'Paul Marvin', 'xc923861'], ['Mourning dove', 'Paul Marvin', 'xc807126'],
+  ['Coyotes', 'Jennifer Jerrett, NPS and MSU Acoustic Atlas, Yellowstone', null, 'public domain'], ['Channel-billed toucan', 'Dante Buzzetti', 'xc1006066'],
+  ['Rhinoceros hornbill', 'Brian Cox', 'xc983941'], ['Lar gibbon', 'Scott Olmstead', 'xc1105183'], ['Curlew', 'Lars Edenius', 'xc830500'], ['Skylark', 'Manuel Grosselet', 'xc1151848'],
+  ['Red deer', 'Tanguy Loïs', 'xc1135345', 'CC BY-SA 4.0'], ['Snow bunting', 'Benjamin Drillat', 'xc1010216'], ['Rock ptarmigan', 'Patrik Åberg', 'xc26647', 'CC BY-NC-SA 3.0'],
+  ['Grey wolf', 'Stanislas Wroza', 'xc768019'], ['Redpolls', 'Stanislas Wroza', 'xc1168743'], ['Bush-crickets', 'Cedric Mroczko', 'xc825219'], ['Marsh frogs', 'Cedric Mroczko', 'xc904438'],
+  ['Cicadas', 'Cedric Mroczko', 'xc736143'], ['Frog chorus', 'Henry Miller Alexandre', 'xc974091'], ['Grasshoppers', 'Baudewijn Odé', 'xc846127', 'CC BY-SA 4.0'],
+];
 const ANIMAL_KEYS = new Set(['birds', 'chorus', 'call']);
 function animalFor(k){ const A = ANIMALS[climateKey()] || ANIMALS.summer; return k === 'chorus' && A.chorusLake && terrainKey() === 'smooth' ? A.chorusLake : A[k]; }
 const animalLayer = k => k === 'birds' ? 'voice' : 'chorus';
@@ -510,7 +555,8 @@ const S = {
   words: [],           // floating words (F4), on this device only
   rays: [], cur: null, s: 0, v: 0, fork: null, pendingChoice: null,
   forkT0: 0, ready: false, obj: [], t: 0, placeT0: 0,
-  record: { v: 1, seed: SEED, started: null, forks: [], ended: null },
+  holding: false, holdT0: 0, look: 0, linger: 0,   // stop and look (holdOn, lingerTick)
+  record: { v: 2, seed: SEED, started: null, forks: [], stops: [], animals: {}, ended: null },
 };
 if (PRESET){
   ['season', 'palette', 'rock'].forEach((layer, i) => { S.L[layer] = { opt: PRESET[i], w: PRESET[i] ? 1 : 0, card: 'preset' }; });
@@ -1076,10 +1122,11 @@ function walkMix(){ // the biome is 60 things; every other answer adds 14
     forms.forEach(([k, p]) => WALK_MIX.push(k === '@tree' ? [C.treeK, p, 1] : k === '@great' ? [C.great[0], p, C.great[1]] : k === '@soft' ? [C.soft, p, 1] : [k, p, 1]));
     n++;
   }
-  WALK_TARGET = Math.min(S.obj.length, (ck ? 60 : 0) + n * 14);
+  WALK_TARGET = Math.min(120, (ck ? 60 : 0) + n * 14);
 }
 const EMPTY = () => ({ x: 0, z: 0, kind: null, v: 0, sd: 0 });
-function spawnObj(initial){
+// mid: grown in while the walker stands and looks, 5-36 m away and inside the view
+function spawnObj(initial, mid){
   if (!WALK_MIX.length || (initial && !PRESET)) return EMPTY();
   // F2: now and then the biome's tallest thing passes close beside the path
   const framer = climateKey() && rng() < 0.03;
@@ -1087,10 +1134,11 @@ function spawnObj(initial){
   if (!framer){ const tot = WALK_MIX.reduce((a, m) => a + m[1], 0); let u = rng() * tot; [kind, , big] = WALK_MIX[0];
     for (const [k, p, b] of WALK_MIX){ if ((u -= p) <= 0){ kind = k; big = b; break; } } }
   // F1: a third of the small things land in a near band beside the path
-  const small = NEAR_OK.has(kind), near = small && rng() < 0.38, clear = small ? 0.35 : 0.9;
+  const small = NEAR_OK.has(kind), near = small && rng() < (mid ? 0.55 : 0.38), clear = small ? 0.35 : 0.9;
   for (let tries = 0; tries < 30; tries++){
-    const zz = initial ? 1 + rng() * 74 : 62 + rng() * 16;
+    const zz = mid ? (small ? 2.5 + Math.pow(rng(), 0.8) * 20 : 8 + rng() * 28) : initial ? 1 + rng() * 74 : 62 + rng() * 16;
     const side = rng() < 0.5 ? -1 : 1, xx = side * (framer ? 2.4 + rng() * 1.2 : near ? 1.5 + rng() * 2 : 2.4 + Math.pow(rng(), 1.4) * 16);
+    if (mid && Math.abs(xx) > zz * 0.8) continue;
     const sn = Math.sin(cam.yaw), cs = Math.cos(cam.yaw);
     const x = cam.x + xx * cs + zz * sn, z = cam.z - xx * sn + zz * cs;
     if (S.rays.some(r => distToRay(x, z, r) < r.hw + (r.style === 'faint' ? Math.min(0.5, clear) : clear))) continue;
@@ -1108,20 +1156,49 @@ function clearCorridors(){
 const SPRITE = { blackbird: [3, 6, 1.6], robin: [3, 6, 1.6], lark: [3, 6, 1.6], toucan: [3, 6, 1.5], curlew: [3, 7, 1.6], ptarmigan: [3, 7, 1.6],
   cuckoo: [3.5, 7, 1.5], owl: [3.5, 7, 1.5], coyote: [4, 9, 1.5], wolf: [4.5, 9, 1.35], stag: [5, 10, 1.2], gibbon: [5, 9, 1],
   flock: [4, 9, 1.4], cricket: [1.6, 2.6, 1.8], cicada: [1.6, 2.6, 1.8], frog: [3, 6, 1.7], treefrog: [1.8, 3, 1.6] };
-function spawnAnimal(key){
+function spawnAnimal(key, close){ // close: it comes out near a walker who has stopped to look
   const a = animalFor(key), [n0, n1, big] = SPRITE[a.sprite];
   for (let tries = 0; tries < 20; tries++){
-    const zz = 48 + rng() * 14, side = rng() < 0.5 ? -1 : 1, xx = side * (n0 + rng() * (n1 - n0));
+    const zz = close ? 14 + rng() * 10 : 48 + rng() * 14, side = rng() < 0.5 ? -1 : 1, xx = side * (n0 + rng() * (n1 - n0));
     const sn = Math.sin(cam.yaw), cs = Math.cos(cam.yaw), x = cam.x + xx * cs + zz * sn, z = cam.z - xx * sn + zz * cs;
     if (S.rays.some(r => distToRay(x, z, r) < r.hw + 1)) continue;
     // nothing tall stands just in front of it, so it can be seen as the walker comes up
     S.obj.forEach((q, j) => { if (!q.kind || q.small || q.kind === 'animal') return; const [qx, qz] = toCam(q.x, q.z);
       if (Math.sign(qx) === side && Math.abs(qx - xx) < 3.5 && qz > zz - 25 && qz < zz + 3) S.obj[j] = EMPTY(); });
-    const o = { x, z, kind: 'animal', sprite: a.sprite, key, dir: -side, v: rng(), sd: (rng() * 1e9) | 0, big, small: false };
+    const o = { x, z, kind: 'animal', sprite: a.sprite, key, dir: -side, v: rng(), sd: (rng() * 1e9) | 0, big, small: false, born: close ? S.t : null };
     const i = S.obj.findIndex(q => !q.kind); if (i >= 0) S.obj[i] = o; else S.obj.push(o);
     return true;
   }
   return false;
+}
+// what the walker's senses found on the way, for the summary at the end (openDebrief)
+function noteAnimal(o, what){ const a = animalFor(o.key), n = a.name || o.sprite, r = S.record.animals[n] || (S.record.animals[n] = { seen: 0, heard: 0, still: 0 }); r[what]++; }
+// While the walker stands still, more of the land comes to them (Norm, Nov 2026): plants
+// grow in close by and in the middle distance, up to 80% more than the walk holds, the
+// fringe at their feet fills in, and the chosen animal comes out within twenty-odd metres.
+function lingerTick(dt){
+  const still = S.holding && S.v < 1 && WALKING();
+  S.linger = clamp(S.linger + (still ? dt / 1.2 : -dt / 0.6));
+  if (!still){ S.lingerAnimal = false; return; }
+  // looking aside asks for more, so the new view fills in too
+  const extra = Math.round(Math.min(64, Math.max(24, WALK_TARGET * 0.8)) * S.linger) + (Math.abs(S.look) > 0.2 ? 28 : 0);
+  S.growBudget = Math.min(3, (S.growBudget || 0) + dt * 6);
+  let live = 0; for (const o of S.obj) if (o.kind) live++;
+  while (live < WALK_TARGET + extra && S.growBudget >= 1){
+    const o = spawnObj(false, true); if (!o.kind) break;
+    o.born = S.t; const i = S.obj.findIndex(q => !q.kind);
+    if (i >= 0) S.obj[i] = o; else if (S.obj.length < 170) S.obj.push(o); else break;
+    live++; S.growBudget--;
+  }
+  if (S.linger > 0.5 && !REDUCED){ const kinds = WALK_MIX.filter(m => FRINGE_OK.has(m[0])), tot = kinds.reduce((a, m) => a + m[1], 0);
+    if (tot) FR.forEach(f => { if (f.kind || rng() > dt * 0.8) return; let u = rng() * tot; for (const [k, p] of kinds){ if ((u -= p) <= 0){ f.kind = k; break; } }
+      f.v = rng(); f.sd = (rng() * 1e9) | 0; f.p = Math.max(f.p, 0.2 + rng() * 0.6); f.born = S.t; }); }
+  if (S.linger > 0.7 && !S.lingerAnimal){
+    const keys = []; if (opt('voice') === 'birds') keys.push('birds'); if (opt('chorus')) keys.push(opt('chorus'));
+    const near = S.obj.some(o => { if (o.kind !== 'animal') return false; const [xx, zz] = toCam(o.x, o.z); return zz > 3 && zz < 30 && Math.abs(xx) < zz * 0.8; });
+    S.lingerAnimal = true;
+    if (keys.length && !near && spawnAnimal(keys[(rng() * keys.length) | 0], true)) S.animNext = Math.max(S.animNext || 0, S.t + 9);
+  }
 }
 function animalTick(){
   if (S.phase === 'intro' || S.phase === 'toPlace' || S.phase === 'place') return;
@@ -1132,9 +1209,10 @@ function animalTick(){
   const now = AU.ctx ? AU.ctx.currentTime : 0;
   for (const o of S.obj){ if (o.kind !== 'animal') continue;
     const [xx, zz] = toCam(o.x, o.z), src = AU.live[animalLayer(o.key)], seen = zz > 3 && zz < 30 && Math.abs(xx) < zz * 0.8;
+    if (seen && !o.noted){ o.noted = true; noteAnimal(o, 'seen'); if (S.holding) noteAnimal(o, 'still'); }
     if (o.callT != null && S.t - o.callT > 14) o.called = false; // standing at a fork beside it, it calls again
-    if (seen && !o.called && src && src.shot && !AU.muted){ o.called = true; src.hold(5);
-      src.shot().then(h => { if (!h) return; o.snd = h; o.callT = S.t; o.callLen = h.len; }); }
+    if (seen && !o.called && src && src.shot && !AU.muted && (o.born == null || S.t - o.born > 1.2)){ o.called = true; src.hold(5);
+      src.shot().then(h => { if (!h) return; o.snd = h; o.callT = S.t; o.callLen = h.len; noteAnimal(o, 'heard'); }); }
     if (o.snd && now){ o.snd.pn && o.snd.pn.pan.setTargetAtTime(clamp(xx / Math.max(4, Math.abs(zz)) * 0.8, -1, 1), now, 0.1);
       o.snd.dg.gain.setTargetAtTime(clamp(16 / Math.max(4, Math.hypot(xx, zz)), 0.3, 1.5), now, 0.1); }
   }
@@ -1145,7 +1223,7 @@ const FR = []; for (let i = 0; i < 16; i++) FR.push({ side: i % 2 ? 1 : -1, p: (
 function fringeTick(dt){
   const kinds = WALK_MIX.filter(m => FRINGE_OK.has(m[0])), tot = kinds.reduce((a, m) => a + m[1], 0);
   const n = kinds.length ? Math.round(FR.length * clamp(WALK_TARGET / 90, 0.35, 1)) : 0;
-  FR.forEach((f, i) => { f.p += S.v * dt * 0.08; if (f.p < 1) return; f.p -= 1; f.kind = null;
+  FR.forEach((f, i) => { f.p += S.v * dt * 0.08; if (f.p < 1) return; f.p -= 1; f.kind = null; f.born = null;
     if (i >= n) return;
     let u = rng() * tot; for (const [k, p] of kinds){ if ((u -= p) <= 0){ f.kind = k; break; } }
     f.v = rng(); f.sd = (rng() * 1e9) | 0; });
@@ -1157,7 +1235,7 @@ function drawFringe(c, e, t, sway, bob){
   for (const f of FR){ if (!f.kind) continue;
     const q = Math.pow(f.p, 1.4), x = W / 2 + f.side * W * (0.25 + 0.32 * q) + turn, y = H * (1.0 + 0.04 * q) + bob * 2;
     const k = H * (0.15 + 0.16 * q) / FH[f.kind];
-    c.globalAlpha = clamp(f.p / 0.18); drawKind(c, f, x, y, k, e, t, 0, sway); }
+    c.globalAlpha = clamp(f.p / 0.18) * (f.born != null ? ease(clamp((S.t - f.born) / 1.6)) : 1); drawKind(c, f, x, y, k, e, t, 0, sway); }
   c.globalAlpha = 1;
 }
 
@@ -1308,9 +1386,10 @@ function drawWalk(c, t){
   vis.sort((a, b) => b[0] - a[0]);
   const sway = 0.08 + 0.16 * lw('wind', 'breeze');
   for (const [zz, xx, o] of vis){
-    const [sx, sy] = toScr(xx, zz), k = F / zz * (o.big || 1);
+    const grow = o.born != null ? ease(clamp((S.t - o.born) / 1.6)) : 1; // grown in while the walker looked
+    const [sx, sy] = toScr(xx, zz), k = F / zz * (o.big || 1) * (o.kind === 'animal' ? 1 : 0.3 + 0.7 * grow);
     if (sx < -k * 4 || sx > W + k * 4) continue;
-    const fog = clamp((zz - 14) / 62) * 0.85, fadeIn = clamp((78 - zz) / 10);
+    const fog = clamp((zz - 14) / 62) * 0.85, fadeIn = clamp((78 - zz) / 10) * grow;
     c.globalAlpha = fadeIn;
     drawKind(c, o, sx, sy, k, e, t, fog, sway);
     c.globalAlpha = 1;
@@ -1624,14 +1703,12 @@ function drawPlace(c, w, h, t){
 }
 
 // ── sound ───────────────────────────────────────────────────────────────────
-// Clips are BBC Sound Effects (RemArc licence). Most are Tune's, already loudness-matched
-// in the public-assets bucket; LOCAL ones are 120 s excerpts at -20 LUFS beside this page
-// (sensecraft-audio/), chosen for a clean bed: the old cricket clip had a dog in it, and
-// the old frog was one animal on a short loop. The land's own animals (ANIMALS) are 45-60 s
-// excerpts, the tree frogs 120 s, mono for single calls. Instruments, chimes, fire and bees are synthesised.
-const LOCAL_CLIPS = new Set(['NHU05072033', 'NHU05006134', 'NHU05050235', 'NHU05059156', 'NHU05098083', 'NHU05090105', 'NHU05017161',
-  'NHU05011138', 'NHU05082204', 'NHU05012180', 'NHU05102197', 'NHU05100229']);
-const CLIP = id => LOCAL_CLIPS.has(id) ? `sensecraft-audio/${id}.mp3`
+// The animals are field recordings beside this page (sensecraft-audio/, see ANIMALS and
+// CREDITS): single calls mono and whole, beds 120 s stereo, all at -20 LUFS by plain gain and
+// a peak limiter. Water, breeze, rain and sea are Tune's BBC Sound Effects (RemArc licence) in
+// the public-assets bucket. Instruments, chimes, fire and bees are synthesised.
+const LOCAL = id => /^(xc\d+|nps\w+)$/.test(id);
+const CLIP = id => LOCAL(id) ? `sensecraft-audio/${id}.mp3`
   : `https://qajrlfqoicfcfhthsfay.supabase.co/storage/v1/object/public/public-assets/tune-audio/${id}.mp3`;
 const SND = {
   water:    { type: 'bed', clip: 'NHU05075046', vol: 0.32 },
@@ -1648,26 +1725,44 @@ const SND = {
 function sndSpec(k){
   const a = ANIMAL_KEYS.has(k) && animalFor(k); if (!a) return SND[k];
   if (!a.spec) a.spec = a.bed ? { type: 'bed', clip: a.bed, vol: a.vol || 0.26 }
-    : { type: 'events', clips: a.clips, every: a.every || (k === 'call' ? [12, 22] : [2.5, 6]), slice: a.slice || 3.2, vol: a.vol || (k === 'call' ? 0.44 : 0.4) };
+    : { type: 'events', clips: a.clips, every: a.every || (k === 'call' ? [12, 22] : [2.5, 6]), slice: a.slice || 4, vol: a.vol || (k === 'call' ? 0.44 : 0.4),
+      gap: a.gap || (k === 'call' ? 1.2 : 0.7), minLen: a.minLen || (k === 'call' ? 2.5 : 1.2) }; // phrases(): notes closer than gap are one call
   return a.spec;
 }
 function prefetch(k){ const sp = sndSpec(k); if (!sp || !AU.ctx) return; if (sp.clip) loadClip(sp.clip).catch(() => {}); (sp.clips || []).forEach(id => loadClip(id).catch(() => {})); }
-// where the calls are in a clip, so a call starts on a call and not in the quiet between two
-const STARTS = new WeakMap();
-function callStarts(buf){
-  if (STARTS.has(buf)) return STARTS.get(buf);
+// where the calls are in a clip, so a call starts on a call and not in the quiet between two,
+// and ends where that phrase ends (Nov 2026: a fixed-length cut stopped songs mid-phrase)
+const SPANS = new WeakMap();
+function callSpans(buf){
+  if (SPANS.has(buf)) return SPANS.get(buf);
   const dd = buf.getChannelData(0), hop = Math.round(buf.sampleRate * 0.02), env = [];
   for (let i = 0; i + hop <= dd.length; i += hop){ let a = 0; for (let j = i; j < i + hop; j += 4) a += dd[j] * dd[j]; env.push(Math.sqrt(a / (hop / 4))); }
   const sorted = env.slice().sort((a, b) => a - b), lo = sorted[(sorted.length * 0.3) | 0], hi = sorted[(sorted.length * 0.98) | 0], th = lo + (hi - lo) * 0.3, out = [];
-  let quiet = 0; env.forEach((v, i) => { if (v < th) quiet++; else { if (quiet >= 10) out.push(Math.max(0, i * 0.02 - 0.08)); quiet = 0; } });
-  STARTS.set(buf, out); return out;
+  let quiet = 0, cur = null;
+  env.forEach((v, i) => { if (v < th){ quiet++; if (cur && quiet === 18){ cur[1] = (i - 18) * 0.02 + 0.04; cur = null; } }  // a phrase ends after 0.36 s of quiet
+    else { if (quiet >= 10 && !cur){ cur = [Math.max(0, i * 0.02 - 0.08), null]; out.push(cur); } quiet = 0; } });
+  if (cur) cur[1] = env.length * 0.02;
+  SPANS.set(buf, out); return out;
+}
+const callStarts = buf => callSpans(buf).map(s => s[0]);
+// Phrases: sounds less than `gap` seconds apart belong together (a song's notes, a gibbon's
+// rising series, a howl that dips), and a phrase starts only after a gap that long, so a
+// call never begins on its third note (Nov 2026: single notes of 0.2 s sounded chopped).
+const PHRASES = new WeakMap();
+function phrases(buf, gap){
+  let m = PHRASES.get(buf); if (!m) PHRASES.set(buf, m = {}); if (m[gap]) return m[gap];
+  const out = []; callSpans(buf).forEach(([a, b]) => { const last = out[out.length - 1]; if (last && a - last[1] < gap) last[1] = b; else out.push([a, b]); });
+  return (m[gap] = out);
 }
 const LIVE_SOUND_LAYERS = new Set(['voice', 'music', 'wind', 'chorus', 'weather']);
 const AU = { ctx: null, master: null, buf: {}, live: {}, preview: null, noise: null, muted: false };
 function auInit(){
   if (AU.ctx) return;
   try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (err){ return; }
+  // a gentle limiter only: the default compressor (ratio 12 from -24 dB) pumped the beds down
+  // under every call, which made the animals sound processed
   const c = AU.ctx, comp = c.createDynamicsCompressor();
+  comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.25;
   AU.master = c.createGain(); AU.master.gain.value = 0.9; AU.master.connect(comp); comp.connect(c.destination);
   const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; AU.noise = n;
   document.getElementById('snd').hidden = false;
@@ -1709,9 +1804,13 @@ function makeSource(key, vol, pan){
     src.shot = () => loadClip(spec.clips[(Math.random() * spec.clips.length) | 0]).then(buf => { if (!src.alive) return null;
       const s = c.createBufferSource(), g = c.createGain(), dg = c.createGain(), pn = c.createStereoPanner ? c.createStereoPanner() : null;
       s.buffer = buf; s.connect(g); g.connect(dg); if (pn){ dg.connect(pn); pn.connect(out); if (S.phase === 'place' && src.placePan != null) pn.pan.value = src.placePan; } else dg.connect(out);
-      const starts = callStarts(buf).filter(x => x < buf.duration - spec.slice), st = starts.length ? starts[(Math.random() * starts.length) | 0] : Math.random() * Math.max(0, buf.duration - spec.slice), t0 = now();
-      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + 0.05); g.gain.setValueAtTime(1, t0 + spec.slice - 0.4); g.gain.linearRampToValueAtTime(0, t0 + spec.slice);
-      s.start(t0, st, spec.slice); src.lastShot = { t: S.t, len: spec.slice }; return { dg, pn, len: spec.slice }; }).catch(() => null);
+      // a whole phrase, from its onset to its end plus a short tail of the room, up to spec.slice
+      const ph = phrases(buf, spec.gap).filter(x => x[0] < buf.duration - 1), sp = ph.length ? ph[(Math.random() * ph.length) | 0] : null;
+      // a phrase longer than a call (a flock's twitter, a skylark's song) is entered anywhere along it
+      const st = sp ? sp[0] + (sp[1] - sp[0] > spec.slice + 1 ? Math.random() * (sp[1] - sp[0] - spec.slice) : 0) : Math.random() * Math.max(0, buf.duration - spec.slice);
+      const len = sp ? clamp(sp[1] - sp[0] + 0.35, Math.min(spec.minLen, spec.slice), Math.min(spec.slice, buf.duration - st)) : spec.slice, fo = Math.min(0.4, len * 0.3), t0 = now();
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + 0.03); g.gain.setValueAtTime(1, t0 + len - fo); g.gain.linearRampToValueAtTime(0, t0 + len);
+      s.start(t0, st, len); src.lastShot = { t: S.t, len }; return { dg, pn, len }; }).catch(() => null);
     src.hold = sec => { next = Math.max(next, now() + sec); };
     src.timers.push(setInterval(() => { if (now() < next) return; next = now() + spec.every[0] + Math.random() * (spec.every[1] - spec.every[0]); src.shot(); }, 150));
   } else if (spec.type === 'flute'){
@@ -1777,21 +1876,34 @@ function placeCards(){
 function showFork(){
   const card = S.cards[S.i];
   S.forkT0 = S.t; S.ready = false; S.chosenSide = null;
+  document.getElementById('walknote').classList.remove('on');
   fillCard(CARD.L, card.L, 'L'); fillCard(CARD.R, card.R, 'R'); fillCard(CARD.M, null, 'M');
   placeCards();
   requestAnimationFrame(() => { for (const k in CARD) CARD[k].classList.add('show'); });
   promptEl.textContent = card.prompt; promptEl.classList.add('on');
-  S.record.forks.push({ id: card.id, sense: card.sense, kind: card.kind, layer: card.layer, L: card.L.k, R: card.R.k, choice: undefined, side: null, word: null, tArrive: +S.t.toFixed(2), tReady: null, tChoose: null });
+  S.record.forks.push({ id: card.id, sense: card.sense, kind: card.kind, layer: card.layer, L: card.L.k, R: card.R.k, choice: undefined, side: null, word: null, tArrive: +S.t.toFixed(2), tReady: null, tChoose: null, early: 0 });
   // sound forks: each side plays from its own side, one at a time. With a mouse, a sign
   // plays only while pointed at (playtest, Nov 2026: both at once was confusing); on a
   // touchscreen the sides take turns, and a tap during the pause brings one forward.
+  // The instruction says so plainly (Joscelyn, Nov 2026: the old small hint was missed).
   if (card.L.stim && card.L.stim.type === 'sound' && AU.ctx){
     AU.preview = { L: makeSource(card.L.k, 0.0, -0.75), R: makeSource(card.R.k, 0.0, 0.75), mode: HOVER ? 'hover' : 'turns', lead: 'L', next: S.t + 0.2, hover: null };
     CARD.L.classList.add('listen'); CARD.R.classList.add('listen');
     const hint = document.createElement('span'); hint.className = 'hint';
-    hint.textContent = HOVER ? 'Point at a sign to hear it.' : 'Each side plays in turn.';
+    hint.textContent = HOVER ? 'Hover over each sign to listen to it.' : 'The signs play in turn. Tap one to hear it again.';
     promptEl.appendChild(hint);
   }
+  // "Use your senses" while the signs wait (Joscelyn, Nov 2026: presses in the pause were
+  // silently ignored, so people pressed again and again). It goes when they can be chosen.
+  const wait = document.createElement('span'); wait.className = 'wait'; wait.textContent = 'Use your senses';
+  const bar = document.createElement('i'), fill = document.createElement('b'); bar.appendChild(fill); wait.appendChild(bar);
+  promptEl.appendChild(wait); S.waitEl = wait; S.waitFill = fill;
+}
+// a press before the signs are ready: the caption pulses instead of nothing happening
+function earlyPress(){
+  const w = S.waitEl; if (!w || S.ready || S.phase !== 'fork') return;
+  const rec = S.record.forks[S.record.forks.length - 1]; if (rec) rec.early = (rec.early || 0) + 1;
+  w.classList.remove('pulse'); void w.offsetWidth; w.classList.add('pulse');
 }
 function previewTick(){
   const P = AU.preview; if (!P || S.phase !== 'fork') return;
@@ -1803,7 +1915,8 @@ function previewTick(){
     CARD[side].classList.toggle('playing', side === lead); }
 }
 function choose(side){
-  if (S.phase !== 'fork' || !S.ready) return;
+  if (S.phase === 'fork' && !S.ready){ earlyPress(); return; }
+  if (S.phase !== 'fork') return;
   const card = S.cards[S.i], o = side === 'M' ? null : card[side], rec = S.record.forks[S.record.forks.length - 1];
   S.chosenSide = side;
   rec.choice = o ? o.k : null; rec.side = side; rec.tChoose = +S.t.toFixed(2);
@@ -1836,11 +1949,22 @@ document.getElementById('wordIn').addEventListener('keydown', ev => { if (ev.key
 function goOn(){
   promptEl.classList.remove('on');
   for (const k in CARD) CARD[k].classList.add('gone');
-  S.phase = 'walk'; S.pendingChoice = S.chosenSide;
+  S.phase = 'walk'; S.pendingChoice = S.chosenSide; S.waitEl = S.waitFill = null;
   drawMini();
+  if (S.record.forks.length === 1) setTimeout(walkNote, 2500); // once more after the first fork, if they have not stopped yet
 }
+// how to stop and look, shown early in the walk and once after the first fork
+function walkNote(){
+  if (S.record.stops.length || S.holding || !WALKING()) return;
+  const n = document.getElementById('walknote');
+  n.textContent = HOVER ? 'Hold space to stop and look around.' : 'Touch and hold to stop and look around.';
+  n.classList.add('on'); setTimeout(() => n.classList.remove('on'), 7000);
+}
+let lastPointer = 'mouse';
+addEventListener('pointerdown', ev => { lastPointer = ev.pointerType || 'mouse'; }, true);
 for (const side of ['L', 'M', 'R']){
-  CARD[side].addEventListener('click', () => choose(side));
+  // a tap on a sound sign during the pause is listening, not choosing
+  CARD[side].addEventListener('click', () => { if (!S.ready && CARD[side].classList.contains('listen') && lastPointer !== 'mouse') return; choose(side); });
   if (side === 'M') continue;
   const listen = () => { if (AU.preview) AU.preview.hover = side; };
   const unlisten = () => { if (AU.preview && AU.preview.hover === side) AU.preview.hover = null; };
@@ -1849,6 +1973,7 @@ for (const side of ['L', 'M', 'R']){
   CARD[side].addEventListener('focus', listen); // Tab reaches a sign too
   CARD[side].addEventListener('blur', unlisten);
 }
+const WALKING = () => S.phase === 'walk' || S.phase === 'final';
 addEventListener('keydown', ev => {
   if (S.phase === 'word') return;
   if (S.phase === 'fork'){
@@ -1856,9 +1981,35 @@ addEventListener('keydown', ev => {
     else if (ev.key === 'ArrowRight' || ev.key === 'd'){ ev.preventDefault(); choose('R'); }
     else if (ev.key === 'ArrowUp' || ev.key === 'w'){ ev.preventDefault(); choose('M'); }
   }
+  // between forks: hold space (or ↓) to stop, and ← → to look around while stopped
+  if (WALKING()){
+    if (ev.key === ' ' || ev.key === 'ArrowDown'){ ev.preventDefault(); holdOn('key'); }
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight'){ ev.preventDefault(); LOOK.keys[ev.key] = true; }
+  }
   if (DEV && ev.key === 's' && S.phase === 'fork') S.forkT0 = S.t - T.pause;
   if (DEV && ev.key === 'p') jumpToPlace();
 });
+addEventListener('keyup', ev => {
+  if (ev.key === ' ' || ev.key === 'ArrowDown') holdOff('key');
+  if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') LOOK.keys[ev.key] = false;
+});
+addEventListener('blur', () => { holdOff('key'); holdOff('ptr'); LOOK.keys = {}; });
+// Stop and look (Norm, Nov 2026): the walk goes on by itself, and holding stops it. While
+// stopped the gaze turns with ← → or a drag, and more of the land comes to the walker:
+// plants grow in close by, and the chosen animal comes out (lingerTick).
+const LOOK = { keys: {}, by: {}, x0: 0, drag: 0, t: 0 };
+function holdOn(by){ if (!WALKING()) return; LOOK.by[by] = true; if (!S.holding){ S.holding = true; S.holdT0 = S.t; } }
+function holdOff(by){ delete LOOK.by[by]; if (by === 'ptr') LOOK.drag = 0;
+  if (S.holding && !Object.keys(LOOK.by).length){ S.holding = false;
+    const dur = S.t - S.holdT0; if (dur >= 0.8) S.record.stops.push({ at: S.i, t: +S.holdT0.toFixed(2), dur: +dur.toFixed(2) }); } }
+cv.addEventListener('pointerdown', ev => {
+  if (S.phase === 'fork'){ earlyPress(); return; }
+  if (!WALKING()) return;
+  LOOK.x0 = ev.clientX; LOOK.drag = 0; try { cv.setPointerCapture(ev.pointerId); } catch (err){ /* fine */ } holdOn('ptr');
+});
+cv.addEventListener('pointermove', ev => { if (LOOK.by.ptr) LOOK.drag = clamp((ev.clientX - LOOK.x0) / (W * 0.45), -1, 1); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => cv.addEventListener(n, () => holdOff('ptr')));
+cv.addEventListener('contextmenu', ev => ev.preventDefault());
 
 // ── walking ─────────────────────────────────────────────────────────────────
 function update(dt){
@@ -1870,7 +2021,7 @@ function update(dt){
     const end = S.phase === 'final' ? T.lastWalk : S.cur.len - T.stop;
     const remaining = end - S.s;
     const vmax = S.pendingChoice ? T.V : Math.min(T.V, Math.sqrt(2 * 5 * Math.max(0, remaining)) + 0.3);
-    S.v = Math.min(vmax, S.v + 6 * dt);
+    S.v = S.holding ? Math.max(0, S.v - 12 * dt) : Math.min(vmax, S.v + 6 * dt);
     S.s += S.v * dt;
     // passing the split: step onto the chosen branch
     if (S.pendingChoice && S.s >= S.cur.len){
@@ -1886,15 +2037,20 @@ function update(dt){
     // footsteps
     if (S.v > 0.5){ S.stepPh = (S.stepPh || 0) + S.v * dt * 2.4; S.stepAcc = (S.stepAcc || 0) + S.v * dt; if (S.stepAcc > 2.7){ S.stepAcc = 0; step(); } }
   }
+  if (!WALKING() && S.holding){ LOOK.by = {}; holdOff('key'); }
+  lingerTick(dt);
   animalTick();
   if (S.phase === 'fork'){
-    if (!S.ready && S.t - S.forkT0 >= T.pause){ S.ready = true; for (const k in CARD) CARD[k].classList.add('ready'); S.record.forks[S.record.forks.length - 1].tReady = +S.t.toFixed(2); }
+    if (S.waitFill) S.waitFill.style.transform = `scaleX(${clamp((S.t - S.forkT0) / T.pause)})`;
+    if (!S.ready && S.t - S.forkT0 >= T.pause){ S.ready = true; for (const k in CARD) CARD[k].classList.add('ready'); S.record.forks[S.record.forks.length - 1].tReady = +S.t.toFixed(2); if (S.waitEl) S.waitEl.classList.add('done'); }
     previewTick();
   }
-  // camera follows the road
+  // camera follows the road, and the gaze turns while stopped
   if (S.cur && S.phase !== 'place'){
     const [x, z] = rayPoint(S.cur, S.s); cam.x = x; cam.z = z;
-    cam.yaw += (S.cur.ang - cam.yaw) * (1 - Math.exp(-dt / 0.7));
+    const lookT = S.holding && S.v < 1 ? clamp((LOOK.keys.ArrowLeft ? -0.6 : 0) + (LOOK.keys.ArrowRight ? 0.6 : 0) + LOOK.drag * 0.7, -0.7, 0.7) : 0;
+    S.look += (lookT - S.look) * (1 - Math.exp(-dt / (lookT ? 0.9 : 0.6)));
+    cam.yaw += (S.cur.ang + S.look - cam.yaw) * (1 - Math.exp(-dt / 0.7));
   }
   // recycle scenery that has fallen behind; empty slots fill at the horizon, a few a second,
   // up to what the answers so far support, so a choice arrives from the distance
@@ -1996,7 +2152,35 @@ function openDebrief(){
   // the map, drawn top-down so its nodes line up with the rows (last fork at the top)
   const c = cnv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0);
   drawRouteRows(c, cw, rows, rowH);
+  const list = document.getElementById('factList'); list.innerHTML = '';
+  walkFacts().forEach(s => { const li = document.createElement('li'); li.textContent = s; list.appendChild(li); });
+  document.getElementById('facts').hidden = !list.children.length;
   document.getElementById('debrief').hidden = false;
+}
+// The summary at the end is only what the walker did (Norm, Nov 2026: no verdict on mood or
+// personality, which a handful of choices cannot support): forks, senses, time, stops, animals.
+const SENSE_NOUN = { sight: 'sight', sound: 'hearing', body: 'your body', touch: 'touch', smell: 'smell', taste: 'taste' };
+const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
+const secs = s => { s = Math.round(s); return s < 60 ? `${s} second${s === 1 ? '' : 's'}` : `${Math.floor(s / 60)} minute${s >= 120 ? 's' : ''}${s % 60 ? ` ${s % 60} second${s % 60 === 1 ? '' : 's'}` : ''}`; };
+const andList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+function walkFacts(){
+  const R = S.record, forks = R.forks.filter(f => f.side), out = []; if (!forks.length) return out;
+  const side = forks.filter(f => f.side !== 'M'), mid = forks.length - side.length;
+  out.push(!mid ? `${forks.length} forks, and you took a side path at every one.`
+    : !side.length ? `${forks.length} forks, and you took the middle path, nothing right now, at every one.`
+    : `${forks.length} forks: you took a side path at ${side.length} and the middle path, nothing right now, at ${mid}.`);
+  if (side.length){ const by = {}; side.forEach(f => { by[f.sense] = (by[f.sense] || 0) + 1; });
+    const parts = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${SENSE_NOUN[s]} ${times(n)}`);
+    out.push(`The senses that led the way: ${andList(parts)}.`); }
+  const timed = forks.filter(f => f.tChoose != null && f.tArrive != null);
+  if (timed.length){ const d = timed.map(f => f.tChoose - f.tArrive), avg = d.reduce((a, b) => a + b, 0) / d.length, li = d.indexOf(Math.max(...d));
+    out.push(`You stood at each fork for ${secs(avg)} on average before choosing. The longest was ${secs(d[li])}, at a fork for ${SENSE_NOUN[timed[li].sense]}.`); }
+  const st = R.stops, tot = st.reduce((a, s) => a + s.dur, 0);
+  out.push(st.length ? `You stopped to look around ${times(st.length)} between the forks, for ${secs(tot)} in all.` : 'You walked between the forks without stopping.');
+  const an = Object.entries(R.animals).filter(([, r]) => r.seen);
+  if (an.length) out.push('Animals on the way: ' + (a => a.join('; '))(an.map(([n, r]) => `${n}, seen ${times(r.seen)}${r.heard ? `, heard ${times(r.heard)}` : ''}${r.still ? ` (${times(r.still)} while you stood still)` : ''}`)) + '.');
+  if (R.started && R.ended){ const s = (Date.parse(R.ended) - Date.parse(R.started)) / 1000; if (s > 0) out.push(`The walk took ${secs(s)}.`); }
+  return out;
 }
 function drawRouteRows(c, w, rows, rowH){
   const n = rows.length, y = i => (n - 1 - i) * rowH + rowH / 2, ink = '#6b4a5e', faint = 'rgba(107,74,94,0.3)';
@@ -2023,9 +2207,14 @@ document.getElementById('begin').onclick = () => {
   auInit(); if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume();
   document.getElementById('intro').hidden = true;
   document.getElementById('mini').classList.add('on'); drawMini();
-  S.record.started = new Date().toISOString();
+  S.record.started = new Date().toISOString(); S.walkT0 = S.t;
   S.phase = 'walk';
+  setTimeout(walkNote, 4000);
 };
+if (!HOVER){ document.querySelector('#intro .kb').hidden = true; document.querySelector('#intro .tc').hidden = false; }
+CREDITS.forEach(([what, who, xc, lic]) => { const li = document.createElement('li'); li.append(`${what}: ${who}`);
+  if (xc){ const a = document.createElement('a'); a.href = `https://xeno-canto.org/${xc.slice(2)}`; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `XC${xc.slice(2)}`; li.append(', ', a); }
+  if (lic) li.append(` (${lic})`); document.getElementById('credits').appendChild(li); });
 
 // ── loop ────────────────────────────────────────────────────────────────────
 let last = performance.now();
@@ -2042,7 +2231,7 @@ resize(); initRoad();
 requestAnimationFrame(frame);
 
 // debug handle for headless checks (no tuning panel: this one has nothing to tune live yet)
-window.__sc = { S, T, AU, HOVER, FR, CLIMATES, ANIMALS, animalFor, sndSpec, callStarts, spawnAnimal, cam, CLIPURL: CLIP, PRESET, climateKey, terrainKey, biomeName, get record(){ return S.record; }, get walk(){ return { mix: WALK_MIX, target: WALK_TARGET }; }, choose, jumpToPlace, envNow, deal,
+window.__sc = { S, T, AU, HOVER, FR, CLIMATES, ANIMALS, animalFor, sndSpec, callStarts, callSpans, phrases, spawnAnimal, walkFacts, cam, CLIPURL: CLIP, PRESET, climateKey, terrainKey, biomeName, get record(){ return S.record; }, get walk(){ return { mix: WALK_MIX, target: WALK_TARGET }; }, choose, jumpToPlace, envNow, deal,
   step(n = 1, dt = 1 / 30){ for (let i = 0; i < n; i++){ update(dt); } } };
 </script>
 </body>
