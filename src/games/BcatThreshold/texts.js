@@ -282,6 +282,10 @@ export function ratingHint(scale) {
   return scale === 'points' ? 'Click a number, then press Confirm.' : 'Click on the line, then press Confirm.'
 }
 
+// Stage E (Norm's draft for the pool study, 2026-12-01): the line is called a line, as the hint under it says ("Click on
+// the line, then press Confirm."); the points scale keeps "scale".
+const scaleWord = rating => (rating.scale === 'line' ? 'line' : 'scale')
+
 /**
  * The page between Part A and Part B. It counts as a break (session.js records how long it was up). NEW, draft.
  * @param {{ question: string, label_low: string, label_high: string, about: string }} rating  config.part_b.rating
@@ -292,7 +296,7 @@ export function partBIntroPage(rating, { counterbalanced = true, practice = true
     heading: 'Part 2',
     paragraphs: [
       'You have finished the first part. Take a break if you like, and continue when you are ready.',
-      `The second part has the same rounds, with one more question each time: “${rating.question}” You answer it on a scale from “${rating.label_low}” to “${rating.label_high}”. Click on the scale, then press Confirm. There are no right or wrong answers.`,
+      `The second part has the same rounds, with one more question each time: “${rating.question}” You answer it on a ${scaleWord(rating)} from “${rating.label_low}” to “${rating.label_high}”. Click on the ${scaleWord(rating)}, then press Confirm. There are no right or wrong answers.`,
       ...(counterbalanced
         ? [`In some blocks of rounds the question about ${rating.about} comes first, and in others the question “${ANSWER_QUESTION}” comes first. Each block starts with a line that says which.`]
         : []),

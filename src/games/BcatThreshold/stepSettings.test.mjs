@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { STEP_SETTINGS, STEP_SLUGS, stepSettingFor, describeStepSetting } from './stepSettings.js'
 import { makeConfig, configHash, PART_B_DEFAULTS } from './config.js'
 import { initialChoice, runConfigOptions, partBStartOrder } from './options.js'
-import { endPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED } from './texts.js'
+import { endPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, partBIntroPage, blockLine, ratingHint } from './texts.js'
 import { createEngineClient } from './engineClient.js'
 import { createSimulatedPresenter } from './simulate.js'
 import { createTrialSequence } from './sequence.js'
@@ -57,7 +57,11 @@ test('the pool setting: Part B on with its counts and the line, the Stage R A16 
   const opts = runConfigOptions({ mode: 'online', preview: false, choice, partB: null, stepSetting: POOL })
   const cfg = makeConfig(opts)
   assert.equal(configHash(cfg.engine), HASH_PART_B_A16)
-  assert.deepStrictEqual(cfg.part_b, makeConfig({ partB: true }).part_b, 'written out in full, the values are the Stage R defaults')
+  // written out in full, the values are the Stage R defaults, except the rating's words (Stage E: the alert-drowsy line)
+  const defaults = makeConfig({ partB: true }).part_b
+  assert.deepStrictEqual({ ...cfg.part_b, rating: null }, { ...defaults, rating: null })
+  assert.deepStrictEqual(cfg.part_b.rating, { ...defaults.rating, question: 'How do you feel right now?', label_low: 'Drowsy', label_high: 'Alert',
+    about: 'how you feel', higher_is: 'alert' })
   assert.deepStrictEqual([cfg.part_b.part_a_change_trials_per_direction, cfg.engine.stopping.change_trials_per_cell], [16, 16])
   assert.deepStrictEqual([cfg.part_b.n_blocks, cfg.part_b.n_no_change, cfg.part_b.n_threshold_per_direction, cfg.part_b.n_large_per_direction], [6, 12, 9, 9])
   assert.deepStrictEqual([cfg.part_b.rating.scale, cfg.part_b.rating_order], ['line', 'counterbalanced'])
@@ -187,4 +191,27 @@ test('the pool study\'s two arms keep the same key-hold record: the same columns
     assert.equal(typeof snap.result.coverage_moving_avg_min, 'number')
     assert.equal(snap.result.ws_press_moving_share_max ?? null, null)
   }
+})
+
+// Stage E (Norm, 2026-12-01): Bond and Lader's alert-drowsy line, its direction recorded with the run
+test('the pool rating: "How do you feel right now?", Drowsy (0) to Alert (100), the direction on the run, the Part 2 page', () => {
+  const cfg = makeConfig(runConfigOptions({ mode: 'online', preview: false, choice: { arm: 'breath' }, stepSetting: POOL }))
+  const r = cfg.part_b.rating
+  assert.deepStrictEqual([r.question, r.label_low, r.label_high, r.higher_is, r.scale, r.line_max], ['How do you feel right now?', 'Drowsy', 'Alert', 'alert', 'line', 100])
+  const run = makeRunRecord({ id: 'r1', arm: 'breath', cfg, seed: 5, kind: 'study', partB: { startOrder: 'rating_first', orderSource: 'assignment', plannedTrials: 48 } })
+  assert.equal(run.part_b.rating.higher_is, 'alert', 'the run row says which end a high value means')
+  assert.deepStrictEqual(toRow(TABLES.runs, run, { userId: 'u', studyId: 's', scheduleId: 'p' }).row.part_b.rating.higher_is, 'alert')
+  // the recorded direction cannot disagree with the ends shown
+  assert.throws(() => makeConfig({ partB: { rating: { label_low: 'Alert', label_high: 'Drowsy', higher_is: 'alert' } } }), /higher_is/)
+  assert.equal(makeConfig({ partB: { rating: { label_low: 'Alert', label_high: 'Drowsy', higher_is: 'drowsy' } } }).part_b.rating.higher_is, 'drowsy')
+  // a Part B without it records what it did before (no higher_is key)
+  assert.equal('higher_is' in makeConfig({ partB: true }).part_b.rating, false)
+  // the screens (Norm's draft of the Part 2 page, paragraph 2; the approved hint)
+  const page = partBIntroPage(r, { counterbalanced: true, practice: true })
+  assert.equal(page.paragraphs[1], 'The second part has the same rounds, with one more question each time: “How do you feel right now?” You answer it on a line from “Drowsy” to “Alert”. Click on the line, then press Confirm. There are no right or wrong answers.')
+  assert.equal(page.paragraphs[2], 'In some blocks of rounds the question about how you feel comes first, and in others the question “Did you sense a change?” comes first. Each block starts with a line that says which.')
+  assert.equal(blockLine('rating_first', r), 'In this block, the question about how you feel comes first.')
+  assert.equal(ratingHint(r.scale), 'Click on the line, then press Confirm.')
+  // the points scale keeps its word
+  assert.match(partBIntroPage({ ...r, scale: 'points' }).paragraphs[1], /on a scale from .* Click on the scale, then press Confirm\./)
 })

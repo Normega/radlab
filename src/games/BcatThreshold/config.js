@@ -214,6 +214,10 @@ export const PART_B_DEFAULTS = Object.freeze({
   practice_ratio: 1.5,
   rating: Object.freeze({ ...RATING_DEFAULTS, scale: 'line', line_max: 100, n_points: 6 }),
 })
+// Optional rating settings, with no default (so a Part B without them records exactly what it did before):
+//   higher_is  which end a high value means, as a word: label_high in lower case (Stage E; the pool setting records
+//              'alert'). Checked against label_high, so the recorded direction cannot disagree with the screen.
+export const OPTIONAL_RATING_SETTINGS = Object.freeze(['higher_is'])
 export const RATING_ORDER_SETTINGS = Object.freeze(['counterbalanced', 'rating_first', 'detection_first'])
 export const RATING_SCALES = Object.freeze(['line', 'points'])
 
@@ -229,7 +233,7 @@ export function resolvePartB(option, { demo = false } = {}) {
   if (option !== true && (typeof option !== 'object' || Array.isArray(option))) throw new Error('partB must be true, false or an object of settings.')
   const over = option === true ? {} : option
   for (const k of Object.keys(over)) if (!(k in PART_B_DEFAULTS)) throw new Error(`partB: unknown setting ${k}`)
-  if (over.rating !== undefined) for (const k of Object.keys(over.rating || {})) if (!(k in PART_B_DEFAULTS.rating)) throw new Error(`partB.rating: unknown setting ${k}`)
+  if (over.rating !== undefined) for (const k of Object.keys(over.rating || {})) if (!(k in PART_B_DEFAULTS.rating) && !OPTIONAL_RATING_SETTINGS.includes(k)) throw new Error(`partB.rating: unknown setting ${k}`)
   let pb = deepMerge(deepCopy(PART_B_DEFAULTS), demo ? DEMO_PART_B : {})
   pb = deepMerge(pb, over)
   return pb
@@ -252,6 +256,7 @@ export function validatePartB(pb, engine) {
   const r = pb.rating
   for (const k of ['question', 'label_low', 'label_high', 'about']) if (typeof r[k] !== 'string' || !r[k].trim()) throw new Error(`part_b.rating.${k} must be a text.`)
   if (!RATING_SCALES.includes(r.scale)) throw new Error(`part_b.rating.scale must be one of ${RATING_SCALES.join(', ')}.`)
+  if ('higher_is' in r && r.higher_is !== r.label_high.trim().toLowerCase()) throw new Error('part_b.rating.higher_is must be label_high in lower case.')
   if (!(Number.isFinite(r.line_max) && r.line_max > 0)) throw new Error('part_b.rating.line_max must be > 0.')
   if (!isWhole(r.n_points, 2) || r.n_points > 11) throw new Error('part_b.rating.n_points must be a whole number from 2 to 11.')
   return pb
