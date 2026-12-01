@@ -5,7 +5,8 @@
 // Operation kinds
 //   text     instruction screen, Continue
 //   rating   one screen of 1+ items; `where` names its place, so labels come from recorded facts
-//   segment  a timed cross (fixation, break, recovery minute), optional cue at its start
+//   segment  a timed cross (fixation, break, recovery minute, the gap inside a pair), optional cue at its
+//            start; a segment with no marker code is logged but sends no pulse
 //   audio    training script with a cross, advances when it ends
 //   clip     one film clip, autoplay, no controls, advances when it ends
 //   check    the strategy check (shuffled options, one replay of the training audio if wrong)
@@ -33,7 +34,7 @@ export const TEXT = {
 }
 
 const SEC = 1000
-export const DUR = { baseline: 180 * SEC, practice: 120 * SEC, break: 60 * SEC, recoveryMinute: 60 * SEC }
+export const DUR = { baseline: 180 * SEC, practice: 120 * SEC, break: 60 * SEC, recoveryMinute: 60 * SEC, clipGap: 3 * SEC }
 
 const EMOTIONS = ['emo_stressed', 'emo_anxious', 'emo_sad', 'emo_angry', 'emo_calm']
 const STRATEGY = ['strat_explore', 'strat_evaluate']
@@ -74,10 +75,19 @@ function clipWithBreak(where, clip, emotion) {
   ]
 }
 
-/** Two clips back to back, then the 3-minute recovery with a rating each minute. */
+/**
+ * The block's two clips with a 3 s fixation cross between them (Norm, Dec 1, after Maya's test run: the
+ * cut from one clip straight into the next was jarring), then the 3-minute recovery with a rating each
+ * minute. The gap sends no pulse of its own: the first clip's offset (99) and the second's onset code
+ * already mark its edges, and the event log has gap_<block>_on/_off.
+ */
 function block(where, b) {
   const ctx = { block: where, emotion: b.emotion, clipIds: b.clips }
-  const ops = b.clips.map((clip, i) => ({ kind: 'clip', id: `clip_${where}_${'ab'[i]}`, clip, ...ctx }))
+  const ops = []
+  b.clips.forEach((clip, i) => {
+    if (i > 0) ops.push({ kind: 'segment', id: `gap_${where}`, ms: DUR.clipGap, cue: false, markerOn: null, markerOff: null, ...ctx })
+    ops.push({ kind: 'clip', id: `clip_${where}_${'ab'[i]}`, clip, ...ctx })
+  })
   ops.push(rating(`upset_${where}_m0`, ['upset'], `${where}_m0`, ctx))
   for (const m of [1, 2, 3]) {
     ops.push({ kind: 'segment', id: `recovery_${where}_${m}`, ms: DUR.recoveryMinute, cue: true,

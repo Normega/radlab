@@ -27,6 +27,8 @@ When they reach **"Please let the research assistant know you have finished."**,
 
 ## Fit the sensors
 
+Before you start, ask whether they are allergic or sensitive to medical adhesive. If they are, don't use the ECG stickers: fit the breathing belt only, carry on with everything else, and note it on the log sheet by study code.
+
 Fit the sensors as Maya trained you, then check the traces in AcqKnowledge before going further.
 
 ## Start the recording, then unlock
