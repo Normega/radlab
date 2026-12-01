@@ -62,7 +62,7 @@
 // Part B (Stage R, 2026-11-29; partB.js, session.js). Only in a run whose config has part_b: with Part B off no
 // record carries any of these fields, so the rows are Stage C's exactly. Run: `part_b` (the settings snapshot, also
 // inside `config`), `part_b_start_order` (block 1's order: 'rating_first' | 'detection_first'; null when the order is
-// fixed), `part_b_order_source` ('assignment', 'seed' or 'fixed') and `part_b_planned_trials`. Trial, every row of the
+// fixed), `part_b_order_source` ('assignment', 'seed', 'url' or 'fixed') and `part_b_planned_trials`. Trial, every row of the
 // run: `part` ('A' threshold trials, 'B' rating trials). Part B rows: `part_b_block` (1 ..; null on the two practice
 // rows), `part_b_item` (the plan's item number, 1 ..; null on practice; a repeat keeps its original's), `part_b_trial_type`
 // ('threshold' | 'large' | 'no_change'; null on practice), `rating_order` (which question came first on THIS trial),
