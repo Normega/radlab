@@ -16,7 +16,7 @@ import { makeRunRecord, makeResultRecord } from './records.js'
 import { runSession } from './session.js'
 import { buildTrialPlan } from './trialPlan.js'
 import { buildPartBPlan } from './partB.js'
-import { planResume } from './resume.js'
+import { planResume, closingResult } from './resume.js'
 import { toRow, TABLES } from './dbStore.js'
 
 const B32 = { n_blocks: 4, n_no_change: 8, n_threshold_per_direction: 6, n_large_per_direction: 6 }
@@ -323,4 +323,42 @@ test('planResume refuses a run whose Part B settings or starting order differ', 
   assert.deepStrictEqual([changed.action, changed.reason], ['refuse', 'engine_changed'])
   const noB = planResume({ ...savedChain(cfg, seed, a.rows, 'rating_first'), ...base, cfg: makeConfig({ demo: true }), startOrder: null })
   assert.deepStrictEqual([noB.action, noB.reason], ['refuse', 'engine_changed'], 'Part B switched off since: the engine config differs too')
+})
+
+// Migration check 2026-11-29, point 1: a chain the step will not continue is closed with a result that carries
+// Part A's saved readout once Part A has ended, whichever way it is closed (refused or timed out).
+test('a refused resume after Part A ended puts the saved Part A readout on the result; before it ended, none', async () => {
+  const seed = 96
+  const cfg = makeConfig({ demo: true, partB: true })
+  const a = await run({ seed, present: participant(cfg, seed, { closeAtMainB: 3 }) })
+  const saved = a.rows.find(r => r.part_a_readout).part_a_readout
+  const base = { cfg, arm: 'touch', nowMs: Date.now() }
+  const mismatch = planResume({ ...savedChain(cfg, seed, a.rows, 'rating_first'), ...base, startOrder: 'detection_first' })
+  const changed = planResume({ ...savedChain(cfg, seed, a.rows, 'rating_first', { partB: { ...cfg.part_b, n_no_change: 3 } }), ...base, startOrder: 'rating_first' })
+  for (const [plan, reason] of [[mismatch, 'run_mismatch'], [changed, 'engine_changed']]) {
+    assert.deepStrictEqual([plan.action, plan.reason], ['refuse', reason])
+    const res = closingResult({ plan, cfg, status: 'engine_changed' })
+    assert.equal(res.status, 'engine_changed')
+    assert.equal(res.run_id, plan.tip.id)
+    assert.deepStrictEqual(res.part_a_readout, saved, `${reason}: Part A's readout from the saved row`)
+    assert.equal(res.part_b_start_order, 'rating_first')
+    assert.equal(res.n_rows, a.rows.length)
+    assert.equal(res.readout, null)
+  }
+  // the timed-out branch, through the same function, keeps doing what it did
+  const stamped = a.rows.map(r => ({ ...r, wallclock_start: '2026-11-29T10:00:00Z' }))
+  const late = planResume({ ...savedChain(cfg, seed, stamped, 'rating_first'), ...base, nowMs: Date.parse('2026-11-29T10:00:00Z') + 2 * cfg.session.max_total_ms, startOrder: 'rating_first' })
+  assert.equal(late.action, 'timed_out')
+  assert.deepStrictEqual(closingResult({ plan: late, cfg, status: 'timed_out', readout: null, engineMode: 'inline' }).part_a_readout, saved)
+  // refused while still in Part A: there is no Part A readout yet
+  let nA = 0
+  const early = await run({ seed, present: participant(cfg, seed), cancelAfter: r => r.part === 'A' && r.phase === 'main' && ++nA >= 2 })
+  assert.equal(early.rows.some(r => r.part_a_readout), false)
+  const refusedEarly = planResume({ ...savedChain(cfg, seed, early.rows, 'rating_first'), ...base, startOrder: 'detection_first' })
+  assert.equal(refusedEarly.reason, 'run_mismatch')
+  assert.equal(closingResult({ plan: refusedEarly, cfg, status: 'engine_changed' }).part_a_readout, null)
+  // Part B off: the result has no Part B fields at all, as before
+  const cfgOff = makeConfig({ demo: true })
+  const off = closingResult({ plan: { tip: { id: 'r' }, rows: [], chain: [{}] }, cfg: cfgOff, status: 'engine_changed' })
+  assert.equal('part_a_readout' in off, false)
 })

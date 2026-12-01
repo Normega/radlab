@@ -43,6 +43,7 @@ import { configHash } from './config.js'
 import { savedTrial } from './engine/replay.js'
 import { changeIndex } from './engine/adaptive.js'
 import { StoreError } from './dbStore.js'
+import { makeResultRecord } from './records.js'
 
 const PAGE = 1000
 
@@ -164,4 +165,21 @@ export function partBState(rows) {
     intro: rows.find(r => r.part === 'B' && r.part_b_intro)?.part_b_intro ?? null,
     partAReadout: rows.find(r => r.part_a_readout)?.part_a_readout ?? null,
   }
+}
+
+/**
+ * The result that closes a saved chain the step will not continue: a refused resume (status 'engine_changed', for
+ * both refuse reasons, 'engine_changed' and 'run_mismatch') or one past the time limit ('timed_out', with the engine's
+ * abort readout of what exists). It closes the tip run and counts the whole chain's rows. In a Part B run, Part A's
+ * readout, once Part A has ended, comes from the saved rows (the main row that ended Part A carries it), so the result
+ * has it whichever way the chain is closed (migration check 2026-11-29, point 1: the refused branch used to leave it
+ * NULL, and the ten generated Part A columns with it).
+ * @param {{ plan: object, cfg: object, status: 'engine_changed'|'timed_out', readout?: object|null, engineMode?: string|null }} o
+ */
+export function closingResult({ plan, cfg, status, readout = null, engineMode = null }) {
+  return makeResultRecord({
+    runId: plan.tip.id, trials: plan.rows || [], readout, status, engineMode, nRuns: plan.chain.length,
+    session: { elapsedMs: plan.elapsedMs ?? null, timeLimitMs: cfg.session.max_total_ms },
+    ...(cfg.part_b ? { partB: { startOrder: plan.tip.part_b_start_order ?? null, partAReadout: partBState(plan.rows || []).partAReadout } } : {}),
+  })
 }

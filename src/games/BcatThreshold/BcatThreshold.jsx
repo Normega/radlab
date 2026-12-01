@@ -5,7 +5,7 @@ import { makeConfig, tryMakeConfig } from './config.js'
 import { buildTrialPlan } from './trialPlan.js'
 import { createEngineClient } from './engineClient.js'
 import { pickStore, StoreError } from './dbStore.js'
-import { loadSession, planResume } from './resume.js'
+import { loadSession, planResume, closingResult } from './resume.js'
 import { supabase } from '../../lib/supabase'
 import { createTrialSequence } from './sequence.js'
 import { createCompliance } from './compliance.js'
@@ -325,13 +325,11 @@ export default function BcatThreshold({
           return
         }
         if (plan.action === 'ended') { show({ kind: 'done', status: plan.status, arm }); return }
-        const chainRows = plan.rows || []
         if (plan.action === 'refuse') {
           console.error('bcat threshold: the saved run cannot be continued:', plan.reason)
           store.adoptSavedRun(plan.tip.id)
-          await store.saveResult(makeResultRecord({ runId: plan.tip.id, trials: chainRows, readout: null, status: 'engine_changed', engineMode: null,
-            nRuns: plan.chain.length, session: { elapsedMs: plan.elapsedMs ?? null, timeLimitMs: cfg.session.max_total_ms },
-            ...(cfg.part_b ? { partB: { startOrder: plan.tip.part_b_start_order ?? null } } : {}) }))
+          // closingResult (resume.js): with Part A's saved readout when Part A had ended
+          await store.saveResult(closingResult({ plan, cfg, status: 'engine_changed' }))
           await ended('engine_changed')
           return
         }
@@ -347,9 +345,7 @@ export default function BcatThreshold({
           // past the time limit: cannot be resumed or completed. The chain is closed with what exists.
           const readout = restored ? (await engine.call({ type: 'abort' })).readout : null
           store.adoptSavedRun(plan.tip.id)
-          await store.saveResult(makeResultRecord({ runId: plan.tip.id, trials: chainRows, readout, status: 'timed_out', engineMode: engine.mode,
-            nRuns: plan.chain.length, session: { elapsedMs: plan.elapsedMs, timeLimitMs: cfg.session.max_total_ms },
-            ...(cfg.part_b ? { partB: { startOrder: plan.tip.part_b_start_order ?? null, partAReadout: plan.rows.find(r => r.part_a_readout)?.part_a_readout ?? null } } : {}) }))
+          await store.saveResult(closingResult({ plan, cfg, status: 'timed_out', readout, engineMode: engine.mode }))
           await ended('timed_out')
           return
         }
