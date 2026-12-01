@@ -146,11 +146,12 @@
 <div class="panel" id="intro">
   <p class="eyebrow">RADlab · Come, See · prototype</p>
   <h1>SenseCraft</h1>
-  <p>You're going on a walk. The path will fork <span id="nForks">eight</span> times, and where it leads depends on what your senses notice.</p>
-  <p>At each fork, notice what you see, hear and feel right now, and let that choose the way. There are no right answers. Notice what each side offers, and go the way you lean.</p>
-  <p>If nothing comes, take the faint path in the middle: <i>nothing right now</i>. That counts too.</p>
+  <p>Welcome! Today you're going for a walk. Where it takes you depends on what you notice with your senses.</p>
+  <p>The path will fork <span id="nForks">eight</span> times. At each fork, use what you see, hear and feel to choose the way. There are no right answers: notice what each side offers, and choose what feels best.</p>
+  <p>If neither side draws you, take the faint path in the middle: <i>nothing right now</i>. That counts too.</p>
   <p>Between forks, stop whenever something catches you. Look around, and more of the place comes to you.</p>
-  <p class="small"><span class="kb">Hold <kbd>space</kbd> to stop and <kbd>←</kbd> <kbd>→</kbd> to look around. At a fork, choose with <kbd>←</kbd> <kbd>→</kbd>, <kbd>↑</kbd> for the middle path, or click a sign.</span><span class="tc" hidden>Touch and hold the screen to stop, and drag to look around. At a fork, tap a sign.</span> Sound on, if you can. Nothing you do here leaves this device.</p>
+  <p class="small"><span class="kb">Hold <kbd>space</kbd> to stop and <kbd>←</kbd> <kbd>→</kbd> to look around. At a fork, choose with <kbd>←</kbd> <kbd>→</kbd>, <kbd>↑</kbd> for the middle path, or click a sign.</span><span class="tc" hidden>Touch and hold the screen to stop, and drag to look around. At a fork, tap a sign.</span> Turn your sound on for the full walk.</p>
+  <p class="small">Your walk is private. Nothing you choose or type here is sent anywhere; it stays on this device.</p>
   <div class="row"><button class="btn" id="begin" type="button">Begin the walk</button></div>
 </div>
 
@@ -167,13 +168,25 @@
 
 <div class="panel" id="debrief" hidden>
   <h2>Here is where your senses brought you.</h2>
-  <p><span id="bareLine">You started on a grey plain. Everything here is something you noticed.</span> Another day you will notice other things, and the path will go somewhere else.</p>
+  <p><span id="bareLine">You started on a grey plain. Every choice you made at a fork shaped this place: everything here is something you noticed.</span></p>
   <div class="facts" id="facts"><p class="eyebrow">Your walk</p><ul id="factList"></ul></div>
+  <p class="eyebrow" style="margin-top:24px">Your path</p>
+  <p class="small" style="margin:0">Read it from the bottom up: at each fork, the sense you used, what you chose, and what it became in this place.</p>
   <div class="route" id="route"></div>
-  <p>On this walk you were sense foraging: shifting your attention from doing to sensing, taking in what is here through your senses, with curiosity.</p>
+  <p>On this walk you were practising sense foraging: shifting your attention from doing to sensing. It means taking in what you see, hear, smell and feel, around you and in your body, with openness and curiosity.</p>
   <details><summary>Why this?</summary>
     <p class="small" style="margin-top:8px">Segal and Farb (2026) report that in remitted depression, the patients whose sensory brain regions were most inhibited during sadness had an eightfold increase in the risk of recurrence over two years of follow-up. They propose sense foraging as a way to keep sensation available as a resource in the long-term management of mood disorders.</p>
   </details>
+  <div class="facts"><p class="eyebrow">Off the screen</p>
+    <p style="margin:0 0 8px">You can forage with your senses anywhere. A few ways to start today:</p>
+    <ul>
+      <li>On your next walk outside, follow one sense for a minute: every sound you can pick out, or every shade of one colour.</li>
+      <li>Before your first sip of coffee or tea, take in its warmth in your hands and its smell.</li>
+      <li>While you wait in a line or for a bus, find three sounds, then feel where your feet meet the ground.</li>
+      <li>When you notice you've been on autopilot, look up and find one thing you hadn't seen before.</li>
+    </ul>
+  </div>
+  <p>Every walk is different. Your choices change with the day, and the path goes somewhere new. Come back another day and see where your senses take you.</p>
   <details><summary>Recordings</summary>
     <p class="small" style="margin-top:8px">The animals are field recordings from <a href="https://xeno-canto.org" target="_blank" rel="noopener">xeno-canto</a>, licensed CC BY-NC-SA 4.0 unless noted, and one from the US National Park Service. Water, wind, rain and the sea are from BBC Sound Effects (RemArc licence).</p>
     <ul class="small" id="credits" style="margin:0;padding-left:16px"></ul>
@@ -562,7 +575,7 @@ if (PRESET){
   ['season', 'palette', 'rock'].forEach((layer, i) => { S.L[layer] = { opt: PRESET[i], w: PRESET[i] ? 1 : 0, card: 'preset' }; });
   S.cards = S.cards.filter(c => !(c.layer in S.L));
 }
-document.getElementById('nForks').textContent = ['six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][S.cards.length - 6] || S.cards.length;
+document.getElementById('nForks').textContent = ['three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][S.cards.length - 3] || S.cards.length;
 const LIVE_LAYERS = new Set(['light', 'palette', 'season', 'weather']);
 
 // ── canvas ──────────────────────────────────────────────────────────────────
@@ -2131,7 +2144,7 @@ function openDebrief(){
   S.phase = 'debrief';
   const land = biomeName();
   if (!Object.values(S.L).some(l => l.opt)) document.getElementById('bareLine').textContent = 'You started on a grey plain, and on this walk it stayed quiet.'; // J7: a walk of "nothing" is fine
-  else if (land) document.getElementById('bareLine').textContent = `You started on a grey plain and walked into ${land}. Everything here is something you noticed.`;
+  else if (land) document.getElementById('bareLine').textContent = `You started on a grey plain and walked into ${land}. Every choice you made at a fork shaped this place: everything here is something you noticed.`;
 
   const box = document.getElementById('route'); box.innerHTML = '';
   const rows = S.record.forks, rowH = 48, cw = W < 520 ? 72 : 120;
