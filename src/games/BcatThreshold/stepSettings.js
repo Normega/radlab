@@ -13,7 +13,10 @@
 //                                trials per direction, then Part B, 48 rating trials in 6 blocks (12 no-change, 9
 //                                threshold-level and 9 large per direction), rating order counterbalanced by block with
 //                                the starting order from slot bcat_rating_order, the 0-100 line; arms breathe along
-//                                (`breath`) and watch only (`vision`) from slot bcat_arm; the pool's end-page wording
+//                                (`breath`) and watch and hold (`vision_hold`: breathe normally, hold W and S in time
+//                                with the circle; Norm, 2026-12-01, Stage E) from slot bcat_arm; the pool's end-page
+//                                wording. Stage D's draft listed `vision` (no keys); no study had used the setting, so
+//                                Stage E changed it in place (Norm's ruling).
 //
 // A setting is never changed in place once a study has run it: a new setting is a new entry (a new slug), so a saved
 // run always names what it ran. The run records the setting twice over: `config.step_setting` (slug, name, platform,
@@ -31,7 +34,7 @@ export const STEP_SETTINGS = Object.freeze({
     slug: 'bcat_threshold_ab_pool',
     name: 'two_part_pool_v1',
     platform: 'pool',
-    arms: Object.freeze(['breath', 'vision']),
+    arms: Object.freeze(['breath', 'vision_hold']),
     partB: Object.freeze({
       part_a_change_trials_per_direction: 16,
       n_blocks: 6,

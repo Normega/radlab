@@ -43,12 +43,18 @@ function doSentences(arm, keys) {
     touch: [
       `As the circle pulses, please tap along with the circle: hold down the ${K} key while the circle expands, and hold down the ${Ks} key while the circle shrinks. Use your left hand.`,
     ],
+    // Stage E, DRAFT, needs Norm: the breath arm's two sentences changed as little as possible. Only the breathing
+    // instruction differs ("breathe normally"); the keys follow the circle, which the breath arm's keys also do.
+    vision_hold: [
+      'As the circle pulses, please breathe normally.',
+      `As the circle expands, hold down the ${K} key. As the circle shrinks, hold down the ${Ks} key. Use your left hand.`,
+    ],
   }[arm]
 }
 
 /**
  * The three instruction pages of an arm: [{ heading?, paragraphs }].
- * @param {'vision'|'touch'|'breath'} arm
+ * @param {'vision'|'touch'|'breath'|'vision_hold'} arm
  * @param {number} n  pulses per round, lead-in included
  * @param {{ grow: { label }, shrink: { label } }} keys  config.keys
  */
@@ -59,7 +65,7 @@ export function instructionPages(arm, n, keys) {
       `In this task you will see a circle grow and shrink ${n} times in a row. You will be judging whether things are speeding up, slowing down, or staying the same.`,
     ],
   }
-  if (!['vision', 'breath', 'touch'].includes(arm)) throw new Error(`instructionPages: unknown arm ${JSON.stringify(arm)}`)
+  if (!['vision', 'breath', 'touch', 'vision_hold'].includes(arm)) throw new Error(`instructionPages: unknown arm ${JSON.stringify(arm)}`)
   const doing = doSentences(arm, keys)
   const pulses = `In the task, you will see a circle that “pulses”: it will grow and shrink ${n} times in a row.`
   const arms = {
@@ -79,6 +85,14 @@ export function instructionPages(arm, n, keys) {
       `${pulses} ${doing[0]}`,
       `We would like you to notice your finger tapping and judge whether it changes speed as it pulses. You should be judging only over those ${n} pulses, not what happened on previous rounds.`,
       'Your tapping could: (i) speed up, (ii) slow down, or (iii) stay the same speed.',
+    ],
+    // Stage E, DRAFT, needs Norm: the breath arm's page, with its two key sentences (doSentences above) and, for what is
+    // judged, the vision arm's two sentences word for word (the circle, not the breath, is what is judged here).
+    vision_hold: [
+      `${pulses} ${doing[0]}`,
+      doing[1],
+      `We would like you to watch the circle and judge whether it changes speed as it pulses. You should be judging only over those ${n} pulses, not what happened on previous rounds.`,
+      'The circle could: (i) speed up, (ii) slow down, or (iii) stay the same speed.',
     ],
   }
   const responses = {
@@ -107,6 +121,8 @@ export const READY = 'That’s the end of the practice. In the task, the changes
 export function pacerReminder(arm, keys) {
   if (arm === 'vision') return 'Just watch the circle.'
   const K = cap(keys.grow.label), Ks = cap(keys.shrink.label)
+  // vision_hold (Stage E, DRAFT, needs Norm): the breath cue with the circle in place of the breath
+  if (arm === 'vision_hold') return `Hold ${K} as the circle grows, ${Ks} as the circle shrinks`
   return arm === 'breath'
     ? `Hold ${K} as you breathe in, ${Ks} as you breathe out`
     : `Hold ${K} while the circle grows, ${Ks} while the circle shrinks`
@@ -206,7 +222,7 @@ export function endPage(status, platform = 'prolific') {
 
 // ── NEW: not in the test build ─────────────────────────────────────────────
 
-/** Touch and breath arms: the next round waits until W and S are up. */
+/** Touch, breath and vision_hold arms: the next round waits until W and S are up. */
 export function releaseKeysCue(keys) {
   return `Let go of ${cap(keys.grow.label)} and ${cap(keys.shrink.label)} to start.`
 }

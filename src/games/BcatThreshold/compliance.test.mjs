@@ -103,7 +103,7 @@ test('vision: any W or S press during the pulses is non-compliant; fixation-only
 })
 
 test('an interrupted or blurred trial is not assessed (compliant null), in every arm', () => {
-  for (const arm of ['vision', 'touch', 'breath']) {
+  for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
     const i = assessCompliance({ arm, cfg, keys: keysOf([]), pres, interrupted: true })
     assert.deepStrictEqual([i.compliant, i.skip], [null, 'interrupted'])
     const b = assessCompliance({ arm, cfg, keys: keysOf(arm === 'vision' ? [{ role: 'grow', t0: 4000, t1: 4500 }] : along(0.2), { blurAt: 6000 }), pres })
@@ -193,7 +193,7 @@ test('main trial after a non-compliant one: the line during fixation, gone in th
 })
 
 test('main trial with no reminder: no text at all, in any arm', async () => {
-  for (const arm of ['vision', 'touch', 'breath']) {
+  for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
     const h = liveHarness(arm)
     const shown = await h.run({ phase: 'main', spec: NO_CHANGE })
     assert.deepStrictEqual(h.cues.map(c => c.kind), [null], arm)
@@ -246,7 +246,7 @@ async function session({ arm, seed, offTask = null, reminders = true, withCompli
 }
 
 test('the simulated observer is compliant by default: no reminders in any arm', async () => {
-  for (const arm of ['vision', 'touch', 'breath']) {
+  for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
     const { snap } = await session({ arm, seed: 31 })
     assert.ok(snap.trials.every(r => r.compliant === true), arm)
     assert.ok(snap.trials.every(r => !r.reminder_shown && !r.reminder_page_shown))
@@ -350,7 +350,7 @@ test('trial rows carry the compliance facts, and the result counts them', () => 
 test('every reminder text is an existing instruction text, word for word', () => {
   const keys = cfg.keys
   const plainText = t => richParts(t).map(p => (typeof p === 'string' ? p : p.key)).join('')
-  for (const arm of ['vision', 'touch', 'breath']) {
+  for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
     const page = instructionPages(arm, 4, keys)[1].paragraphs.join(' ')
     for (const p of armReminderPage(arm, keys).paragraphs) assert.ok(page.includes(p), `${arm}: "${p}" is on the instruction page`)
     const line = complianceLine(arm, keys)
@@ -367,4 +367,10 @@ test('every reminder text is an existing instruction text, word for word', () =>
     'As the circle pulses, please breathe along with the circle. Please breathe in when the circle expands, and breathe out when the circle shrinks.',
     'As you breathe in, hold down the [[W]] key. As you breathe out, hold down the [[S]] key. Use your left hand.',
   ])
+  // Stage E (DRAFT wording): the breath sentences with "breathe normally" and the keys tied to the circle
+  assert.deepStrictEqual(armReminderPage('vision_hold', keys).paragraphs, [
+    'As the circle pulses, please breathe normally.',
+    'As the circle expands, hold down the [[W]] key. As the circle shrinks, hold down the [[S]] key. Use your left hand.',
+  ])
+  assert.equal(complianceLine('vision_hold', keys), 'Hold [[W]] as the circle grows, [[S]] as the circle shrinks')
 })

@@ -5,7 +5,7 @@
 //
 //   break        one break after half the planned main trials: Math.round(trial plan count / 2) main trials shown,
 //                then a page the participant leaves when they like (ruling 5). breakAfterMain.
-//   practice     touch and breath only (ruling 12): after each set of practice trials, the mean coverage of the
+//   practice     touch and breath only (ruling 12; and vision_hold, Stage E: every arm that holds W and S): after each set of practice trials, the mean coverage of the
 //   gate         last cfg.practice.gate.window ASSESSED practice trials (a moving window across sets; older trials
 //                drop out) must be >= cfg.compliance.min_coverage, the same number as the exclusion criterion
 //                (ruling 8). Interrupted or not-assessed trials (compliant null) do not enter the window. With
@@ -15,9 +15,9 @@
 //   time limit   cfg.session.max_total_ms from the first practice trial's start (the first main trial's when
 //                there is no practice); the break counts. Past it no new trial starts. createTimeLimit.
 //   moving       during main trials only, over the last cfg.exclusion.moving_window ASSESSED main trials:
-//   average      touch and breath the mean coverage, vision the share of trials with any W or S press. Every
+//   average      touch, breath and vision_hold the mean coverage, vision the share of trials with any W or S press. Every
 //                main trial records the value after it and how many trials it is over; the result records the
-//                minimum (touch, breath) or maximum (vision) over FULL windows only, and, for touch and breath,
+//                minimum (touch, breath, vision_hold) or maximum (vision) over FULL windows only, and, for touch and breath,
 //                whether a full window ever fell below min_coverage (exclusion_flag_coverage). With no full
 //                window those are null: a partial window is not evidence either way. Vision has no threshold.
 //                A flag only, it never stops the session. createMovingCompliance.

@@ -7,7 +7,7 @@
 // and never picks an arm itself. Nothing in a study run reads the URL: no arm, no demo, no simulation.
 //
 // In a preview (the Task Library's no-save player, website.md section 25a, or the dev route) the URL may set
-// them:  ?arm=vision|touch|breath   &demo=1 (about 9 trials)   &simulate=1 (a simulated observer, no display)
+// them:  ?arm=vision|touch|breath|vision_hold   &demo=1 (about 9 trials)   &simulate=1 (a simulated observer, no display)
 //        &practice=0 (skip the practice)   &limit_s=N (a time limit of N seconds instead of 60 minutes)
 //        &sim=fail_practice|fail_practice_once|timeout (with simulate=1: simulate.js's SIM_SCENARIOS).
 // A share link with the short version on (quick_demo) counts as demo=1. No seed parameter exists: every run

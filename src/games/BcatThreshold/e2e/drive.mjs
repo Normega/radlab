@@ -9,9 +9,9 @@
 //                   fullscreen_vision, fullscreen_iframe, fullscreen_noapi, fullscreen_rejected,
 //                   gate_once_touch, gate_fail_touch, timeout_vision, simulate_c (Stage C),
 //                   part_b_vision, part_b_touch, part_b_breath (Stage R: demo with Part B),
-//                   pilot_breath, pilot_vision (Stage D: the pool study's step setting, its preview link, demo length),
-//                   pilot_sim_breath, pilot_sim_vision (the same, full length, simulated observer, nothing shown),
-//                   pilot_full_breath, pilot_full_vision (full length, shown, real time: about 35 minutes each;
+//                   pilot_breath, pilot_vision_hold (Stage D, E: the pool study's step setting, its preview link, demo length),
+//                   pilot_sim_breath, pilot_sim_vision_hold (the same, full length, simulated observer, nothing shown),
+//                   pilot_full_breath, pilot_full_vision_hold (full length, shown, real time: about 35 minutes each;
 //                   not in the default list)   (default: all but pilot_full_*)
 //        Stage R runs save bt_r_*.png and part_b_<arm>.json in <outDir>; Stage D runs pilot_*.json and bt_d_*.png.
 //        Stage C runs save bt_c_*.png and stage_c_<tag>.json in <outDir>.
@@ -644,13 +644,13 @@ SCENARIOS.part_b_simulate = browser => partBRun(browser, "touch", "&simulate=1")
 // The link names no Part B setting: the setting decides it. demo: Part A and Part B at demo counts, everything shown;
 // sim: full length (A 16 per direction + B 48), the simulated observer; full: full length, shown, in real time.
 const PILOT = `${BASE}/dev/bcat-threshold?step=bcat_threshold_ab_pool`
-for (const [arm, start] of [['breath', 'rating_first'], ['vision', 'detection_first']]) {
+for (const [arm, start] of [['breath', 'rating_first'], ['vision_hold', 'detection_first']]) {   // Stage E: vision_hold for vision
   SCENARIOS[`pilot_${arm}`] = browser => partBRun(browser, arm, '', { tag: `pilot_${arm}`, url: `${PILOT}&arm=${arm}&demo=1&start_order=${start}` })
   SCENARIOS[`pilot_sim_${arm}`] = browser => partBRun(browser, arm, '', { tag: `pilot_sim_${arm}`, url: `${PILOT}&arm=${arm}&simulate=1&start_order=${start}` })
     .then(r => ({ ...r, per_b_trial: r.per_b_trial.length }))
 }
-const FULL_ONLY = ['pilot_full_breath', 'pilot_full_vision']
-for (const [arm, start] of [['breath', 'detection_first'], ['vision', 'rating_first']]) {
+const FULL_ONLY = ['pilot_full_breath', 'pilot_full_vision_hold']
+for (const [arm, start] of [['breath', 'detection_first'], ['vision_hold', 'rating_first']]) {
   SCENARIOS[`pilot_full_${arm}`] = browser => partBRun(browser, arm, '', { tag: `pilot_full_${arm}`, url: `${PILOT}&arm=${arm}&start_order=${start}`, maxMs: 60 * 60 * 1000 })
     .then(r => ({ ...r, per_b_trial: r.per_b_trial.length }))
 }

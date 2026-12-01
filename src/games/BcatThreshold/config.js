@@ -257,7 +257,7 @@ export function validatePartB(pb, engine) {
   return pb
 }
 
-const STEP_ARMS = ['vision', 'touch', 'breath']
+const STEP_ARMS = ['vision', 'touch', 'breath', 'vision_hold']   // keysGate.js ARMS
 
 /**
  * The step setting a study step was given (stepSettings.js describeStepSetting), checked, as the run records it in

@@ -3,7 +3,7 @@
 // The live `present` function session.js calls (simulate.js is the other one). One instance per run; it owns
 // the window's key, focus and visibility listeners while the step is mounted (attach / detach).
 //
-//   1. Keys-up gate (touch and breath arms): while W or S is down the circle does not start; the cue line
+//   1. Keys-up gate (touch, breath and vision_hold arms): while W or S is down the circle does not start; the cue line
 //      asks to let go (keysGate.js).
 //   2. The circle: trialLoop.presentCircle, drawn by writing transform straight to the element on every
 //      frame (no React state in the loop). The key log opens on the first frame (fixation onset, the trial
@@ -69,7 +69,7 @@ const TASK_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' 
 /**
  * @param {object} o
  * @param {object} o.cfg
- * @param {'vision'|'touch'|'breath'} o.arm
+ * @param {'vision'|'touch'|'breath'|'vision_hold'} o.arm
  * @param {() => { circle: HTMLElement, question: HTMLElement, cue?: HTMLElement }} o.els
  * @param {(cue: { kind: string } | null) => void} o.setCue   'release' | 'compliance' | 'practice' | null
  * @param {() => boolean} o.isCancelled

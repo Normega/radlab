@@ -13,7 +13,7 @@
 // savedTrial reads trial_index, cell, placement and magnitude, which every trial row carries.
 //
 // Compliance (compliance.js) is on the trial row as facts only and never enters the replay: `compliant`
-// (null when not assessed, `compliance_skip` says why), `compliance_coverage` (touch, breath) or
+// (null when not assessed, `compliance_skip` says why), `compliance_coverage` (touch, breath, vision_hold) or
 // `compliance_ws_presses` / `compliance_ws_press_ms` (vision), `noncompliant_streak`, and what was shown:
 // `reminder_shown` (the line at this trial's fixation) and `reminder_page_shown` (the page just before this
 // trial). The result counts them. The rule's settings are the run's config.compliance.
@@ -40,7 +40,7 @@
 //                  ended_at, duration_ms }. Result: `break_taken`, `break_after_main`, `break_duration_ms`, `break_facts`.
 //   time limit     result: `status` 'timed_out', `timed_out` true, `elapsed_ms`, `time_limit_ms`; its readout is the
 //                  engine's after an abort (readout.aborted true), what existed when the limit stopped the run.
-//   moving average every main row: `coverage_moving_avg` (touch, breath) or `ws_press_moving_share` (vision), and
+//   moving average every main row: `coverage_moving_avg` (touch, breath, vision_hold) or `ws_press_moving_share` (vision), and
 //                  `moving_window_n`. Result: `moving_window`, `coverage_moving_avg_min`, `exclusion_flag_coverage`,
 //                  `ws_press_moving_share_max`, `moving_n_full_windows`.
 // Result `status`: 'completed', 'timed_out', 'practice_failed', 'engine_changed' (a resume refused because the
@@ -119,7 +119,7 @@ export function plain(v) {
 /**
  * @param {object} o
  * @param {string} o.id        newRunId()
- * @param {'vision'|'touch'|'breath'} o.arm
+ * @param {'vision'|'touch'|'breath'|'vision_hold'} o.arm
  * @param {object} o.cfg       makeConfig()
  * @param {number} o.seed      newSeed()
  * @param {'study'|'preview'|'demo'|'simulated'} o.kind

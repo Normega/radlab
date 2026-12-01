@@ -61,7 +61,7 @@ test('the pool setting: Part B on with its counts and the line, the Stage R A16 
   assert.deepStrictEqual([cfg.part_b.part_a_change_trials_per_direction, cfg.engine.stopping.change_trials_per_cell], [16, 16])
   assert.deepStrictEqual([cfg.part_b.n_blocks, cfg.part_b.n_no_change, cfg.part_b.n_threshold_per_direction, cfg.part_b.n_large_per_direction], [6, 12, 9, 9])
   assert.deepStrictEqual([cfg.part_b.rating.scale, cfg.part_b.rating_order], ['line', 'counterbalanced'])
-  assert.deepStrictEqual(cfg.step_setting, { slug: 'bcat_threshold_ab_pool', name: 'two_part_pool_v1', platform: 'pool', arms: ['breath', 'vision'] })
+  assert.deepStrictEqual(cfg.step_setting, { slug: 'bcat_threshold_ab_pool', name: 'two_part_pool_v1', platform: 'pool', arms: ['breath', 'vision_hold'] })
   assert.deepStrictEqual(cfg.step_setting, describeStepSetting(POOL))
   // the run row: config (with step_setting) and part_b, nothing left over for `extra`
   const run = makeRunRecord({ id: 'r1', arm: 'breath', cfg, seed: 5, kind: 'study', partB: { startOrder: 'detection_first', orderSource: 'assignment', plannedTrials: 48 } })
@@ -75,21 +75,22 @@ test('the pool setting: Part B on with its counts and the line, the Stage R A16 
     assert.equal(POOL.partB[k], PART_B_DEFAULTS[k], k)
   }
   // a preview's &part_b=... and the partB prop do not change it
-  const viaPreview = makeConfig(runConfigOptions({ mode: 'online', preview: true, choice: { arm: 'vision', demo: false, partB: { rating: { scale: 'points' } } }, partB: true, stepSetting: POOL }))
+  const viaPreview = makeConfig(runConfigOptions({ mode: 'online', preview: true, choice: { arm: 'vision_hold', demo: false, partB: { rating: { scale: 'points' } } }, partB: true, stepSetting: POOL }))
   assert.deepStrictEqual(viaPreview.part_b, cfg.part_b)
   assert.equal(configHash(viaPreview.engine), HASH_PART_B_A16)
 })
 
-test('the pool setting fails closed: an arm outside breath and vision, no arm, or no starting order', () => {
-  for (const arm of ['breath', 'vision']) assert.equal(initialChoice({ studyMode: true, assignments: { bcat_arm: arm }, stepSetting: POOL }).arm, arm)
-  for (const a of [{ bcat_arm: 'touch' }, {}, null, { bcat_arm: 'Breath' }]) {
+test('the pool setting fails closed: an arm outside breath and vision_hold, no arm, or no starting order', () => {
+  for (const arm of ['breath', 'vision_hold']) assert.equal(initialChoice({ studyMode: true, assignments: { bcat_arm: arm }, stepSetting: POOL }).arm, arm)
+  // Stage E: the watch-only arm of this study holds keys, so the keyless `vision` arm is outside it, as touch is
+  for (const a of [{ bcat_arm: 'touch' }, { bcat_arm: 'vision' }, {}, null, { bcat_arm: 'Breath' }]) {
     assert.deepStrictEqual(initialChoice({ studyMode: true, assignments: a, stepSetting: POOL }), { error: 'no_arm' }, JSON.stringify(a))
   }
   const cfg = makeConfig(runConfigOptions({ mode: 'online', preview: false, choice: { arm: 'breath' }, stepSetting: POOL }))
   assert.deepStrictEqual(partBStartOrder({ cfg, studyMode: true, assignments: { bcat_arm: 'breath' }, seed: 1 }), { error: 'no_rating_order' })
   assert.deepStrictEqual(partBStartOrder({ cfg, studyMode: true, assignments: { bcat_arm: 'breath', bcat_rating_order: 'later' }, seed: 1 }), { error: 'no_rating_order' })
   // the crossed slot (website.md §28): its parts arrive as their own assignments (useAssignments' expandAssignments)
-  assert.deepStrictEqual(partBStartOrder({ cfg, studyMode: true, assignments: { bcat_condition: { bcat_arm: 'vision', bcat_rating_order: 'rating_first' }, bcat_arm: 'vision', bcat_rating_order: 'rating_first' }, seed: 1 }),
+  assert.deepStrictEqual(partBStartOrder({ cfg, studyMode: true, assignments: { bcat_condition: { bcat_arm: 'vision_hold', bcat_rating_order: 'rating_first' }, bcat_arm: 'vision_hold', bcat_rating_order: 'rating_first' }, seed: 1 }),
     { order: 'rating_first', source: 'assignment' })
   // without the setting the plain step ignores bcat_rating_order (no Part B)
   assert.deepStrictEqual(partBStartOrder({ cfg: makeConfig(), studyMode: true, assignments: { bcat_rating_order: 'rating_first' }, seed: 1 }), { order: null, source: null })
@@ -97,9 +98,10 @@ test('the pool setting fails closed: an arm outside breath and vision, no arm, o
 
 test('a preview of the pool setting: its arms only, the URL\'s Part B keys ignored, the demo shortens Part B', () => {
   assert.equal(initialChoice({ preview: true, search: '?arm=touch', stepSetting: POOL }).chooser, true, 'touch is not this study\'s arm: the chooser')
-  const c = initialChoice({ preview: true, search: '?arm=vision&part_b=1&rating_scale=points&start_order=rating_first', stepSetting: POOL })
-  assert.deepStrictEqual([c.arm, 'partB' in c, c.startOrder], ['vision', false, 'rating_first'])
-  const demo = makeConfig(runConfigOptions({ mode: 'online', preview: true, choice: { arm: 'vision', demo: true }, stepSetting: POOL }))
+  assert.equal(initialChoice({ preview: true, search: '?arm=vision', stepSetting: POOL }).chooser, true, 'nor is the keyless vision arm')
+  const c = initialChoice({ preview: true, search: '?arm=vision_hold&part_b=1&rating_scale=points&start_order=rating_first', stepSetting: POOL })
+  assert.deepStrictEqual([c.arm, 'partB' in c, c.startOrder], ['vision_hold', false, 'rating_first'])
+  const demo = makeConfig(runConfigOptions({ mode: 'online', preview: true, choice: { arm: 'vision_hold', demo: true }, stepSetting: POOL }))
   assert.deepStrictEqual([demo.part_b.n_blocks, demo.part_b.n_no_change, demo.part_b.rating.scale, demo.part_b.rating_order], [2, 2, 'line', 'counterbalanced'])
   assert.deepStrictEqual(demo.step_setting, describeStepSetting(POOL))
 })
@@ -139,7 +141,7 @@ async function simulatedStep({ stepSetting, assignments, seed }) {
   return { cfg, outcome, snap: store.snapshot('run'), plan }
 }
 
-for (const [arm, order] of [['breath', 'rating_first'], ['vision', 'detection_first']]) {
+for (const [arm, order] of [['breath', 'rating_first'], ['vision_hold', 'detection_first']]) {
   test(`a pool step (${arm}, ${order}) runs Part A then Part B in the assigned arm and order; the plain step with the same slots runs no Part B`, async () => {
     const assignments = { bcat_arm: arm, bcat_rating_order: order }
     const { cfg, outcome, snap, plan } = await simulatedStep({ stepSetting: POOL, assignments, seed: 2026 })
@@ -167,3 +169,22 @@ for (const [arm, order] of [['breath', 'rating_first'], ['vision', 'detection_fi
     assert.equal(plain.snap.run.config_hash, HASH_STAGE_C)
   })
 }
+
+// Stage E (Norm, 2026-12-01): both arms of the pool study hold W and S, and the key-hold record is the same in both
+test('the pool study\'s two arms keep the same key-hold record: the same columns, every one filled the same way', async () => {
+  const runs = {}
+  for (const arm of ['breath', 'vision_hold']) runs[arm] = await simulatedStep({ stepSetting: POOL, assignments: { bcat_arm: arm, bcat_rating_order: 'rating_first' }, seed: 7 })
+  const filled = (rows, k) => rows.map(r => (r[k] === null || r[k] === undefined ? 'null' : typeof r[k]))
+  const KEYS = ['key_events', 'key_summary', 'compliant', 'compliance_coverage', 'compliance_ws_presses', 'compliance_ws_press_ms', 'noncompliant_streak', 'coverage_moving_avg', 'ws_press_moving_share']
+  const [b, v] = [runs.breath.snap, runs.vision_hold.snap]
+  assert.deepStrictEqual(Object.keys(v.trials[0]).sort(), Object.keys(b.trials[0]).sort(), 'trial rows: the same fields')
+  assert.deepStrictEqual(Object.keys(v.result).sort(), Object.keys(b.result).sort(), 'result: the same fields')
+  for (const k of KEYS) assert.deepStrictEqual(new Set(filled(v.trials, k)), new Set(filled(b.trials, k)), k)
+  for (const snap of [b, v]) {
+    assert.ok(snap.trials.every(r => r.compliance_coverage > 0.5 && r.compliance_ws_presses === null), 'coverage scored, as for breath')
+    assert.ok(snap.trials.every(r => r.key_summary.n_matched > 0), 'W and S held along with the circle')
+    assert.equal(snap.result.practice_passed, true, 'the practice gate applies to both')
+    assert.equal(typeof snap.result.coverage_moving_avg_min, 'number')
+    assert.equal(snap.result.ws_press_moving_share_max ?? null, null)
+  }
+})

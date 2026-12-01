@@ -576,7 +576,7 @@ export default function BcatThreshold({
   )
 }
 
-const ARM_LABELS = { vision: 'Vision (watch)', touch: 'Touch (hold W / S)', breath: 'Breath (breathe, hold W / S)' }
+const ARM_LABELS = { vision: 'Vision (watch)', touch: 'Touch (hold W / S)', breath: 'Breath (breathe, hold W / S)', vision_hold: 'Watch and hold (breathe normally, hold W / S)' }
 const VERSIONS = [
   { id: 'full', label: 'Full session', demo: false, simulate: false },
   { id: 'demo', label: 'Short demo (about 9 trials)', demo: true, simulate: false },

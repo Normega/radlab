@@ -6,7 +6,8 @@
 // cfg.engine (the settings are cfg.compliance, outside the config hash).
 //
 // The rule, per trial, from its key log (keyLog.js) and the circle's schedule:
-//   touch, breath  coverage = the share of the circle's movement time (every half-pulse, grow and shrink) during
+//   touch, breath, vision_hold  (every arm that holds W and S: armUsesPacerKeys)
+//                  coverage = the share of the circle's movement time (every half-pulse, grow and shrink) during
 //                  which the right key was held: sum over halves of the existing per-half coverage times the
 //                  half's planned length, over the summed length. Same parse and scoring as the trial's
 //                  key_summary (scoreHolds; blur-closed holds give no coverage). Non-compliant when
@@ -37,7 +38,7 @@ const NOT_ASSESSED = reason => ({ compliant: null, coverage: null, ws_presses: n
 /**
  * Score one trial.
  * @param {object} o
- * @param {'vision'|'touch'|'breath'} o.arm
+ * @param {'vision'|'touch'|'breath'|'vision_hold'} o.arm
  * @param {object} o.cfg            makeConfig()
  * @param {{ events: object[] }} o.keys   the trial's key log (present()'s `keys`)
  * @param {{ timeline: object, t_end: number }} o.pres   the circle as it ran

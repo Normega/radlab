@@ -9,7 +9,7 @@ import { makeConfig } from './config.js'
 
 test('a study run takes the arm from bcat_arm and fails closed without a valid one', () => {
   assert.equal(ARM_SLOT, 'bcat_arm')
-  for (const arm of ['vision', 'touch', 'breath']) assert.equal(armFromAssignments({ bcat_arm: arm }), arm)
+  for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) assert.equal(armFromAssignments({ bcat_arm: arm }), arm)
   for (const bad of [null, undefined, {}, { bcat_arm: '' }, { bcat_arm: 'Touch' }, { bcat_arm: 'smell' }, { arm: 'touch' }, 'touch']) {
     assert.equal(armFromAssignments(bad), null, JSON.stringify(bad))
   }
@@ -46,7 +46,7 @@ test('a preview may shorten the time limit and name a simulated participant; a s
 
 test('instruction texts: three pages per arm, key caps parsed, the test build wording', () => {
   const keys = makeConfig().keys
-  for (const arm of ['vision', 'touch', 'breath']) {
+  for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
     const pages = instructionPages(arm, 5, keys)
     assert.equal(pages.length, 3)
     assert.equal(pages[0].heading, 'Welcome to the Sensory Attention Task')
@@ -57,6 +57,17 @@ test('instruction texts: three pages per arm, key caps parsed, the test build wo
   assert.match(instructionPages('touch', 5, keys)[1].paragraphs[0], /hold down the \[\[W\]\] key while the circle expands, and hold down the \[\[S\]\] key while the circle shrinks/)
   assert.match(instructionPages('breath', 5, keys)[1].paragraphs[1], /^As you breathe in, hold down the \[\[W\]\] key\. As you breathe out, hold down the \[\[S\]\] key\. Use your left hand\.$/)
   assert.match(instructionPages('vision', 5, keys)[1].paragraphs[3], /Do not press any keys while the circle is pulsing/)
+  // Stage E: watch and hold. The breath page with "breathe normally", the keys following the circle, and the vision
+  // page's sentences on what is judged; nothing about tapping or breathing along.
+  const vh = instructionPages('vision_hold', 5, keys)[1].paragraphs
+  assert.deepStrictEqual(vh, [
+    'In the task, you will see a circle that “pulses”: it will grow and shrink 5 times in a row. As the circle pulses, please breathe normally.',
+    'As the circle expands, hold down the [[W]] key. As the circle shrinks, hold down the [[S]] key. Use your left hand.',
+    'We would like you to watch the circle and judge whether it changes speed as it pulses. You should be judging only over those 5 pulses, not what happened on previous rounds.',
+    'The circle could: (i) speed up, (ii) slow down, or (iii) stay the same speed.',
+  ])
+  assert.deepStrictEqual(vh.slice(2), instructionPages('vision', 5, keys)[1].paragraphs.slice(1, 3), 'what is judged: the vision page, word for word')
+  for (const p of vh) assert.doesNotMatch(p, /tap|breathe along|breathe in|breathe out|Do not press/)
   assert.throws(() => instructionPages('smell', 5, keys), /unknown arm/)
   assert.deepStrictEqual(richParts('Hold [[W]] now'), ['Hold ', { key: 'W' }, ' now'])
   assert.deepStrictEqual(richParts('[[W]]'), [{ key: 'W' }])

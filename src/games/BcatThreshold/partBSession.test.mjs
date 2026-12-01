@@ -96,7 +96,7 @@ async function run({ arm = 'touch', seed = 21, cfgOpts = {}, start = 'rating_fir
 
 const mainsB = rows => rows.filter(r => r.part === 'B' && r.phase === 'main')
 
-for (const arm of ['vision', 'touch', 'breath']) {
+for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
   test(`${arm} demo: Part A, the midpoint break, the page between the parts, two practice rating trials, two blocks`, async () => {
     const { rows, outcome, readout, plan, pagesSeen, snap } = await run({ arm, seed: 30 })
     assert.equal(outcome.status, 'completed')

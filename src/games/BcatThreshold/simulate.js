@@ -68,7 +68,7 @@ export function createSimulatedPresenter({ cfg, arm, seed, observer = SIM_OBSERV
     const total = tl.totalMs
     const log = createKeyLog(cfg.keys)
     log.begin(0, [])
-    if (arm !== 'vision') {
+    if (arm !== 'vision') {   // touch, breath, vision_hold: hold the keys
       const evs = []
       for (const h of halfPulses(tl)) {
         const k = h.phase === 'grow' ? cfg.keys.grow : cfg.keys.shrink
