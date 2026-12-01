@@ -2736,6 +2736,46 @@ The rest of the review's ranked list (a shared Settle/Forage/Toggle wrapper, dis
 
 ---
 
+## 21h. BCAT threshold task (`bcat_threshold`, `bcat_threshold_ab_pool`; NextStudy/Thresholds, 2026-11 → 12)
+
+**Status: on branch `bcat-threshold-stage-e`, not merged, not applied.** This section goes to `main` with the migration
+`20261201_bcat_threshold_tables.sql` on the day it is applied (Norm's OK). Until then nothing here is live.
+
+The adaptive breathing-pace change-detection task (`src/games/BcatThreshold/`): a pink circle pulses, two pulses at
+baseline then two changed; the participant answers slower / same / faster on the arrow keys. Arms (slot `bcat_arm`,
+fail closed): `vision` (watch, no keys), `touch` (hold W while it grows, S while it shrinks), `breath` (breathe along
+and hold W / S), and `vision_hold` (watch, breathe normally, hold W / S in time with the circle; Stage E,
+2026-12-01). Every arm that holds keys (`armUsesPacerKeys`) has the same key-hold record, practice gate and
+compliance scoring. Engine: the approved `sdt` model in a module worker, readout at d' = 2. Practice with a gate, one
+midpoint break, a 60-minute limit, compliance reminders, full screen, resume by replay after a reload (stages A to C).
+Part B (stage R): after Part A, 48 rating trials in 6 blocks, each with the detection question and one rating on a
+0–100 line, the order of the two questions counterbalanced by block from slot `bcat_rating_order`.
+
+- **Step settings (stage D).** A game step has no per-step config, so a setting is a session-builder entry:
+  `game/bcat_threshold` is the plain step (Part B off, config hash `fnv1a64:64c7ed04da72a6ae`);
+  `game/bcat_threshold_ab_pool` is the same step with the pool study's fixed setting (`stepSettings.js`: Part A 16 per
+  direction, Part B 6 blocks of 12 / 9 / 9, arms `breath` and `vision_hold` only, the rating "How do you feel right
+  now?" from "Drowsy" (0) to "Alert" (100) after Bond and Lader (1974), the pool's wording on early-end pages; engine
+  hash `fnv1a64:a1f487d3f7a90dc9`). The run records it as `config.step_setting` and `part_b`; `part_b.rating.higher_is`
+  says which end a high value means. A setting is never edited once a study has used it: a new one is a new slug.
+- **Tables** (`20261201_bcat_threshold_tables.sql`): `bcat_threshold_runs`, `bcat_threshold_trials`,
+  `bcat_threshold_results`; append-only (`forbid_response_overwrite_trg`), `schedule_id` on every row, `is_test` from
+  the enrollment, granted to `authenticated` and `service_role` only, in both `RESPONSE_TABLES` lists, in
+  `EXPORT_TABLES` (one CSV per table), and in `GAME_LABELS` / `GAME_OUTPUTS`.
+- **Export: full-id columns (Stage E).** A questionnaire definition may carry `"export_columns": "full_id"`; its
+  answer columns are then named by the full statement id (`<prefix>_sfr_03`) rather than the trailing number
+  (`<prefix>_03`), and so are its `_pos_` columns. Every form without the key exports exactly as before
+  (`src/lib/responseColumns.js`, test in `responseColumns.test.mjs`).
+- **Study (drafts on the lab drive, `7_radlab_site_plan/stage_e_drafts/`):** "BCAT two-part study (pool, 2026-27)",
+  public title "Sensory Attention Study", SONA, course credit, one session: the task, then `sf2b-retest-intro`,
+  `sf2b-scale` (both reused by slug), the new `bcat26-sf-candidates` (full-id export), `sf2b-maia2-brief`, debrief.
+  One crossed slot `bcat_condition` (four cells of arm × starting order, dealt in blocks of four). Created
+  `active = false`.
+- **Brief MAIA-2:** new studies use `sf2b-maia2-brief` (Norm, 2026-12-01). The other stored Brief MAIA-2 forms in
+  the questionnaire library are left as they are; nothing is renamed or merged.
+- **Previews:** `/admin/tasks/preview/bcat_threshold_ab_pool` (lab), `/dev/bcat-threshold?step=bcat_threshold_ab_pool`
+  (`npm run dev` only), with `&arm=breath|vision_hold`, `&demo=1`, `&start_order=…`.
+
 ## 22. Additional Games (documentation pending)
 
 Built and routed but not yet documented here. Each needs a full section on paradigm, flow, and schema.

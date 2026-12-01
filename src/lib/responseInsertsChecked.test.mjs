@@ -31,6 +31,12 @@ const RESPONSE_TABLES = [
   'experience_factory_trials',
   'buddy_goals',
   'buddy_outcomes',
+  // BCAT threshold task (20261201_bcat_threshold_tables.sql; dbStore.js checks
+  // the error of each insert). The three Foggy Valleys tables are still missing
+  // from this list, an older gap left as it is.
+  'bcat_threshold_runs',
+  'bcat_threshold_trials',
+  'bcat_threshold_results',
 ]
 
 function walk(dir, out = []) {
