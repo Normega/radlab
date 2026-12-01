@@ -15,6 +15,7 @@
 
 import { validateConfig, deepCopy, deepMerge, safeMaxMagnitude, VERSION as PORT_VERSION } from './engine/adaptive.js'
 import { RATING_DEFAULTS } from './texts.js'
+import { PLATFORMS } from './stepSettings.js'
 
 /** Recorded with every run. Bump the suffix whenever anything in engine/ changes what a session does. */
 export const ENGINE_VERSION = `sdt-${PORT_VERSION}+radlab.1`
@@ -256,6 +257,23 @@ export function validatePartB(pb, engine) {
   return pb
 }
 
+const STEP_ARMS = ['vision', 'touch', 'breath']
+
+/**
+ * The step setting a study step was given (stepSettings.js describeStepSetting), checked, as the run records it in
+ * config.step_setting. Absent (null/undefined) for the plain step, which then has no `step_setting` key at all.
+ */
+export function validateStepSetting(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('stepSetting must be an object.')
+  for (const k of Object.keys(s)) if (!['slug', 'name', 'platform', 'arms'].includes(k)) throw new Error(`stepSetting: unknown key ${k}`)
+  for (const k of ['slug', 'name']) if (typeof s[k] !== 'string' || !s[k]) throw new Error(`stepSetting.${k} must be a text.`)
+  if (!PLATFORMS.includes(s.platform)) throw new Error(`stepSetting.platform must be one of ${PLATFORMS.join(', ')}.`)
+  if (!Array.isArray(s.arms) || !s.arms.length || s.arms.some(a => !STEP_ARMS.includes(a)) || new Set(s.arms).size !== s.arms.length) {
+    throw new Error(`stepSetting.arms must be distinct arms from ${STEP_ARMS.join(', ')}.`)
+  }
+  return { slug: s.slug, name: s.name, platform: s.platform, arms: [...s.arms] }
+}
+
 /**
  * makeConfig, but a bad option (an unknown `mode` prop, say) comes back as { error } for the step's error screen
  * instead of throwing where nothing catches it (review item 10).
@@ -269,9 +287,11 @@ export function tryMakeConfig(opts) {
  * @param {{ mode?: 'online'|'lab', demo?: boolean, catchTrials?: boolean, changeTrialsPerDirection?: number,
  *           practice?: boolean, fixationMs?: number, reminders?: boolean, fullscreen?: boolean,
  *           maxTotalMs?: number|null, practiceGate?: boolean, breakAtHalf?: boolean, movingWindow?: number,
- *           partB?: boolean|object }} [opts]
+ *           partB?: boolean|object, stepSetting?: object|null }} [opts]
  *   maxTotalMs: null switches the time limit off (tests only)
  *   partB: off by default (no `part_b` key); true or an object of settings switches Part B on (PART_B_DEFAULTS)
+ *   stepSetting: the step setting the study step was given (stepSettings.js), recorded as `step_setting`; outside
+ *     `engine`, so it never changes the config hash. Absent: no `step_setting` key (the Stage C object).
  */
 export function makeConfig(opts = {}) {
   const mode = opts.mode === undefined ? 'online' : opts.mode
@@ -324,5 +344,7 @@ export function makeConfig(opts = {}) {
   const pg = cfg.practice.gate
   if (!Number.isInteger(pg.window) || pg.window < 1) throw new Error('practice.gate.window must be a whole number >= 1.')
   if (!Number.isInteger(pg.max_sets) || pg.max_sets < 1) throw new Error('practice.gate.max_sets must be a whole number >= 1.')
-  return { mode, demo: !!opts.demo, engine_version: ENGINE_VERSION, engine, ...cfg, ...(partB ? { part_b: partB } : {}) }
+  const stepSetting = opts.stepSetting === undefined || opts.stepSetting === null ? null : validateStepSetting(opts.stepSetting)
+  return { mode, demo: !!opts.demo, engine_version: ENGINE_VERSION, engine, ...cfg, ...(partB ? { part_b: partB } : {}),
+    ...(stepSetting ? { step_setting: stepSetting } : {}) }
 }

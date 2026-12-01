@@ -190,6 +190,20 @@ export const TIME_LIMIT = {
   paragraphs: ['The time limit for this task has been reached, so the task has ended.', RETURN_ON_PROLIFIC],
 }
 
+// ── Stage D: the same pages in a participant-pool study (stepSettings.js, platform 'pool'). DRAFT, needs Norm. ──
+// A pool participant has no Prolific submission to return, so these pages close with the first half of that
+// sentence only. What a pool participant who stops here receives (course credit) is Norm's call and the consent
+// form's; nothing here says.
+const CLOSE_WINDOW = 'Please just close the browser window to exit.'
+
+/** The page that ends the session early for a result status, in the study's recruitment platform's wording, or null. */
+export function endPage(status, platform = 'prolific') {
+  const page = { practice_failed: PRACTICE_FAILED, timed_out: TIME_LIMIT, engine_changed: ENGINE_CHANGED, interruption_cap: INTERRUPTION_CAP }[status]
+  if (!page) return null
+  if (platform !== 'pool') return page
+  return { paragraphs: page.paragraphs.map(p => (p === RETURN_ON_PROLIFIC ? CLOSE_WINDOW : p)) }
+}
+
 // ── NEW: not in the test build ─────────────────────────────────────────────
 
 /** Touch and breath arms: the next round waits until W and S are up. */

@@ -16,14 +16,14 @@ import { createLivePresenter, measureFramePeriod, nextPaint } from './presenter.
 import { createSimulatedPresenter, SIM_SCENARIOS } from './simulate.js'
 import { deviceProblem, readDeviceEnv } from './device.js'
 import { pageContinueAllowed } from './pageInput.js'
-import { initialChoice, partBStartOrder } from './options.js'
+import { initialChoice, partBStartOrder, runConfigOptions } from './options.js'
 import { buildPartBPlan } from './partB.js'
 import { createRatingState, lineValue } from './rating.js'
 import { isDemoMode } from '../../lib/demoMode'
 import {
   richParts, instructionPages, CONTINUE_HINT, CONTINUE, PRACTICE_INTRO, PRACTICE_FEEDBACK, READY, pacerReminder, ANSWER_QUESTION, ANSWER_LABELS,
   releaseKeysCue, complianceLine, armReminderPage, ANSWER_PICTURE_ALT, DONE, DEVICE, ERRORS, FULLSCREEN,
-  BREAK, practiceRetryPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, RESTORING, SAVING, SAVE_FAILED,
+  BREAK, practiceRetryPage, endPage, RESTORING, SAVING, SAVE_FAILED,
   RATING_CONFIRM, ratingHint, partBIntroPage, blockLine,
 } from './texts.js'
 
@@ -52,6 +52,11 @@ import {
 // parts, two practice rating trials, then each block's line and its trials. The rating is RatingScale below (state in
 // rating.js). The starting rating order comes from the assignment slot bcat_rating_order in a study (none: the step
 // fails closed, options.js) and from the seed in a preview or a simulated run.
+//
+// Step settings (Stage D, 2026-12-01; stepSettings.js). A session-builder entry other than game/bcat_threshold renders
+// this step with `stepSetting`: the study's fixed setting (Part B and its counts, the arms the study may run, the end
+// pages' platform wording), recorded on the run as config.step_setting and config.part_b. Without one the step is Stage
+// C's exactly. The `partB` prop and a preview's &part_b=1 are ignored when a setting is given.
 
 const DEFAULTS = makeConfig()
 const KEYS = DEFAULTS.keys
@@ -204,10 +209,11 @@ function readoutText(readout, counts) {
 export default function BcatThreshold({
   studyMode = false, userId = null, studyId = null, scheduleId = null, onSessionComplete = null,
   supabaseClient = null, isSimMode = false, assignments = null, mode = 'online', enrollmentId = null, partB = null,
+  stepSetting = null,
 }) {
   const preview = !studyMode && !!supabaseClient?.isPreviewClient
   const [choice, setChoice] = useState(() => initialChoice({
-    studyMode, preview, assignments, search: window.location.search, quickDemo: preview && isDemoMode(),
+    studyMode, preview, assignments, search: window.location.search, quickDemo: preview && isDemoMode(), stepSetting,
   }))
   const [view, setView] = useState({ kind: 'blank' })
   const [cue, setCue] = useState(null)
@@ -225,9 +231,7 @@ export default function BcatThreshold({
     let cancelled = false
     const isCancelled = () => cancelled
     const show = v => { if (!cancelled) setView(v) }
-    const made = tryMakeConfig({ mode, demo: preview && choice.demo, practice: choice.practice !== false,
-      ...(preview && choice.limitS ? { maxTotalMs: choice.limitS * 1000 } : {}),
-      ...((preview ? choice.partB ?? partB : partB) ? { partB: preview ? choice.partB ?? partB : partB } : {}) })
+    const made = tryMakeConfig(runConfigOptions({ mode, preview, choice, partB, stepSetting }))
     if (made.error) {
       console.error('bcat threshold: the configuration was refused', made.error)
       setView({ kind: 'error', message: ERRORS.start })
@@ -489,10 +493,10 @@ export default function BcatThreshold({
   // ── screens ───────────────────────────────────────────────────────────────
   let screen = null
   if (choice?.error) {
-    console.error('bcat threshold: no valid drawn value for assignment slot "bcat_arm"', assignments)
+    console.error(`bcat threshold: no valid drawn value for assignment slot "bcat_arm"${stepSetting ? ` (this step runs ${stepSetting.arms.join(', ')})` : ''}`, assignments)
     screen = <Page><p className="bt-err" role="alert">{ERRORS.no_arm}</p></Page>
   } else if (choice?.chooser) {
-    screen = <PreviewChooser initial={choice} onStart={c => setChoice(c)} />
+    screen = <PreviewChooser initial={choice} stepSetting={stepSetting} onStart={c => setChoice(c)} />
   } else if (view.kind === 'device') {
     screen = <Page><p role="alert">{DEVICE[view.problem]}</p></Page>
   } else if (view.kind === 'error') {
@@ -526,8 +530,7 @@ export default function BcatThreshold({
   } else if (view.kind === 'done') {
     // completed: the done page and Continue (the step completes). Practice failed or timed out: that page, and
     // no Continue: the step does not complete.
-    const ended = view.status === 'practice_failed' ? PRACTICE_FAILED : view.status === 'timed_out' ? TIME_LIMIT
-      : view.status === 'engine_changed' ? ENGINE_CHANGED : view.status === 'interruption_cap' ? INTERRUPTION_CAP : null
+    const ended = endPage(view.status, stepSetting?.platform)
     screen = (
       <Page>
         {ended ? ended.paragraphs.map((p, i) => <p key={i} role={i === 0 ? 'alert' : undefined}>{p}</p>) : (
@@ -581,8 +584,9 @@ const VERSIONS = [
 ]
 
 // Preview only: pick the arm and the version. Never shown in a study run (options.js).
-function PreviewChooser({ initial, onStart }) {
-  const [arm, setArm] = useState(initial.arm || 'touch')
+function PreviewChooser({ initial, stepSetting = null, onStart }) {
+  const arms = stepSetting ? stepSetting.arms : Object.keys(ARM_LABELS)
+  const [arm, setArm] = useState(initial.arm || (stepSetting ? arms[0] : 'touch'))
   const [version, setVersion] = useState(initial.simulate ? 'sim' : initial.demo ? 'demo' : 'full')
   const [practice, setPractice] = useState(initial.practice !== false)
   const [partB, setPartB] = useState(initial.partB ? (initial.partB.rating && initial.partB.rating.scale) || 'line' : 'off')
@@ -592,8 +596,13 @@ function PreviewChooser({ initial, onStart }) {
       <p className="bt-counter">Preview · nothing is saved</p>
       <h2>BCAT threshold task</h2>
       <p>In a study the arm comes from the slot <code>bcat_arm</code>. Here, choose one.</p>
+      {stepSetting && (
+        <p>Step setting <code>{stepSetting.slug}</code> ({stepSetting.name}): exactly what the study step runs. Part A {stepSetting.partB.part_a_change_trials_per_direction} change
+          trials per direction, then Part B, {stepSetting.partB.n_blocks} blocks ({stepSetting.partB.n_no_change} no-change, {stepSetting.partB.n_threshold_per_direction} threshold-level
+          and {stepSetting.partB.n_large_per_direction} large per direction), {stepSetting.partB.rating.scale} rating, starting order drawn here (in a study: slot <code>bcat_rating_order</code>).</p>
+      )}
       <div className="bt-choice" role="group" aria-label="Arm">
-        {Object.keys(ARM_LABELS).map(a => (
+        {arms.map(a => (
           <button key={a} type="button" className="bt-btn quiet" aria-pressed={arm === a} onClick={() => setArm(a)}>{ARM_LABELS[a]}</button>
         ))}
       </div>
@@ -605,14 +614,16 @@ function PreviewChooser({ initial, onStart }) {
       <div className="bt-choice">
         <button type="button" className="bt-btn quiet" aria-pressed={practice} onClick={() => setPractice(p => !p)}>Practice rounds: {practice ? 'on' : 'off'}</button>
       </div>
-      <div className="bt-choice" role="group" aria-label="Part B">
-        {[['off', 'Part B off'], ['line', 'Part B, line rating'], ['points', 'Part B, 6-point rating']].map(([id, label]) => (
-          <button key={id} type="button" className="bt-btn quiet" aria-pressed={partB === id} onClick={() => setPartB(id)}>{label}</button>
-        ))}
-      </div>
+      {!stepSetting && (
+        <div className="bt-choice" role="group" aria-label="Part B">
+          {[['off', 'Part B off'], ['line', 'Part B, line rating'], ['points', 'Part B, 6-point rating']].map(([id, label]) => (
+            <button key={id} type="button" className="bt-btn quiet" aria-pressed={partB === id} onClick={() => setPartB(id)}>{label}</button>
+          ))}
+        </div>
+      )}
       <div className="bt-actions">
         <button type="button" className="bt-btn" onClick={() => onStart({ arm, demo: v.demo, simulate: v.simulate, practice,
-          ...(partB !== 'off' ? { partB: { ...(initial.partB && typeof initial.partB === 'object' ? initial.partB : {}), rating: { scale: partB } } } : {}),
+          ...(!stepSetting && partB !== 'off' ? { partB: { ...(initial.partB && typeof initial.partB === 'object' ? initial.partB : {}), rating: { scale: partB } } } : {}),
           ...(initial.startOrder ? { startOrder: initial.startOrder } : {}) })}>Start</button>
       </div>
     </Page>

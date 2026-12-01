@@ -23,6 +23,7 @@
 
 import { ARMS } from './keysGate.js'
 import { RATING_ORDERS, startOrderFromSeed } from './partB.js'
+import { describeStepSetting } from './stepSettings.js'
 
 export const ARM_SLOT = 'bcat_arm'
 export const RATING_ORDER_SLOT = 'bcat_rating_order'
@@ -90,16 +91,44 @@ const SIM_NAMES = ['fail_practice', 'fail_practice_once', 'timeout']
 
 /**
  * What a mounted step runs.
+ * stepSetting (stepSettings.js; null for the plain step): an arm outside its `arms` fails closed in a study, as no arm
+ * does; in a preview such an arm from the URL is dropped (the chooser offers the setting's arms), and the URL's Part B
+ * keys are ignored, because the setting decides Part B.
  * @returns {{ arm, demo, simulate, practice } | { chooser: true, demo, simulate, practice } | { error: 'no_arm' }}
  */
-export function initialChoice({ studyMode, preview, assignments, search, quickDemo }) {
+export function initialChoice({ studyMode, preview, assignments, search, quickDemo, stepSetting = null }) {
   if (studyMode) {
     const arm = armFromAssignments(assignments)
+    if (arm && stepSetting && !stepSetting.arms.includes(arm)) return { error: 'no_arm' }
     return arm ? { arm, demo: false, simulate: false, practice: true, limitS: null, sim: null } : { error: 'no_arm' }
   }
   if (preview) {
-    const o = previewOptions(search, { quickDemo })
+    let o = previewOptions(search, { quickDemo })
+    if (stepSetting) {
+      o = { ...o, arm: stepSetting.arms.includes(o.arm) ? o.arm : null }
+      delete o.partB
+    }
     return o.arm ? o : { ...o, chooser: true }
   }
   return { error: 'no_arm' }   // neither a study step nor a no-save preview: refuse rather than guess
+}
+
+/**
+ * makeConfig's options for a run (BcatThreshold.jsx). Without a step setting, Part B comes from the `partB` prop, or in
+ * a preview from the URL or the chooser (choice.partB) first; with one, from the setting alone, and the setting is
+ * recorded (config.step_setting). With neither, the options name no Part B and no setting: the Stage C config.
+ * A preview's short demo of a setting keeps the setting's rating and order rule but takes the demo's counts (config.js
+ * DEMO_PART_B), as the demo shortens Part A; every other run of a setting has its counts exactly.
+ */
+export function runConfigOptions({ mode, preview, choice, partB = null, stepSetting = null }) {
+  const demo = !!(preview && choice.demo)
+  const b = stepSetting
+    ? (demo ? { rating_order: stepSetting.partB.rating_order, rating: stepSetting.partB.rating } : stepSetting.partB)
+    : preview ? choice.partB ?? partB : partB
+  return {
+    mode, demo: preview && choice.demo, practice: choice.practice !== false,
+    ...(preview && choice.limitS ? { maxTotalMs: choice.limitS * 1000 } : {}),
+    ...(b ? { partB: b } : {}),
+    ...(stepSetting ? { stepSetting: describeStepSetting(stepSetting) } : {}),
+  }
 }
