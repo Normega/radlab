@@ -40,8 +40,8 @@ function toHtml(md) {
 
 const md = readFileSync(src, 'utf8')
 if (final && md.includes('[PROTOCOL NUMBER]')) { console.error('refusing --final: [PROTOCOL NUMBER] is still in the form'); process.exit(1) }
-const banner = final ? '' : '<p><strong>INTERNAL PILOT: lab members only.</strong> This is the submitted draft of the consent form, for testing the study. It has not yet been approved by the REB. Pilot data are marked as test data and not analysed.</p>'
-const html = banner + toHtml(md)
+const banner = final ? '' : '<p><strong>INTERNAL PILOT: lab members only.</strong> This is a draft of the consent form, for testing the study. It has not yet been approved by the REB. Pilot data are marked as test data and not analysed.</p>'
+const html = `<div class="consent-md">${banner}${toHtml(md)}</div>`
 
 if (!load) {
   const out = 'consent_preview.html'

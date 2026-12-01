@@ -80,11 +80,16 @@ import { useScrollToTopOn } from '../../lib/scrollToTop'
 
 // ── Option sets the census does not carry ────────────────────────────────────
 
-const AGE_OPTIONS = [
-  ...Array.from({ length: 9 }, (_, i) => ({ value: String(17 + i), label: String(17 + i) })),
-  { value: 'other', label: 'Other (please specify)', specify: true },
-  { value: PNA, label: 'Prefer not to answer' },
-]
+// 17 to 25, then Other. A study whose consent requires an older minimum sets studies.min_age
+// (Breath Attention: 18), and the ages below it are not offered; NULL keeps the list as it was.
+export function ageOptions(minAge = null) {
+  const from = Math.max(17, Number.isInteger(minAge) ? minAge : 17)
+  return [
+    ...Array.from({ length: 26 - from }, (_, i) => ({ value: String(from + i), label: String(from + i) })),
+    { value: 'other', label: 'Other (please specify)', specify: true },
+    { value: PNA, label: 'Prefer not to answer' },
+  ]
+}
 
 // Wording matches UTMAP 2025 exactly so the two waves can be pooled.
 const YEAR_OPTIONS = [
@@ -273,6 +278,17 @@ export default function StudentDemographicsStep({
   isSimMode = false, previewMode = false,
 }) {
   const db = supabaseClient ?? globalSupabase
+
+  // studies.min_age: the youngest age this study's consent allows. Until it loads (or if it can't),
+  // the usual list shows; the consent form has already asked them to confirm the minimum.
+  const [minAge, setMinAge] = useState(null)
+  useEffect(() => {
+    if (!enrollment?.study_id || previewMode) return
+    let live = true
+    db.from('studies').select('min_age').eq('id', enrollment.study_id).maybeSingle()
+      .then(({ data }) => { if (live && Number.isInteger(data?.min_age)) setMinAge(data.min_age) })
+    return () => { live = false }
+  }, [db, enrollment?.study_id, previewMode])
 
   const [sec, setSec] = useState(0)
   // Each section starts at the top of the page (see scrollToTop.js).
@@ -520,7 +536,7 @@ export default function StudentDemographicsStep({
       {sec === 0 && (
         <>
           <Q n="1" label="How old are you?">
-            <ButtonRow options={AGE_OPTIONS} value={age} onChange={setAge} />
+            <ButtonRow options={ageOptions(minAge)} value={age} onChange={setAge} />
             {age === 'other' && (
               <input
                 style={S.input}

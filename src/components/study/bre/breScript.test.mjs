@@ -35,12 +35,21 @@ test('every rating position is unique and every item exists', () => {
   }
 })
 
-test('timing: 180 s baseline, 120 s practice, 60 s breaks, 3 × 60 s recovery per block', () => {
+test('timing: 180 s baseline, 120 s practice, 60 s breaks, 3 s between the clips of a pair, 3 × 60 s recovery per block', () => {
   const b = baselineScript().filter(o => o.kind === 'segment')
   assert.deepEqual(b.map(o => o.ms), [180000])
-  const m = mainScript({ version: 'main', condition: 'em', sequence: 8 }).filter(o => o.kind === 'segment')
+  const all = mainScript({ version: 'main', condition: 'em', sequence: 8 })
+  const m = all.filter(o => o.kind === 'segment' && !o.id.startsWith('gap_'))
   assert.deepEqual(m.map(o => o.ms), [DUR.practice, 60000, 60000, 60000, 60000, 60000, 60000, 60000, 60000, 60000])
   assert.ok(m.every(o => o.cue))
+  // each emotion block: clip a, a silent 3 s cross with no pulse of its own, clip b
+  for (const blk of ['b1', 'b2']) {
+    const i = all.findIndex(o => o.id === `clip_${blk}_a`)
+    assert.deepEqual(all.slice(i, i + 3).map(o => o.id), [`clip_${blk}_a`, `gap_${blk}`, `clip_${blk}_b`])
+    assert.equal(all[i + 1].ms, 3000)
+    assert.equal(all[i + 1].cue, false)
+    assert.equal(all[i + 1].markerOn, null)
+  }
 })
 
 test('each of the 8 sequences puts one sad and one anger block in the plan §5 order', () => {

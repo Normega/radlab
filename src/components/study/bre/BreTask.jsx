@@ -55,6 +55,8 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
   const ctxDetail = { clip_plan: CLIP_PLAN.id, clip_plan_provisional: CLIP_PLAN.provisional }
   function log(event, detail = {}, tMs) { writer.event(event, { tMs, detail: { ...detail } }) }
   async function mark(name, code, detail = {}) {
+    // no code (the gap between a pair's clips): logged with its time, no pulse
+    if (code == null) { writer.event(name, { tMs: performance.now(), detail }); return null }
     const entry = await bus.send(code, name, detail)
     writer.event(name, { tMs: entry.requestedAt, marker: entry, detail })
     return entry
@@ -255,8 +257,10 @@ function SegmentOp({ op, paused, media, mark, condition, onDone }) {
 
   return (
     <div style={S.col}>
-      {op.header && <p style={S.text}>{op.header}</p>}
-      <p style={{ ...S.cue, visibility: op.cue && cueVisible ? 'visible' : 'hidden' }}>{BREAK_CUE[condition] ?? ''}</p>
+      <div style={S.aboveCross}>
+        {op.header && <p style={S.text}>{op.header}</p>}
+        <p style={{ ...S.cue, visibility: op.cue && cueVisible ? 'visible' : 'hidden' }}>{BREAK_CUE[condition] ?? ''}</p>
+      </div>
       <Cross />
     </div>
   )
@@ -465,7 +469,10 @@ const S = {
   text:     { fontSize: 20, lineHeight: 1.6, color: 'var(--tx)', textAlign: 'center', margin: 0, maxWidth: 720 },
   stem:     { fontSize: 20, fontWeight: 600, color: 'var(--tx)', margin: 0 },
   cue:      { fontSize: 20, lineHeight: 1.6, color: 'var(--tx2)', textAlign: 'center', margin: 0, minHeight: 64, maxWidth: 720 },
-  cross:    { fontSize: 36, lineHeight: 1, color: 'var(--tx)', fontWeight: 300, userSelect: 'none' },
+  // The cross is pinned to the centre of the screen, the same spot on every screen, whatever text is
+  // shown (Maya, Dec 1: it sat above centre). Text goes in the band above it.
+  cross:    { position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: 36, lineHeight: 1, color: 'var(--tx)', fontWeight: 300, userSelect: 'none' },
+  aboveCross: { position: 'fixed', left: 0, right: 0, bottom: 'calc(50% + 40px)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '0 16px' },
   btn:      { alignSelf: 'center', padding: '8px 32px', borderRadius: 24, border: '1px solid var(--pk)', background: 'var(--pk)', color: '#fff', fontSize: 16, fontWeight: 600, fontFamily: FONT, cursor: 'pointer' },
   item:     { display: 'flex', flexDirection: 'column', gap: 8 },
   itemText: { fontSize: 20, lineHeight: 1.5, color: 'var(--tx)', margin: 0 },

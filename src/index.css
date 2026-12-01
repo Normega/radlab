@@ -171,6 +171,13 @@ body {
 .guide-md ul { list-style: disc; }
 .guide-md ol { list-style: decimal; }
 .consent-body li { margin-bottom: 0.3em; }
+/* Forms from scripts/bre/load_consent.mjs carry .consent-md: Tailwind's base reset strips heading
+   weight and list markers, which their Markdown source relies on. Older forms are left as they were. */
+.consent-body .consent-md h2, .consent-body .consent-md h3, .consent-body .consent-md h4 { font-weight: 700; }
+.consent-body .consent-md h2 { font-size: 1.25em; }
+.consent-body .consent-md h3 { font-size: 1.1em; margin-top: 1.6em; }
+.consent-body .consent-md ul { list-style: disc; }
+.consent-body .consent-md li { margin-bottom: 0.6em; padding-left: 0.2em; }
 
 .person-card__links { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.25rem; }
 
