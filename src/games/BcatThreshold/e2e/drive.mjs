@@ -8,8 +8,12 @@
 //        scenarios: simulate (all three arms), demo_touch, blur_vision, reminder_touch, reminder_vision,
 //                   fullscreen_vision, fullscreen_iframe, fullscreen_noapi, fullscreen_rejected,
 //                   gate_once_touch, gate_fail_touch, timeout_vision, simulate_c (Stage C),
-//                   part_b_vision, part_b_touch, part_b_breath (Stage R: demo with Part B)   (default: all)
-//        Stage R runs save bt_r_*.png and part_b_<arm>.json in <outDir>.
+//                   part_b_vision, part_b_touch, part_b_breath (Stage R: demo with Part B),
+//                   pilot_breath, pilot_vision (Stage D: the pool study's step setting, its preview link, demo length),
+//                   pilot_sim_breath, pilot_sim_vision (the same, full length, simulated observer, nothing shown),
+//                   pilot_full_breath, pilot_full_vision (full length, shown, real time: about 35 minutes each;
+//                   not in the default list)   (default: all but pilot_full_*)
+//        Stage R runs save bt_r_*.png and part_b_<arm>.json in <outDir>; Stage D runs pilot_*.json and bt_d_*.png.
 //        Stage C runs save bt_c_*.png and stage_c_<tag>.json in <outDir>.
 //        reminder_* save screenshots bt_reminder_*.png in <outDir>; fullscreen_* save bt_fullscreen_*.png
 //        Full screen in headless Chrome: entry is a real request from a trusted space-bar press; an "exit" is
@@ -574,9 +578,8 @@ const SCENARIOS = {
 }
 
 // ── Stage R: Part B, one demo run per arm (Part A, the midpoint break, the page between the parts, Part B) ──
-async function partBRun(browser, arm, extra = '') {
-  const tag = `part_b_${arm}`
-  const { page, blocked, log } = await openPage(browser, `${BASE}/dev/bcat-threshold?arm=${arm}${extra.includes("simulate=1") ? "" : "&demo=1"}&part_b=1${extra}`)
+async function partBRun(browser, arm, extra = '', { tag = `part_b_${arm}`, url = null } = {}) {
+  const { page, blocked, log } = await openPage(browser, url || `${BASE}/dev/bcat-threshold?arm=${arm}${extra.includes("simulate=1") ? "" : "&demo=1"}&part_b=1${extra}`)
   const pagesSeen = [], shots = {}
   let emptyCheck = null
   const p = await participant(page, {
@@ -584,12 +587,12 @@ async function partBRun(browser, arm, extra = '') {
     onPage: async u => {
       const text = await page.evaluate(() => document.querySelector('.bt-card')?.innerText)
       pagesSeen.push({ id: u.id, text })
-      if ((u.id === 'part_b_intro' || u.id === 'block_intro') && !shots[u.id]) { shots[u.id] = `bt_r_${u.id}_${arm}.png`; await page.screenshot({ path: path.join(OUT, shots[u.id]) }) }
+      if ((u.id === 'part_b_intro' || u.id === 'block_intro') && !shots[u.id]) { shots[u.id] = `bt_${tag.startsWith('pilot') ? 'd' : 'r'}_${u.id}_${arm}.png`; await page.screenshot({ path: path.join(OUT, shots[u.id]) }) }
     },
     onRating: async u => {
       if (emptyCheck) return
       // the first rating screen: no marker, Confirm disabled; a click on Confirm and the keys do nothing
-      if (!shots.rating) { shots.rating = `bt_r_rating_empty_${arm}.png`; await page.screenshot({ path: path.join(OUT, shots.rating) }) }
+      if (!shots.rating) { shots.rating = `bt_${tag.startsWith('pilot') ? 'd' : 'r'}_rating_empty_${arm}.png`; await page.screenshot({ path: path.join(OUT, shots.rating) }) }
       const before = await page.evaluate(() => ({ marker: !!document.querySelector('.bt-rating-marker'), checked: document.querySelectorAll('.bt-rating-point.on').length,
         disabled: document.querySelector('.bt-rating button')?.disabled }))
       const b = await page.evaluate(() => { const r = document.querySelector('.bt-rating button').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })
@@ -609,6 +612,10 @@ async function partBRun(browser, arm, extra = '') {
     rows: rows.length, part_a_main: rows.filter(r => r.part === 'A' && r.phase === 'main').length, part_b_practice: b.filter(r => r.phase === 'practice').length,
     part_b_main: mb.length, part_b_repeats: b.filter(r => r.phase === 'repeat').length,
     start_order: snap.run.part_b_start_order, order_source: snap.run.part_b_order_source,
+    step_setting: snap.run.config.step_setting ?? null, config_hash: snap.run.config_hash,
+    part_b_settings: snap.run.part_b ? { a: snap.run.part_b.part_a_change_trials_per_direction, blocks: snap.run.part_b.n_blocks, no_change: snap.run.part_b.n_no_change,
+      threshold: snap.run.part_b.n_threshold_per_direction, large: snap.run.part_b.n_large_per_direction, scale: snap.run.part_b.rating.scale, order: snap.run.part_b.rating_order } : null,
+    part_a_change_per_direction: ['speeding', 'slowing'].map(c => rows.filter(r => r.part === 'A' && r.phase === 'main' && r.cell === c).length),
     per_b_trial: b.map(r => ({ phase: r.phase, block: r.part_b_block, item: r.part_b_item, type: r.part_b_trial_type, order: r.rating_order, cell: r.cell,
       magnitude: r.magnitude === null ? null : +r.magnitude.toFixed(4), response: r.response, rating: r.rating_value, first: r.rating_first_value, adj: r.rating_n_adjustments,
       rating_onset_ms: r.rating_onset_ms === null ? null : Math.round(r.rating_onset_ms), detection_onset_ms: r.detection_onset_ms === null ? null : Math.round(r.detection_onset_ms),
@@ -633,6 +640,21 @@ SCENARIOS.part_b_breath = browser => partBRun(browser, 'breath', '&start_order=d
 // the simulated observer in the browser, full length (A 16 + B 48): nothing shown, the worker engine
 SCENARIOS.part_b_simulate = browser => partBRun(browser, "touch", "&simulate=1").then(r => ({ ...r, per_b_trial: r.per_b_trial.length }))
 
+// ── Stage D: the pool study's step setting, through its own preview link (/dev/bcat-threshold?step=...) ──
+// The link names no Part B setting: the setting decides it. demo: Part A and Part B at demo counts, everything shown;
+// sim: full length (A 16 per direction + B 48), the simulated observer; full: full length, shown, in real time.
+const PILOT = `${BASE}/dev/bcat-threshold?step=bcat_threshold_ab_pool`
+for (const [arm, start] of [['breath', 'rating_first'], ['vision', 'detection_first']]) {
+  SCENARIOS[`pilot_${arm}`] = browser => partBRun(browser, arm, '', { tag: `pilot_${arm}`, url: `${PILOT}&arm=${arm}&demo=1&start_order=${start}` })
+  SCENARIOS[`pilot_sim_${arm}`] = browser => partBRun(browser, arm, '', { tag: `pilot_sim_${arm}`, url: `${PILOT}&arm=${arm}&simulate=1&start_order=${start}` })
+    .then(r => ({ ...r, per_b_trial: r.per_b_trial.length }))
+}
+const FULL_ONLY = ['pilot_full_breath', 'pilot_full_vision']
+for (const [arm, start] of [['breath', 'detection_first'], ['vision', 'rating_first']]) {
+  SCENARIOS[`pilot_full_${arm}`] = browser => partBRun(browser, arm, '', { tag: `pilot_full_${arm}`, url: `${PILOT}&arm=${arm}&start_order=${start}` })
+    .then(r => ({ ...r, per_b_trial: r.per_b_trial.length }))
+}
+
 const browser = await puppeteer.launch({
   executablePath: CHROME, headless: true,
   args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1', '--disable-background-timer-throttling',
@@ -641,7 +663,7 @@ const browser = await puppeteer.launch({
 fs.mkdirSync(OUT, { recursive: true })
 const results = { browser: await browser.version(), when: new Date().toISOString() }
 try {
-  for (const name of (WHICH.length ? WHICH : Object.keys(SCENARIOS))) {
+  for (const name of (WHICH.length ? WHICH : Object.keys(SCENARIOS).filter(n => !FULL_ONLY.includes(n)))) {
     const t = Date.now()
     try { results[name] = await SCENARIOS[name](browser); results[name].wall_s = (Date.now() - t) / 1000 } catch (e) { results[name] = { error: String(e.stack || e) }; console.log(name, 'ERROR', e) }
     fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1))
