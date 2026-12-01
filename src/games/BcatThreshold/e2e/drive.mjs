@@ -84,10 +84,10 @@ async function waitFor(page, pred, ms = 60000) {
  *   onPage(u)  awaited on every page before it presses the space bar
  */
 async function participant(page, { arm, lagMs = 150, onCircle = null, holdWBeforeAnswerOn = null, exitFullscreenInGate = false, offTaskOn = [], practiceOff = null,
-  onPage = null, onQuestion = null, onRating = null, stopAt = null, log = () => {} }) {
+  onPage = null, onQuestion = null, onRating = null, stopAt = null, log = () => {}, maxMs = 20 * 60 * 1000 }) {
   let held = null, last = null, nMain = 0, nPractice = 0, gateSeen = false, gateExit = null
   const t0 = Date.now()
-  while (Date.now() - t0 < 20 * 60 * 1000) {
+  while (Date.now() - t0 < maxMs) {
     const u = await ui(page)
     if (!u) { await sleep(50); continue }
     if (u.what !== last) { log(`[${((Date.now() - t0) / 1000).toFixed(0)} s] ${u.what}${u.id ? ' ' + u.id : ''}${u.phase ? ' ' + u.phase : ''}`); last = u.what }
@@ -578,12 +578,12 @@ const SCENARIOS = {
 }
 
 // ── Stage R: Part B, one demo run per arm (Part A, the midpoint break, the page between the parts, Part B) ──
-async function partBRun(browser, arm, extra = '', { tag = `part_b_${arm}`, url = null } = {}) {
+async function partBRun(browser, arm, extra = '', { tag = `part_b_${arm}`, url = null, maxMs } = {}) {
   const { page, blocked, log } = await openPage(browser, url || `${BASE}/dev/bcat-threshold?arm=${arm}${extra.includes("simulate=1") ? "" : "&demo=1"}&part_b=1${extra}`)
   const pagesSeen = [], shots = {}
   let emptyCheck = null
   const p = await participant(page, {
-    arm, log: m => console.log(`  ${tag} ` + m),
+    arm, log: m => console.log(`  ${tag} ` + m), ...(maxMs ? { maxMs } : {}),
     onPage: async u => {
       const text = await page.evaluate(() => document.querySelector('.bt-card')?.innerText)
       pagesSeen.push({ id: u.id, text })
@@ -651,7 +651,7 @@ for (const [arm, start] of [['breath', 'rating_first'], ['vision', 'detection_fi
 }
 const FULL_ONLY = ['pilot_full_breath', 'pilot_full_vision']
 for (const [arm, start] of [['breath', 'detection_first'], ['vision', 'rating_first']]) {
-  SCENARIOS[`pilot_full_${arm}`] = browser => partBRun(browser, arm, '', { tag: `pilot_full_${arm}`, url: `${PILOT}&arm=${arm}&start_order=${start}` })
+  SCENARIOS[`pilot_full_${arm}`] = browser => partBRun(browser, arm, '', { tag: `pilot_full_${arm}`, url: `${PILOT}&arm=${arm}&start_order=${start}`, maxMs: 60 * 60 * 1000 })
     .then(r => ({ ...r, per_b_trial: r.per_b_trial.length }))
 }
 
