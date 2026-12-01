@@ -87,6 +87,13 @@ export const EXPORT_TABLES = [
   { table: 'foggy_valleys_runs',       category: 'Games',         label: 'Foggy Valleys — Valleys',    strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
   { table: 'foggy_valleys_pictures',   category: 'Games',         label: 'Foggy Valleys — Pictures',   strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
   { table: 'foggy_valleys_picture_ratings', category: 'Games',    label: 'Foggy Valleys — Picture questions', strategy: 'study', ownerSpace: 'profile', ownerCol: 'user_id' },
+  // BCAT threshold task (NextStudy/Thresholds): a row per run (arm, config and step setting, Part B's starting rating
+  // order and where it came from), per trial (Part A and Part B rows, the rating and both questions' times), and per
+  // session (the readout, Part A's readout); join trials and results to runs on run_id. Needs the BCAT migration
+  // (Drive draft 20261201_bcat_threshold_tables.sql); until it is applied these three land in the export's errors.
+  { table: 'bcat_threshold_runs',      category: 'Games',         label: 'BCAT threshold — Runs',      strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
+  { table: 'bcat_threshold_trials',    category: 'Games',         label: 'BCAT threshold — Trials',    strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
+  { table: 'bcat_threshold_results',   category: 'Games',         label: 'BCAT threshold — Results',   strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
   // Questionnaires
   { table: 'questionnaire_responses',  category: 'Questionnaires', label: 'Questionnaire Responses',   strategy: 'profile',  col: 'user_id' },
   // Composable instruments (likert_slider / multiple_choice / open_list /
