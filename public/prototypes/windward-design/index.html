@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Windward design</title>
+<!-- Summary of the Windward design as of 2026-12-03. Sources: docs/markdowns/breath_training_achievements.md (draft 4),
+     breath_training_5phase_plan.md (W1–W20) and breath_training_passages.md. Update this page when those change.
+     Tokens mirror public/prototypes/index.html and windward-passages/. -->
+<link rel="icon" type="image/svg+xml" href="/RADlab_Logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=DM+Serif+Display&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{color-scheme:light;--bg:#FCF0F5;--bgc:#ffffff;--pk:#F068A4;--pkd:#c04a82;--gy:#abadb0;--tx:#1c1c1e;--tx2:#6b6c70;
+    --bd:rgba(180,100,140,0.13);--sky:#86c0e6;--skyl:#e3f0f2;--ink:#1f2a3d}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);font-family:'DM Sans',system-ui,sans-serif;font-size:16px;line-height:1.5}
+  .wrap{max-width:760px;margin:0 auto;padding:48px 16px 80px}
+  .eyebrow{font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--gy);margin:0 0 8px}
+  h1{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:32px;line-height:1.2;margin:0 0 8px}
+  h2{font-family:'DM Serif Display',Georgia,serif;font-weight:400;font-size:24px;margin:48px 0 8px}
+  h3{font-size:16px;font-weight:600;margin:24px 0 8px}
+  p{margin:0 0 16px}
+  .sub{color:var(--tx2);font-size:14px;margin:0 0 16px}
+  a{color:var(--pkd)}
+  .home{font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.08em;text-decoration:none}
+  ul{padding-left:20px;margin:0 0 16px}li{margin:0 0 4px}
+  code{font-family:'Space Mono',monospace;font-size:12px;background:var(--bgc);border:1px solid var(--bd);border-radius:4px;padding:0 4px}
+  .card{background:var(--bgc);border:1px solid var(--bd);border-radius:12px;padding:16px 24px;margin:0 0 16px}
+  .card p:last-child,.card ul:last-child{margin-bottom:0}
+  .toc{font-size:14px;columns:2;column-gap:32px;padding-left:20px}
+  .tag{font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--tx2)}
+  .tag.done{color:var(--ink)}.tag.open{color:var(--pkd)}
+  .scroll{overflow-x:auto;margin:0 0 16px}
+  table{border-collapse:collapse;width:100%;font-size:14px;background:var(--bgc);border:1px solid var(--bd);border-radius:12px}
+  th,td{text-align:left;vertical-align:top;padding:8px 12px;border-top:1px solid var(--bd)}
+  th{font-family:'Space Mono',monospace;font-size:12px;font-weight:400;letter-spacing:.06em;text-transform:uppercase;color:var(--tx2);border-top:0}
+  td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+  /* The ladder: five levels in a row, with the discovery branch hanging off level 2 */
+  .ladder{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0 8px}
+  .lv{background:var(--bgc);border:1px solid var(--bd);border-radius:12px;padding:12px;font-size:14px;min-width:0}
+  .lv b{display:block;font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--pkd);margin-bottom:4px}
+  .lv span{color:var(--tx2);font-size:12px;display:block;margin-top:4px}
+  .branch{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 16px}
+  .br{grid-column:2 / span 2;border:1px dashed var(--pkd);border-radius:12px;padding:12px;font-size:14px;background:var(--bgc)}
+  .br b{font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--pkd)}
+  .q{border-left:0;background:var(--bgc);border:1px solid var(--bd);border-radius:12px;padding:16px 24px;margin:0 0 16px}
+  .q .id{font-family:'Space Mono',monospace;font-size:12px;font-weight:700;color:var(--pkd)}
+  .q h3{margin:4px 0 8px}
+  .q ol{margin:0 0 8px;padding-left:20px}
+  .rec{font-size:14px;color:var(--tx2);margin:0}
+  .log{font-size:14px}.log li{margin-bottom:8px}
+  .log .tag{margin-right:8px}
+  @media (max-width:640px){.ladder,.branch{grid-template-columns:1fr}.br{grid-column:1}.toc{columns:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">RADlab · Windward · design state</p>
+  <h1>Windward: where the design stands</h1>
+  <p class="sub">As of 3 December 2026 (achievements draft 4). A summary for review, not a build: nothing here is playable yet. The full plans are in the repo: <code>docs/markdowns/breath_training_achievements.md</code>, <code>breath_training_5phase_plan.md</code> and <code>breath_training_passages.md</code>. <a class="home" href="/prototypes/">← prototypes</a></p>
+
+  <div class="card">
+    <p><b>What Windward is.</b> A breath-training game built on Kitewright. The player holds one button while breathing in and lets go to breathe out, and each breath draws a kite: four timed parts (rest, in, pause, out) become its four spars. Nothing else is measured: no depth, no airflow. Five levels take the player from free breathing, through following a paced plan, to following it with the kite hidden, then while spoken passages play, then while listening to them.</p>
+  </div>
+
+  <ul class="toc">
+    <li><a href="#ladder">The levels</a></li>
+    <li><a href="#earning">How achievements are earned</a></li>
+    <li><a href="#list">The achievements</a></li>
+    <li><a href="#sizes">Sizes fitted to the person</a></li>
+    <li><a href="#sessions">Sessions, the offer and modes</a></li>
+    <li><a href="#discovery">Calm and Energy</a></li>
+    <li><a href="#passages">Passages and voices</a></li>
+    <li><a href="#safety">Safety</a></li>
+    <li><a href="#time">Time to finish</a></li>
+    <li><a href="#open">Open questions</a></li>
+    <li><a href="#decisions">Decision log</a></li>
+  </ul>
+
+  <h2 id="ladder">The levels</h2>
+  <p>Each level adds one thing to the one before. Levels 3, 4 and 5 differ only in what plays and what is asked (W1).</p>
+  <div class="ladder" role="list">
+    <div class="lv" role="listitem"><b>Level 1</b>Free shapes<span>Self-paced. The player makes each breath shape on their own.</span></div>
+    <div class="lv" role="listitem"><b>Level 2</b>Follow the plan<span>A pacer bead leads; the player's kite is drawn as they breathe.</span></div>
+    <div class="lv" role="listitem"><b>Level 3</b>Hidden kite<span>Kite hidden until a 1–6 confidence rating, then revealed.</span></div>
+    <div class="lv" role="listitem"><b>Level 4</b>+ passages<span>A short spoken passage plays during each kite, to be ignored.</span></div>
+    <div class="lv" role="listitem"><b>Level 5</b>+ listening<span>The same, listened to, with a question on each passage.</span></div>
+  </div>
+  <div class="branch"><div class="br"><b>Branch after level 2: Calm and Energy</b><br>Two discovery levels. Nine breaths, rated for calm or energy. They gate nothing.</div></div>
+
+  <h2 id="earning">How achievements are earned</h2>
+  <p>Each level has a list of achievements, viewable from inside the level. The player picks which to fly; the list suggests the next one.</p>
+  <ul>
+    <li><b>4 of the last 5 kites succeed, within one round.</b> The same rule everywhere. The count starts fresh each round, as in Kitewright. No streaks, nothing carried over.</li>
+    <li><b>A round is six kites on one achievement,</b> and it runs all six even after the achievement is earned. A session is at most six rounds.</li>
+    <li><b>Stopping costs nothing.</b> A kite ended by stop, an auto-pause or a cap is not counted either way. A finger slip under 300 ms is ignored.</li>
+    <li><b>Only the selected achievement counts.</b> Every kite is still checked against every rule in the log.</li>
+    <li><b>Earned is permanent,</b> and any achievement can be flown again.</li>
+    <li><b>Core achievements open the next level.</b> Optional ones are there to explore.</li>
+    <li><b>The suggested order runs easy to hard:</b> core rows first, then optional. Equal-rank pairs are counterbalanced with four order lists, assigned in rotation and crossed with the passage valence lists (12 participants fill every combination).</li>
+    <li><b>No achievement depends on a rating.</b> Not confidence, not calm, not energy.</li>
+    <li><b>Level 5 needs the question right too.</b> A kite succeeds when it fits and its passage's question is answered correctly.</li>
+    <li><b>Three rounds without earning</b> brings a suggestion to try another achievement or a smaller size. Nothing is passed automatically.</li>
+  </ul>
+  <p>On screen, five marks under the level title show the round: a filled kite for a success, an outline for a miss, a dot for a kite not yet flown. In levels 3–5 a mark lands only at the reveal, after the rating.</p>
+
+  <h2 id="list">The achievements</h2>
+  <h3>Level 1: nine achievements, six core</h3>
+  <p class="sub">Judged on a relation between parts, not a target. <i>Longer</i> means at least 1.5× and at least 1.0 s more. <i>Equal</i> means within the larger of 0.6 s and 20%. A clean kite is also needed: every part at least 0.3 s, in and out 1–9 s, holds at most 4 s, the whole breath at least 4 s.</p>
+  <div class="scroll"><table>
+    <tr><th>Rank</th><th>Name</th><th>The breath</th><th>Core</th></tr>
+    <tr><td class="n">1</td><td>Your own kite</td><td>breathing as you like (the first round for everyone)</td><td>core</td></tr>
+    <tr><td class="n">2</td><td>Even kite</td><td>in equal to out</td><td>core</td></tr>
+    <tr><td class="n">3</td><td>Slow kite</td><td>whole breath 10 s or more (8 s at medium size, 6 s at small)</td><td>core</td></tr>
+    <tr><td class="n">4</td><td>Long tail</td><td>out longer than in</td><td>core</td></tr>
+    <tr><td class="n">4</td><td>Tall top</td><td>in longer than out</td><td>core</td></tr>
+    <tr><td class="n">5</td><td>Right wing</td><td>pause at the top longer than the rest at the bottom</td><td>optional</td></tr>
+    <tr><td class="n">5</td><td>Left wing</td><td>rest at the bottom longer than the pause at the top</td><td>optional</td></tr>
+    <tr><td class="n">6</td><td>Square sail</td><td>all four parts 2–4 s and equal</td><td>core</td></tr>
+    <tr><td class="n">7</td><td>Matched set</td><td>each kite the same as the one before (the first kite of a round sets the shape and is not scored)</td><td>optional</td></tr>
+  </table></div>
+
+  <h3>Levels 2–5: seven achievements, four core</h3>
+  <p class="sub">Pacer plans, in / pause / out / rest in seconds, at full size. A kite succeeds when all four parts are within the larger of 0.6 s and 20% of the plan, and it is not rushed. Levels 3, 4 and 5 use the identical list.</p>
+  <div class="scroll"><table>
+    <tr><th>Rank</th><th>Name</th><th>Plan</th><th>Whole breath</th><th>Core</th></tr>
+    <tr><td class="n">1</td><td>Even kite</td><td class="n">5 / 0.5 / 5 / 0.5</td><td class="n">11 s</td><td>core</td></tr>
+    <tr><td class="n">2</td><td>Long tail</td><td class="n">4 / 0.5 / 6 / 0.5</td><td class="n">11 s</td><td>core</td></tr>
+    <tr><td class="n">2</td><td>Tall top</td><td class="n">6 / 0.5 / 4 / 0.5</td><td class="n">11 s</td><td>optional</td></tr>
+    <tr><td class="n">3</td><td>Right wing</td><td class="n">4 / 2.5 / 4 / 0.5</td><td class="n">11 s</td><td>optional</td></tr>
+    <tr><td class="n">3</td><td>Left wing</td><td class="n">4 / 0.5 / 4 / 2.5</td><td class="n">11 s</td><td>optional</td></tr>
+    <tr><td class="n">4</td><td>Square sail</td><td class="n">3 / 3 / 3 / 3</td><td class="n">12 s</td><td>core</td></tr>
+    <tr><td class="n">5</td><td>Changing wind</td><td>a different core plan every kite, never the same twice in a row; opens once the three core plans are earned</td><td class="n">11–12 s</td><td>core</td></tr>
+  </table></div>
+
+  <h2 id="sizes">Sizes fitted to the person</h2>
+  <p>Comfort depends on the whole breath falling in a range that suits the person, so every plan comes in three sizes. Each shape keeps its proportions at every size, and the shortest pause stays 0.5 s.</p>
+  <div class="scroll"><table>
+    <tr><th>Plan</th><th>Full</th><th>Medium (× 0.8)</th><th>Small (× 0.6)</th></tr>
+    <tr><td>Even kite</td><td class="n">5 / 0.5 / 5 / 0.5 · 11 s</td><td class="n">4 / 0.5 / 4 / 0.5 · 9 s</td><td class="n">3 / 0.5 / 3 / 0.5 · 7 s</td></tr>
+    <tr><td>Long tail</td><td class="n">4 / 0.5 / 6 / 0.5 · 11 s</td><td class="n">3.2 / 0.5 / 4.8 / 0.5 · 9 s</td><td class="n">2.4 / 0.5 / 3.6 / 0.5 · 7 s</td></tr>
+    <tr><td>Right wing</td><td class="n">4 / 2.5 / 4 / 0.5 · 11 s</td><td class="n">3.2 / 2 / 3.2 / 0.5 · 8.9 s</td><td class="n">2.4 / 1.5 / 2.4 / 0.5 · 6.8 s</td></tr>
+    <tr><td>Square sail</td><td class="n">3 each · 12 s</td><td class="n">2.5 each · 10 s</td><td class="n">2 each · 8 s</td></tr>
+  </table></div>
+  <ul>
+    <li><b>Preselected from the person's own breathing.</b> The size is the largest whose whole breath is at most twice the median breath of their first own-kite round (full from 5.5 s, medium from 4.5 s, small below).</li>
+    <li><b>Never a lock.</b> "Smaller kite" is always on screen and costs nothing. A larger size is chosen only from the list, between rounds. The game never raises it.</li>
+    <li><b>Every size earns equally.</b> No plan is quicker than 8.8 breaths a minute, well under ordinary resting breathing.</li>
+  </ul>
+
+  <h2 id="sessions">Sessions, the offer and modes</h2>
+  <ul>
+    <li><b>Each session opens with a level navigator:</b> the five levels and the Calm and Energy branch, each complete, open, or locked with the reason in words.</li>
+    <li><b>A new level can start mid-session.</b> When the last core achievement is earned, the mentor offers <i>open level 3</i> (suggested) or <i>stay in level 2</i> after the round recap, with <i>finish for today</i> alongside. The mentor asks once a session.</li>
+    <li><b>"I'm ready for the next level of my training"</b> is on the end-of-session screen whenever the next level is open but not started. Whether it shows before then is open (D4-1).</li>
+    <li><b>Two modes.</b> In <i>open play</i> the navigator navigates and earlier levels can be flown again. In <i>research</i> the study sets a progression: <i>mastery-paced</i> (the default; the offer appears, the navigator only describes) or <i>fixed</i> (the schedule sets each session's level, with no offer). Scoring is the same in both.</li>
+    <li><b>The cost:</b> a quick learner may have only 24 rated kites in a level, so the per-person confidence-accuracy estimate pools levels 3–5.</li>
+  </ul>
+
+  <h2 id="discovery">Calm and Energy</h2>
+  <p>Two discovery levels on a branch after level 2. The player flies nine breaths and rates how they feel, to find which breath they would call their calm breath, or their lively one. Both levels fly the same nine breaths; only the question differs.</p>
+  <div class="scroll"><table>
+    <tr><th>Pace</th><th>Whole breath</th><th>Shapes flown at each pace</th></tr>
+    <tr><td>quicker</td><td class="n">0.8 × own (never under 4.0 s)</td><td rowspan="3">tall top (in longer), long tail (out longer), even (matched); unequal shapes are 2 : 3; pause and rest 0.5 s</td></tr>
+    <tr><td>your pace</td><td class="n">own</td></tr>
+    <tr><td>slower</td><td class="n">1.5 × own</td></tr>
+  </table></div>
+  <ul>
+    <li><b>"Own" is measured fresh:</b> the median breath of an own-kite round at the start of the level, held between 5.0 and 7.3 s.</li>
+    <li><b>One round of six kites per breath,</b> 11 rounds a level over two sessions, each opening with an own-kite round. The order is counterbalanced with nine lists, so every breath falls in every position once.</li>
+    <li><b>The rating is a 0–100 line,</b> before and after every round, with "prefer not to answer". Energy runs drowsy to alert, after Bond and Lader (1974). The calm line's end words are open (D4-2). In research mode both lines are asked in both levels.</li>
+    <li><b>Each breath is an achievement under the same 4-of-5 rule</b>, for following the bead. The level is complete when all nine are flown or set aside. "Your calm breath" is the person's own pick from their ratings, "none of these" included, and it gates nothing.</li>
+    <li><b>Research mode only:</b> one question before the first breath, which one they expect to feel calmest or liveliest, so expectation can be separated in analysis.</li>
+    <li><b>Copy names the breath and invites noticing.</b> It never says which breath should work. No evidence card in the pilot.</li>
+  </ul>
+
+  <h2 id="passages">Passages and voices (levels 4 and 5)</h2>
+  <ul>
+    <li><b>One spoken passage per kite,</b> about 9 s, starting just after begin. Each is one everyday scene in pleasant, neutral and unpleasant versions that differ in only a few words.</li>
+    <li><b>Two of each valence in every round,</b> drawn without replacement from a normed reserve (360 frames proposed).</li>
+    <li><b>Level 5 asks one question per passage</b> after the round.</li>
+    <li><b>Two synthetic voices,</b> Kokoro's af_bella and am_michael, set to read at the same length (8.4 s on average). <b>The voice matches the participant's gender from onboarding</b>, so it is easy to hear as one's own.</li>
+    <li>All 36 sample sets can be heard in both voices on the <a href="/prototypes/windward-passages/">passages page</a>.</li>
+  </ul>
+
+  <h2 id="safety">Safety</h2>
+  <ul>
+    <li><b>Nothing rewards more.</b> No credit for a ratio past 1.5×, a hold past 4 s, a bigger breath or a faster one.</li>
+    <li><b>Kites outside the clean-kite limits earn nothing,</b> so breath-holding and quick breathing lead nowhere.</li>
+    <li><b>"Stop" and "dizzy or short of air" are always on screen,</b> a stopped kite is never a miss, and no copy comments on a miss.</li>
+    <li><b>Easy to hard.</b> Long pauses come after plain breaths; the empty-lung hold (left wing) is optional.</li>
+    <li><b>The quicker Calm and Energy breaths are a bounded exception</b> to Kitewright's no-fast-round rule: never quicker than 15 breaths a minute, six kites a round, never two quicker rounds back to back, at most 12 quicker kites a session, never repeated by the game, and set aside after a dizzy press.</li>
+    <li><b>Small breaths are fine.</b> "small breaths are fine. it's the timing." carries over to every level, because depth is not measured.</li>
+  </ul>
+
+  <h2 id="time">Time to finish</h2>
+  <p>Estimated from the chance <i>p</i> that any one kite succeeds, at full size. Calm and Energy add about two sessions each for anyone who takes them.</p>
+  <div class="scroll"><table>
+    <tr><th>Player</th><th>Earns an achievement in</th><th>Rounds, all five levels</th><th>Sessions</th><th>Play time</th></tr>
+    <tr><td>Quick (<i>p</i> = 0.85)</td><td class="n">1.1 rounds</td><td class="n">26</td><td class="n">4–5</td><td class="n">about 53 min</td></tr>
+    <tr><td>Typical (<i>p</i> = 0.7)</td><td class="n">1.6 rounds</td><td class="n">37</td><td class="n">6–7</td><td class="n">about 1 h 20 min</td></tr>
+    <tr><td>Slow (<i>p</i> = 0.5)</td><td class="n">4 rounds</td><td class="n">91</td><td class="n">about 15</td><td class="n">about 3 h 10 min</td></tr>
+  </table></div>
+  <p class="sub">The fastest possible is 22 rounds, 4 sessions.</p>
+
+  <h2 id="open">Open questions</h2>
+  <p>Each has a recommendation. Nothing below has been decided.</p>
+
+  <div class="q">
+    <span class="id">D4-1</span>
+    <h3>How far does "always" go for "I'm ready for the next level of my training"?</h3>
+    <ol type="a">
+      <li>Only once the next level is open (as written now).</li>
+      <li>After every session. Before the core achievements are earned it opens nothing and shows which are left; after, it opens the next level.</li>
+      <li>After every session, and it opens the next level whenever pressed. Readiness becomes the person's own call and the mastery gate a suggestion.</li>
+    </ol>
+    <p class="rec">Recommended: (b). It keeps "always" and the rule that core achievements unlock the next level. In research with fixed progression the button is not shown.</p>
+  </div>
+
+  <div class="q">
+    <span class="id">D4-2</span>
+    <h3>The calm line's end words</h3>
+    <ol type="a">
+      <li>tense – relaxed, a Bond and Lader (1974) line, chosen for the same reason as alert–drowsy.</li>
+      <li>tense – calm, as drafted. It matches the level's name but has no published precedent.</li>
+      <li>excited – calm, also Bond and Lader, but it overlaps the energy line.</li>
+    </ol>
+    <p class="rec">Recommended: (a).</p>
+  </div>
+
+  <div class="q">
+    <span class="id">Passages</span>
+    <h3>Open in the passage design</h3>
+    <ul>
+      <li><b>The voice for people whose onboarding answer is not woman or man</b> (non-binary, another answer, prefer not to say, blank). Recommended: one short sample of each voice at the start of level 4; they pick the one that feels more like their own, and it holds.</li>
+      <li><b>The reserve size:</b> 360 normed frames (60 voiced rounds), or another number.</li>
+      <li><b>Neutral versions that tip,</b> such as T13 ("at six fifteen" reads mildly late) and T28 ("stayed the same" mildly disappointing).</li>
+      <li><b>Valence order within a round:</b> fully random, or no two of the same valence back to back.</li>
+    </ul>
+  </div>
+
+  <div class="q">
+    <span class="id">Levels</span>
+    <h3>Open in the level plan</h3>
+    <ul>
+      <li><b>P2-1.</b> Keep Kitewright's stitches on the sides that fit, or a quieter feedback?</li>
+      <li><b>P2-2.</b> Does the pacer stay the same through levels 3–5 (bead and bells), or do the bells drop out once passages arrive?</li>
+      <li><b>P3-1.</b> The confidence question: "how close was that kite to the plan?" overall, or per side?</li>
+      <li><b>P3-3.</b> Does the press pad still light up when pressed?</li>
+      <li><b>P4-3.</b> Does anything on screen show that a passage is playing?</li>
+      <li><b>P5-2.</b> Is there a listen-only baseline for comprehension?</li>
+      <li><b>P5-3.</b> Is confidence asked on the level 5 questions too?</li>
+    </ul>
+  </div>
+
+  <div class="q">
+    <span class="id">Later</span>
+    <h3>Before any public use</h3>
+    <ul>
+      <li>The name: Windward is a working title, to be searched before any public use.</li>
+      <li>Art direction well past basic SVG; whether Blender supplies baked plates or sprites.</li>
+      <li>A safety copy review, the mobile layout, and access to levels 4 and 5 for people who are hard of hearing.</li>
+    </ul>
+  </div>
+
+  <div class="q">
+    <span class="id">Pilot</span>
+    <h3>For the pilot to check, not to decide</h3>
+    <ul>
+      <li>Whether six kites move a calm or energy rating at all.</li>
+      <li>The shape check's margin at the quickest Calm and Energy breath, about 0.4 s.</li>
+      <li>How often the three-round suggestion fires; the estimate is 6% of achievements for a typical player and 42% for a slow one.</li>
+      <li>The level 1 thresholds, which move only on pilot data.</li>
+    </ul>
+  </div>
+
+  <h2 id="decisions">Decision log</h2>
+  <ul class="log">
+    <li><span class="tag done">Nov 6</span>W1–W9: a clean ladder (levels 3–5 hide the kite and ask confidence); prototype now, study later, logging per kite in the study's format; a mastery gate; keys now, Breath Belt later; the kite revealed after each rating, with a round recap; a small set of plans; spoken material in level 5.</li>
+    <li><span class="tag done">Nov 7–8</span>W10–W15: no true zeros (shortest pause 0.5 s); pauses drawn on their own 1.5× axis; the pacer waits for the rating; the gate is 4 of the last 5; every kite starts at the end of an out-breath; one breathe button, with presses under 300 ms ignored.</li>
+    <li><span class="tag done">Nov 9</span>W16–W17: levels 4 and 5 both use spoken passages in three valences, ignored in 4 and listened to in 5; one neutral synthetic delivery.</li>
+    <li><span class="tag done">Nov 17</span>W18: the passage design: one per kite, 9 s, two of each valence per round, a question each in level 5.</li>
+    <li><span class="tag done">Nov 20–23</span>W19–W20: two voices, af_bella and am_michael; the voice matches the participant's gender.</li>
+    <li><span class="tag done">Nov 19–23</span>Achievements replace a linear ladder: per-level lists, core sets unlock the next level, 4 of 5 to earn, no streaks, no confidence achievements, a suggested order by complexity.</li>
+    <li><span class="tag done">Nov 24–26</span>The count runs within a round; the ranks, core sets, order lists and level 1 thresholds; level 5 needs the question right; a new level can open mid-session with the mentor's offer; a navigator at every session; breath length fitted to the person; Calm and Energy proposed.</li>
+    <li><span class="tag done">Dec 3</span>Three sizes; the two modes; Calm and Energy approved with a bounded exception for quicker breaths, six kites a breath, a 0–100 rating line (drowsy–alert for energy), and an expectation question in research mode; the "ready for the next level" button.</li>
+    <li><span class="tag open">Open</span>D4-1, D4-2, and the passage and level questions above.</li>
+  </ul>
+</div>
+</body>
+</html>
