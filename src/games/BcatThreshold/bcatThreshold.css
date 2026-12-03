@@ -104,6 +104,11 @@
   background: var(--bg);
   overflow: hidden;
   cursor: none;
+  /* no text cursor and nothing to select on the trial screen (Norm, 2026-12-03: a blinking caret near the circle).
+     The rating takes pointer events, which neither rule touches. */
+  caret-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .bt-stage[hidden] { display: none; }
 

@@ -17,6 +17,8 @@ import { sessionStartRow, stepCrashRow } from '../components/study/sessionDiagno
 import ScreenerPage from '../components/ScreenerPage'
 import ConsentGate from '../components/study/ConsentGate'
 import ContactEmailGate from '../components/study/ContactEmailGate'
+import WelcomeGate from '../components/study/WelcomeGate'
+import { loadWelcomePage } from '../lib/welcomePages'
 import OpenEmailGate from '../components/study/OpenEmailGate'
 import CompletionRedirectScreen from '../components/study/CompletionRedirectScreen'
 import { useAssignments } from '../hooks/useAssignment'
@@ -54,6 +56,8 @@ export default function SessionEntry() {
   const [contactEmailOptional, setContactEmailOptional] = useState(false)
   const [screenerSpec,   setScreenerSpec]   = useState(null) // { screener, participantId, studyId }
   const [gateReason,     setGateReason]     = useState(null) // session_entry_block's reason
+  // The study's welcome page (studies.welcome_page; src/lib/welcomePages.js), shown before the screener and consent.
+  const [welcomePage,    setWelcomePage]    = useState(null)
   // Session context for display steps: outputs of completed steps, keyed
   // by element type then slug (see src/lib/elementOutputs.js). Saved with the
   // step position (see writeProgress), so a mid-session reload resumes both.
@@ -280,6 +284,21 @@ export default function SessionEntry() {
     if (blockReason === 'screened_out') { setScreenoutResources(supportResourcesFor(study.screener)); setState('screener_blocked'); return }
     if (blockReason) { setGateReason(blockReason); setState('gate_closed'); return }
 
+    // The study's welcome page, if it names one (studies.welcome_page; src/lib/welcomePages.js): after the hard
+    // gates, before the screener and consent, until consent is recorded. Not a gate: an unreadable setting shows none.
+    const welcome = await loadWelcomePage(sb, data)
+    if (welcome) {
+      fullDataRef.current = data
+      setWelcomePage(welcome)
+      setState('needs_welcome')
+      return
+    }
+
+    await proceedAfterWelcome(data)
+  }
+
+  async function proceedAfterWelcome(data) {
+    const { link, study } = data
     // Screener gate — runs before consent
     if (study.screener) {
       // Latest attempt. Screener results are append-only (one row per attempt,
@@ -438,6 +457,10 @@ export default function SessionEntry() {
 
   async function handleConsentComplete() {
     await proceedAfterConsent(fullDataRef.current)
+  }
+
+  async function handleWelcomeContinue() {
+    await proceedAfterWelcome(fullDataRef.current)
   }
 
   async function handleContactEmailComplete() {
@@ -767,6 +790,14 @@ export default function SessionEntry() {
         <SupportResources resources={screenoutResources} />
         </div>
       </FullScreen>
+    )
+  }
+
+  if (state === 'needs_welcome' && welcomePage) {
+    return (
+      <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'flex', justifyContent: 'center' }}>
+        <WelcomeGate page={welcomePage} onContinue={handleWelcomeContinue} />
+      </div>
     )
   }
 
