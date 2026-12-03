@@ -56,6 +56,7 @@ function doSentences(arm, keys) {
 // step setting's `platform`, as endPage below). The pool study says "expand and shrink" throughout, as its instruction
 // sentences and cue do (Norm, 2026-12-02). Every other step keeps the test build's "grow and shrink", word for word.
 const PULSE_WORDS = { prolific: 'grow and shrink', pool: 'expand and shrink' }
+const PLATFORM_WORDS = Object.keys(PULSE_WORDS)
 
 /**
  * The three instruction pages of an arm: [{ heading?, paragraphs }].
@@ -182,7 +183,8 @@ export const ANSWER_PICTURE_ALT = 'Did you sense a change? Left arrow: slower. U
 // The test build had no break page, no practice gate and no time limit. Sources, sentence by sentence:
 //   BREAK                    NEW.
 //   PRACTICE_RETRY           first sentence NEW; then the arm's key instruction, armReminderPage (instruction-page
-//                            sentences, word for word, as the compliance page uses them).
+//                            sentences, word for word, as the compliance page uses them). The pool study puts one more NEW
+//                            sentence first, PRACTICE_RETRY_WHY (2026-12-03).
 //   PRACTICE_FAILED          first sentence NEW, opening as the consent decline message does ("Sorry, but you ...");
 //                            second sentence: that decline message's own ending, as in the draft-2 consent for
 //                            Protocol #49227 (8_consent_debrief_49227/build_forms_docx_draft2.py: "Otherwise,
@@ -190,13 +192,26 @@ export const ANSWER_PICTURE_ALT = 'Did you sense a change? Left arrow: slower. U
 //                            with "Otherwise," dropped.
 //   TIME_LIMIT               first sentence NEW; second as PRACTICE_FAILED's.
 
+// The pool study's reason for another practice set (Norm, 2026-12-03). NEW.
+const PRACTICE_RETRY_WHY = 'You did not hold the keys in time with the circle closely enough.'
+
 export const BREAK = {
   paragraphs: ['You are halfway through. Take a break if you like, and continue when you are ready.'],
 }
 
-/** The page before another practice set: one new line, then the arm's own instruction sentences. */
-export function practiceRetryPage(arm, keys) {
-  return { paragraphs: ['Let’s do the practice rounds once more.', ...armReminderPage(arm, keys).paragraphs] }
+/**
+ * The page before another practice set: one new line, then the arm's own instruction sentences. The pool study
+ * (platform 'pool') first says why the practice repeats (Norm, 2026-12-03); every other step keeps the page word
+ * for word.
+ * @param {'prolific'|'pool'} [platform]  the step setting's platform; the plain step has none ('prolific')
+ */
+export function practiceRetryPage(arm, keys, platform = 'prolific') {
+  if (!PLATFORM_WORDS.includes(platform)) throw new Error(`practiceRetryPage: unknown platform ${JSON.stringify(platform)}`)
+  return { paragraphs: [
+    ...(platform === 'pool' ? [PRACTICE_RETRY_WHY] : []),
+    'Let’s do the practice rounds once more.',
+    ...armReminderPage(arm, keys).paragraphs,
+  ] }
 }
 
 const RETURN_ON_PROLIFIC = 'Please just close the browser window to exit and return your submission on Prolific.'
@@ -248,6 +263,19 @@ export const DEVICE = {
   mobile: 'This study needs a desktop or laptop computer with a physical keyboard. It cannot be done on a phone or tablet.',
   small_screen: 'This study needs a screen of at least 800 × 500 pixels.',
 }
+
+// The pool study's welcome page (Norm, 2026-12-03). NEW. Not a page of this step: SessionEntry shows it before the
+// consent form, for a study whose studies.welcome_page names it (src/lib/welcomePages.js, key 'bcat_pool'), with the
+// device check above on it: a phone, a tablet or a small screen gets DEVICE's message there and no Continue. The
+// step's own check stays, as the second guard.
+export const POOL_STUDY_WELCOME = Object.freeze({
+  heading: 'Welcome to the Sensory Attention Study',
+  paragraphs: Object.freeze([
+    'This study takes about 45 minutes and is done in one sitting.',
+    'You need a desktop or laptop computer with a physical keyboard. It cannot be done on a phone or tablet.',
+    'Please find a quiet place where you will not be interrupted, and close other programs and tabs.',
+  ]),
+})
 
 export const ERRORS = {
   no_arm: 'This part of the session could not start. Please reload the page. If it happens again, contact the research team.',

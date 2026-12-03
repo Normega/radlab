@@ -15,3 +15,21 @@ export function pageContinueAllowed({ detail, shownAt, now }) {
   if (!(detail > 0)) return false
   return now - shownAt >= MIN_PAGE_MS
 }
+
+/**
+ * On the way to the trial screen: no text cursor (Norm, 2026-12-03: a blinking caret near the top left of the circle in
+ * Part A test trials, Chrome, full screen). The stage's CSS (.bt-stage) already hides a caret and allows no selection;
+ * this clears a selection left over from the page before (with caret browsing on, Chrome draws its caret at the
+ * selection) and lets go of an element that still holds the focus. Safe for the task's keys: they are read on the
+ * window (presenter.js), and an element's blur event does not bubble, so the window's blur listener does not hear it
+ * and nothing is counted as leaving the window. Never throws.
+ * @param {Document} [doc]
+ */
+export function clearStrayCaret(doc = globalThis.document) {
+  if (!doc) return
+  try { doc.getSelection?.()?.removeAllRanges() } catch { /* no selection to clear */ }
+  const a = doc.activeElement
+  if (a && a !== doc.body && a !== doc.documentElement && typeof a.blur === 'function') {
+    try { a.blur() } catch { /* nothing holds the focus after all */ }
+  }
+}

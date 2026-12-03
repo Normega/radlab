@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { STEP_SETTINGS, STEP_SLUGS, stepSettingFor, describeStepSetting } from './stepSettings.js'
 import { makeConfig, configHash, PART_B_DEFAULTS } from './config.js'
 import { initialChoice, runConfigOptions, partBStartOrder } from './options.js'
-import { endPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, partBIntroPage, blockLine, ratingHint } from './texts.js'
+import { endPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, partBIntroPage, blockLine, ratingHint, practiceRetryPage, armReminderPage } from './texts.js'
 import { createEngineClient } from './engineClient.js'
 import { createSimulatedPresenter } from './simulate.js'
 import { createTrialSequence } from './sequence.js'
@@ -121,6 +121,24 @@ test('the pages that end a session early: the pool closes without "return your s
   }
   assert.deepStrictEqual(endPage('practice_failed', 'pool').paragraphs, ['Sorry, but you cannot continue with the study.', 'Please just close the browser window to exit.'])
   assert.deepStrictEqual(endPage('engine_changed', 'pool').paragraphs, ENGINE_CHANGED.paragraphs)
+})
+
+// Norm, 2026-12-03: the pool study says why the practice repeats; every other step keeps the page word for word
+test('the practice retry page: the pool first says why; the plain step is unchanged', () => {
+  const keys = makeConfig().keys
+  const WHY = 'You did not hold the keys in time with the circle closely enough.'
+  const AGAIN = 'Let’s do the practice rounds once more.'
+  for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
+    const own = armReminderPage(arm, keys).paragraphs
+    assert.deepStrictEqual(practiceRetryPage(arm, keys).paragraphs, [AGAIN, ...own], `${arm}, plain`)
+    assert.deepStrictEqual(practiceRetryPage(arm, keys, 'prolific').paragraphs, [AGAIN, ...own], `${arm}, prolific`)
+    assert.deepStrictEqual(practiceRetryPage(arm, keys, 'pool').paragraphs, [WHY, AGAIN, ...own], `${arm}, pool`)
+  }
+  assert.deepStrictEqual(practiceRetryPage('breath', keys).paragraphs, [AGAIN,
+    'As the circle pulses, please breathe along with the circle. Please breathe in when the circle expands, and breathe out when the circle shrinks.',
+    'As you breathe in, hold down the [[W]] key. As you breathe out, hold down the [[S]] key. Use your left hand.'])
+  assert.throws(() => practiceRetryPage('breath', keys, 'sona'), /unknown platform/)
+  assert.equal(POOL.platform, 'pool')
 })
 
 // What the step does with each: a simulated session through runSession, as BcatThreshold.jsx sets it up

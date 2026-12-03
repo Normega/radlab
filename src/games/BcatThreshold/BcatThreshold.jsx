@@ -15,7 +15,7 @@ import { runSession } from './session.js'
 import { createLivePresenter, measureFramePeriod, nextPaint } from './presenter.js'
 import { createSimulatedPresenter, SIM_SCENARIOS } from './simulate.js'
 import { deviceProblem, readDeviceEnv } from './device.js'
-import { pageContinueAllowed } from './pageInput.js'
+import { pageContinueAllowed, clearStrayCaret } from './pageInput.js'
 import { initialChoice, partBStartOrder, runConfigOptions } from './options.js'
 import { buildPartBPlan } from './partB.js'
 import { createRatingState, lineValue } from './rating.js'
@@ -284,7 +284,9 @@ export default function BcatThreshold({
       const onContinue = () => { if (done) return; done = true; if (gesture) gesture(); resolve() }
       setView({ kind: 'page', shownAt: performance.now(), ...spec, onContinue })
     })
-    const toTrialScreen = async () => { show({ kind: 'trial' }); await nextPaint() }
+    // no text cursor on the trial screen: cleared once the page before is gone (pageInput.js clearStrayCaret; the
+    // stage's CSS does the rest)
+    const toTrialScreen = async () => { show({ kind: 'trial' }); await nextPaint(); if (!cancelled) clearStrayCaret() }
     // before each trial: the return-to-full-screen page while the participant is out of it (fullscreen.js)
     const returnGate = createReturnGate({ fullscreen, isCancelled,
       showPage: gesture => page({ id: 'fullscreen_return', paragraphs: [FULLSCREEN.return], hint: FULLSCREEN.hint, gesture }) })
@@ -404,7 +406,7 @@ export default function BcatThreshold({
       } : {
         practiceIntro: () => page({ id: 'practice_intro', paragraphs: [PRACTICE_INTRO] }),
         practiceFeedback: spec => page({ id: 'practice_feedback', paragraphs: [PRACTICE_FEEDBACK[spec.cell]] }),
-        practiceRetry: () => page({ id: 'practice_retry', ...practiceRetryPage(arm, cfg.keys) }),
+        practiceRetry: () => page({ id: 'practice_retry', ...practiceRetryPage(arm, cfg.keys, stepSetting?.platform) }),
         ready: () => page({ id: 'ready', paragraphs: [READY] }),
         beforeMain: toTrialScreen,
         breakPage: async () => { await page({ id: 'break', ...BREAK }); await toTrialScreen() },
