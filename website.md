@@ -2738,7 +2738,7 @@ The rest of the review's ranked list (a shared Settle/Forage/Toggle wrapper, dis
 
 ## 21h. BCAT threshold task (`bcat_threshold`, `bcat_threshold_ab_pool`; NextStudy/Thresholds, 2026-11 → 12)
 
-**Status: on branch `bcat-threshold-stage-e`, not merged, not applied.** This section goes to `main` with the migration
+**Status: on branch `bcat-threshold-main` (rebuilt on `main` 2026-12-03 from `bcat-threshold-stage-e`), not merged, not applied.** This section goes to `main` with the migration
 `20261201_bcat_threshold_tables.sql` on the day it is applied (Norm's OK). Until then nothing here is live.
 
 The adaptive breathing-pace change-detection task (`src/games/BcatThreshold/`): a pink circle pulses, two pulses at
