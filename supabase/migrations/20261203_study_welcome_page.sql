@@ -1,5 +1,5 @@
 -- ============================================================================
--- NOT APPLIED. Written 2026-12-03 on branch bcat-welcome; apply only on Norm's OK, AFTER the code that reads the
+-- APPLIED 2026-12-03 (MCP apply_migration, on Norm's OK, after the code reached main). Written on branch bcat-welcome; to be applied AFTER the code that reads the
 -- column is merged to main (CLAUDE.md, "merge first, deploy second"). The code tolerates the column being absent or
 -- NULL, so merging first changes nothing any participant sees.
 -- ============================================================================
