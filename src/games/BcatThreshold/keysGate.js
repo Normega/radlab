@@ -1,6 +1,6 @@
 // ── BCAT threshold: the keys-up gate ────────────────────────────────────────
 //
-// Pure and node-testable (keysGate.test.mjs). In the touch and breath arms a trial does not start while W or
+// Pure and node-testable (keysGate.test.mjs). In the touch, breath and vision_hold arms a trial does not start while W or
 // S is down (PLAN.md section 3, timeline step 1): a hold already down at fixation onset has no onset to score
 // (keyLog.js), so the circle waits, with a short cue, until both are up. The vision arm never waits: its keys
 // are logged, not asked for.
@@ -10,9 +10,11 @@
 
 import { roleOf } from './keyLog.js'
 
-export const ARMS = Object.freeze(['vision', 'touch', 'breath'])
+// vision_hold (Stage E; Norm, 2026-12-01): watch the circle and breathe normally, holding W and S in time with the
+// circle as the breath arm does. Its key holds are scored, gated and recorded exactly as the breath arm's.
+export const ARMS = Object.freeze(['vision', 'touch', 'breath', 'vision_hold'])
 
-/** True for the arms that hold W and S along with the circle. */
+/** True for the arms that hold W and S along with the circle (touch, breath, vision_hold). */
 export function armUsesPacerKeys(arm) {
   if (!ARMS.includes(arm)) throw new Error(`Unknown arm ${JSON.stringify(arm)}`)
   return arm !== 'vision'

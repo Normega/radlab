@@ -11,10 +11,13 @@ import { usePhysioContext } from './PhysioContext'
 
 // Lazy: the task and its engine load only when a session reaches this step.
 const BcatThreshold = lazy(() => import('../../games/BcatThreshold/BcatThreshold'))
+// The same step with a study's fixed setting (BcatThreshold/stepSettings.js): a game step has no per-step config
+const BcatThresholdAbPool = lazy(() => import('../../games/BcatThreshold/BcatThresholdAbPool'))
 
 const GAME_COMPONENTS = {
   aptitude_suite: AptitudeSuite,
   bcat_threshold: BcatThreshold,
+  bcat_threshold_ab_pool: BcatThresholdAbPool,
   breath_belt:    BreathBelt,
   color_max:      ColorMax,
   foggy_valleys_1: FoggyValleysFirst,

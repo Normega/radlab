@@ -13,7 +13,7 @@
 // savedTrial reads trial_index, cell, placement and magnitude, which every trial row carries.
 //
 // Compliance (compliance.js) is on the trial row as facts only and never enters the replay: `compliant`
-// (null when not assessed, `compliance_skip` says why), `compliance_coverage` (touch, breath) or
+// (null when not assessed, `compliance_skip` says why), `compliance_coverage` (touch, breath, vision_hold) or
 // `compliance_ws_presses` / `compliance_ws_press_ms` (vision), `noncompliant_streak`, and what was shown:
 // `reminder_shown` (the line at this trial's fixation) and `reminder_page_shown` (the page just before this
 // trial). The result counts them. The rule's settings are the run's config.compliance.
@@ -40,7 +40,7 @@
 //                  ended_at, duration_ms }. Result: `break_taken`, `break_after_main`, `break_duration_ms`, `break_facts`.
 //   time limit     result: `status` 'timed_out', `timed_out` true, `elapsed_ms`, `time_limit_ms`; its readout is the
 //                  engine's after an abort (readout.aborted true), what existed when the limit stopped the run.
-//   moving average every main row: `coverage_moving_avg` (touch, breath) or `ws_press_moving_share` (vision), and
+//   moving average every main row: `coverage_moving_avg` (touch, breath, vision_hold) or `ws_press_moving_share` (vision), and
 //                  `moving_window_n`. Result: `moving_window`, `coverage_moving_avg_min`, `exclusion_flag_coverage`,
 //                  `ws_press_moving_share_max`, `moving_n_full_windows`.
 // Result `status`: 'completed', 'timed_out', 'practice_failed', 'engine_changed' (a resume refused because the
@@ -58,6 +58,25 @@
 // screen when the page closed is the new run's first main row, with `lost_on_reload` true, interruption_reason
 // 'page_closed', no answer and engine_response null. The result of a resumed session counts the whole chain's
 // rows (`n_runs` says how many runs), as its readout does.
+//
+// Part B (Stage R, 2026-11-29; partB.js, session.js). Only in a run whose config has part_b: with Part B off no
+// record carries any of these fields, so the rows are Stage C's exactly. Run: `part_b` (the settings snapshot, also
+// inside `config`), `part_b_start_order` (block 1's order: 'rating_first' | 'detection_first'; null when the order is
+// fixed), `part_b_order_source` ('assignment', 'seed', 'url' or 'fixed') and `part_b_planned_trials`. Trial, every row of the
+// run: `part` ('A' threshold trials, 'B' rating trials). Part B rows: `part_b_block` (1 ..; null on the two practice
+// rows), `part_b_item` (the plan's item number, 1 ..; null on practice; a repeat keeps its original's), `part_b_trial_type`
+// ('threshold' | 'large' | 'no_change'; null on practice), `rating_order` (which question came first on THIS trial),
+// the rating (`rating_value`, `rating_first_value` the value of the first placement, `rating_n_adjustments` placements
+// after the first, `rating_onset_ms` on the trial clock, `rating_first_place_ms` and `rating_confirm_ms` from the rating's
+// onset, `rating_events` every placement and release), and the detection question's own `detection_onset_ms` (trial
+// clock) and `detection_rt_ms` (also in timing.question_onset_ms and rt_ms, as on every row). The target d' and the
+// delivered size are the existing `target_dprime` (threshold-level: part_b.target_dprime; large: null), `magnitude`,
+// `log_ratio`, `changed_pulse_s` and `delivered_pulses_ms`. Facts known only once: `part_a_readout` (the engine's readout
+// when Part A ended, on the main row whose answer ended it), `part_b_intro` (the page between the parts, which counts as a
+// break: { shown, started_at, ended_at, duration_ms }, on the first Part B row) and `block_intro` (the line that opens a
+// block: { block, order, shown, duration_ms, ... }, on the block's first row shown after it). Result: `part_a_readout`,
+// `part_b_start_order`, `n_part_b_main`, `n_part_b_rated` (Part B rows with a confirmed rating), `part_b_intro`,
+// `part_b_completed` (every planned Part B trial was shown); `readout` stays the final one, after Part B.
 
 import { configHash } from './config.js'
 import { interruptionReasons } from './sequence.js'
@@ -100,7 +119,7 @@ export function plain(v) {
 /**
  * @param {object} o
  * @param {string} o.id        newRunId()
- * @param {'vision'|'touch'|'breath'} o.arm
+ * @param {'vision'|'touch'|'breath'|'vision_hold'} o.arm
  * @param {object} o.cfg       makeConfig()
  * @param {number} o.seed      newSeed()
  * @param {'study'|'preview'|'demo'|'simulated'} o.kind
@@ -131,7 +150,39 @@ export function makeRunRecord(o) {
     perf_time_origin_ms: o.perfTimeOriginMs ?? null,
     resumed_from: o.resumedFrom ?? null,
     resume_state: o.resumeState ?? null,
+    ...(cfg.part_b ? {
+      part_b: cfg.part_b,
+      part_b_start_order: o.partB?.startOrder ?? null,
+      part_b_order_source: o.partB?.orderSource ?? null,
+      part_b_planned_trials: o.partB?.plannedTrials ?? null,
+    } : {}),
   })
+}
+
+// The Part B fields of a trial row (see the header). `o.part` is set by session.js in a Part B run only.
+function partBTrialFields(o) {
+  const tag = o.spec && o.spec.part_b ? o.spec.part_b : null
+  const isB = o.part === 'B'
+  const r = isB ? o.rating || null : null
+  return {
+    part: o.part,
+    part_b_block: isB && tag && !tag.practice ? tag.block ?? null : null,
+    part_b_item: isB && tag && !tag.practice ? tag.item ?? null : null,
+    part_b_trial_type: isB && tag && !tag.practice ? tag.kind ?? null : null,
+    rating_order: isB && tag ? tag.order ?? null : null,
+    rating_value: r ? r.value ?? null : null,
+    rating_first_value: r ? r.first_value ?? null : null,
+    rating_n_adjustments: r ? r.n_adjustments ?? null : null,
+    rating_onset_ms: r ? r.onset_ms ?? null : null,
+    rating_first_place_ms: r ? r.first_place_ms ?? null : null,
+    rating_confirm_ms: r ? r.confirm_ms ?? null : null,
+    rating_events: r ? r.events ?? [] : null,
+    detection_onset_ms: isB ? o.answer.questionOnsetMs ?? null : null,
+    detection_rt_ms: isB ? o.answer.rtMs ?? null : null,
+    part_a_readout: o.partAReadout ?? null,
+    part_b_intro: o.partBIntro ?? null,
+    block_intro: o.blockIntro ?? null,
+  }
 }
 
 /**
@@ -160,6 +211,11 @@ export function makeRunRecord(o) {
  * @param {object|null} [o.practiceGate]  practice, the last trial of a set: sessionRules' closeSet() verdict
  * @param {object|null} [o.moving]        main: sessionRules' createMovingCompliance().add() after this trial
  * @param {object|null} [o.breakBefore]   main: the break, on the first trial after it
+ * @param {'A'|'B'} [o.part]              Part B runs only: which part the trial belongs to (no Part B fields without it)
+ * @param {object|null} [o.rating]        Part B: the rating screen's result (presenter.js)
+ * @param {object|null} [o.partAReadout]  Part B runs: the engine's readout, on the main row that ended Part A
+ * @param {object|null} [o.partBIntro]    the page between the parts, on the first Part B row
+ * @param {object|null} [o.blockIntro]    a Part B block's opening line, on the first row after it
  */
 export function makeTrialRecord(o) {
   const { spec, pres, answer, phase } = o
@@ -234,6 +290,7 @@ export function makeTrialRecord(o) {
     moving_window_n: main ? o.moving?.moving_window_n ?? null : null,
     break_before: main ? o.breakBefore ?? null : null,
     lost_on_reload: !!o.lostOnReload,
+    ...(o.part ? partBTrialFields(o) : {}),
     timing: {
       t_start_ms: o.tStartMs ?? null,
       circle_end_ms: pres.t_end ?? null,
@@ -271,7 +328,7 @@ export const RESULT_STATUSES = Object.freeze(['completed', 'timed_out', 'practic
  * `fullscreen`: fullscreen.js's summary() (null when there was none, as in the node tests).
  * `session`: what session.js's runSession returned ({ practice, break, moving, elapsedMs, timeLimitMs }), or null.
  */
-export function makeResultRecord({ runId, trials, readout, status = 'completed', completedAt, engineMode = null, fullscreen = null, session = null, nRuns = 1 }) {
+export function makeResultRecord({ runId, trials, readout, status = 'completed', completedAt, engineMode = null, fullscreen = null, session = null, nRuns = 1, partB = null }) {
   if (!RESULT_STATUSES.includes(status)) throw new Error(`makeResultRecord: unknown status ${JSON.stringify(status)}`)
   const rows = trials || []
   const s = session || {}
@@ -314,5 +371,14 @@ export function makeResultRecord({ runId, trials, readout, status = 'completed',
     exclusion_flag_coverage: mv ? mv.exclusion_flag_coverage ?? null : null,
     ws_press_moving_share_max: mv ? mv.ws_press_moving_share_max ?? null : null,
     n_runs: nRuns,
+    // Part B runs only (`partB` is passed when cfg.part_b is set): see the header
+    ...(partB ? {
+      part_a_readout: (s.partB && s.partB.partAReadout) ?? partB.partAReadout ?? null,
+      part_b_start_order: partB.startOrder ?? null,
+      n_part_b_main: rows.filter(r => r.part === 'B' && r.phase === 'main').length,
+      n_part_b_rated: rows.filter(r => r.part === 'B' && r.rating_value !== null && r.rating_value !== undefined).length,
+      part_b_intro: (s.partB && s.partB.intro) ?? rows.find(r => r.part_b_intro)?.part_b_intro ?? null,
+      part_b_completed: s.partB ? !!s.partB.completed : false,
+    } : {}),
   })
 }

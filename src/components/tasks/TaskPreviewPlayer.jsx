@@ -17,6 +17,8 @@ const GAMES = {
   foggy_valleys:  lazy(() => import('../../games/FoggyValleys/FoggyValleys')),
   // writes nothing at all yet (Stage B); arm and version from ?arm=&demo=&simulate= or its own chooser
   bcat_threshold: lazy(() => import('../../games/BcatThreshold/BcatThreshold')),
+  // the participant-pool study's step setting (Part B on, arms breath and vision), exactly as its session step runs it
+  bcat_threshold_ab_pool: lazy(() => import('../../games/BcatThreshold/BcatThresholdAbPool')),
 }
 
 export default function TaskPreviewPlayer({ slug, name, quickDemo = false }) {

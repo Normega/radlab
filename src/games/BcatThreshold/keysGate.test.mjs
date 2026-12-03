@@ -10,10 +10,11 @@ import { makeConfig } from './config.js'
 const keys = makeConfig().keys
 const W = { key: 'w', code: 'KeyW' }, S = { key: 's', code: 'KeyS' }
 
-test('only the touch and breath arms wait for W and S', () => {
+test('only the arms that hold keys (touch, breath, vision_hold) wait for W and S', () => {
   assert.equal(armUsesPacerKeys('vision'), false)
   assert.equal(armUsesPacerKeys('touch'), true)
   assert.equal(armUsesPacerKeys('breath'), true)
+  assert.equal(armUsesPacerKeys('vision_hold'), true)
   assert.throws(() => armUsesPacerKeys('smell'), /Unknown arm/)
   assert.throws(() => armUsesPacerKeys(undefined), /Unknown arm/)
 })
@@ -25,6 +26,7 @@ test('the gate follows the tracker: down, up, and a blur that lets everything go
   assert.deepStrictEqual(pacerKeysHeld(tr.held(), keys), ['grow'])
   assert.equal(mustWaitForRelease('touch', tr.held(), keys), true)
   assert.equal(mustWaitForRelease('breath', tr.held(), keys), true)
+  assert.equal(mustWaitForRelease('vision_hold', tr.held(), keys), true)
   assert.equal(mustWaitForRelease('vision', tr.held(), keys), false, 'vision never waits')
   tr.keydown(S)
   assert.deepStrictEqual(pacerKeysHeld(tr.held(), keys), ['grow', 'shrink'])

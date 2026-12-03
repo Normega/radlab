@@ -17,6 +17,8 @@ export const GAME_LABELS = {
   pond_watch:     'Pond Watch',
   still_water:    'Still Water',
   breath_belt:    'Breath Belt',
+  bcat_threshold:         'BCAT threshold task',
+  bcat_threshold_ab_pool: 'BCAT two-part task (pool study)',
 }
 
 export const GAME_OUTPUTS = {
@@ -33,6 +35,10 @@ export const GAME_OUTPUTS = {
   pond_watch: [],    // metrics land in pond_watch_results (nested payload, not flat step outputs)
   still_water: [],   // reports no outputs
   breath_belt: [],   // physio data lands in belt_sessions, not step outputs
+  // BCAT threshold (BcatThreshold.jsx): every trial lands in bcat_threshold_*; the step reports its run, arm and
+  // status (and n_rows, except when a step already completed is reopened)
+  bcat_threshold:         ['run_id', 'arm', 'status', 'n_rows'],
+  bcat_threshold_ab_pool: ['run_id', 'arm', 'status', 'n_rows'],
 }
 
 /** Flat list of {{token}} strings for a set of games. */

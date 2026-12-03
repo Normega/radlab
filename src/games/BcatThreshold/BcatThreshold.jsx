@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './bcatThreshold.css'
 import Circle from './Circle'
 import { makeConfig, tryMakeConfig } from './config.js'
 import { buildTrialPlan } from './trialPlan.js'
 import { createEngineClient } from './engineClient.js'
 import { pickStore, StoreError } from './dbStore.js'
-import { loadSession, planResume } from './resume.js'
+import { loadSession, planResume, closingResult } from './resume.js'
 import { supabase } from '../../lib/supabase'
 import { createTrialSequence } from './sequence.js'
 import { createCompliance } from './compliance.js'
@@ -16,12 +16,15 @@ import { createLivePresenter, measureFramePeriod, nextPaint } from './presenter.
 import { createSimulatedPresenter, SIM_SCENARIOS } from './simulate.js'
 import { deviceProblem, readDeviceEnv } from './device.js'
 import { pageContinueAllowed } from './pageInput.js'
-import { initialChoice } from './options.js'
+import { initialChoice, partBStartOrder, runConfigOptions } from './options.js'
+import { buildPartBPlan } from './partB.js'
+import { createRatingState, lineValue } from './rating.js'
 import { isDemoMode } from '../../lib/demoMode'
 import {
   richParts, instructionPages, CONTINUE_HINT, CONTINUE, PRACTICE_INTRO, PRACTICE_FEEDBACK, READY, pacerReminder, ANSWER_QUESTION, ANSWER_LABELS,
   releaseKeysCue, complianceLine, armReminderPage, ANSWER_PICTURE_ALT, DONE, DEVICE, ERRORS, FULLSCREEN,
-  BREAK, practiceRetryPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, RESTORING, SAVING, SAVE_FAILED,
+  BREAK, practiceRetryPage, endPage, RESTORING, SAVING, SAVE_FAILED,
+  RATING_CONFIRM, ratingHint, partBIntroPage, blockLine,
 } from './texts.js'
 
 // BCAT threshold task (Stages B and C): the participant-facing screens of the adaptive breathing-pace threshold
@@ -43,6 +46,17 @@ import {
 // The step renders in place on every route (study session, TaskPreviewPlayer, /dev/bcat-threshold), not in an
 // iframe; were it ever framed without allow="fullscreen", fullscreen.js finds full screen not enabled and the
 // task runs windowed, recorded on the run.
+//
+// Part B (Stage R, 2026-11-29): with the `partB` prop (true, or settings; config.js PART_B_DEFAULTS), or a preview's
+// &part_b=1, the adaptive trials are Part A and the rating blocks follow (session.js, partB.js): the page between the
+// parts, two practice rating trials, then each block's line and its trials. The rating is RatingScale below (state in
+// rating.js). The starting rating order comes from the assignment slot bcat_rating_order in a study (none: the step
+// fails closed, options.js) and from the seed in a preview or a simulated run.
+//
+// Step settings (Stage D, 2026-12-01; stepSettings.js). A session-builder entry other than game/bcat_threshold renders
+// this step with `stepSetting`: the study's fixed setting (Part B and its counts, the arms the study may run, the end
+// pages' platform wording), recorded on the run as config.step_setting and config.part_b. Without one the step is Stage
+// C's exactly. The `partB` prop and a preview's &part_b=1 are ignored when a setting is given.
 
 const DEFAULTS = makeConfig()
 const KEYS = DEFAULTS.keys
@@ -92,6 +106,58 @@ function AnswerPanel() {
   )
 }
 
+// Part B's rating screen: no marker and no value until the participant places one; Confirm stays disabled until then
+// and takes a pointer click only (rating.js). The onset is the frame the screen was painted in.
+function RatingScale({ settings, onConfirm }) {
+  const [st] = useState(() => createRatingState(settings))   // one per screen (the step keys it per trial)
+  const [, setTick] = useState(0)
+  const redraw = () => setTick(x => x + 1)
+  const lineRef = useRef(null)
+  useLayoutEffect(() => {
+    const id = requestAnimationFrame(ts => st.shown(ts))
+    return () => cancelAnimationFrame(id)
+  }, [st])
+  const fromPointer = e => {
+    const r = lineRef.current.getBoundingClientRect()
+    return lineValue((e.clientX - r.left) / r.width, settings.line_max)
+  }
+  const isLine = settings.scale === 'line'
+  const v = st.value
+  return (
+    <div className="bt-rating" role="group" aria-label={settings.question}>
+      <p className="bt-rating-q">{settings.question}</p>
+      {isLine ? (
+        <div className="bt-rating-scale">
+          <div className="bt-rating-line" ref={lineRef} aria-label={settings.question}
+            onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); if (st.press(fromPointer(e), e.timeStamp)) redraw() }}
+            onPointerMove={e => { if (st.move(fromPointer(e), e.timeStamp)) redraw() }}
+            onPointerUp={e => { if (st.release(e.timeStamp)) redraw() }}
+            onPointerCancel={e => { if (st.release(e.timeStamp)) redraw() }}>
+            <div className="bt-rating-track" />
+            {v !== null && <div className="bt-rating-marker" style={{ left: `${(100 * v) / settings.line_max}%` }} />}
+          </div>
+          <div className="bt-rating-labels"><span>{settings.label_low}</span><span>{settings.label_high}</span></div>
+        </div>
+      ) : (
+        <div className="bt-rating-scale">
+          <div className="bt-rating-points" role="radiogroup" aria-label={settings.question}>
+            {Array.from({ length: settings.n_points }, (_, i) => i + 1).map(p => (
+              <div key={p} role="radio" aria-checked={v === p} className={`bt-rating-point${v === p ? ' on' : ''}`}
+                onPointerDown={e => { e.preventDefault(); if (st.press(p, e.timeStamp)) redraw() }}>{p}</div>
+            ))}
+          </div>
+          <div className="bt-rating-labels"><span>{settings.label_low}</span><span>{settings.label_high}</span></div>
+        </div>
+      )}
+      <div className="bt-actions bt-rating-actions">
+        <button type="button" className="bt-btn" disabled={!st.canConfirm}
+          onClick={e => { if (e.detail < 1) return; const r = st.confirm(e.timeStamp); if (r) onConfirm(r) }}>{RATING_CONFIRM}</button>
+        <p className="bt-hint">{ratingHint(settings.scale)}</p>
+      </div>
+    </div>
+  )
+}
+
 function Page({ children }) {
   return <div className="bt"><main className="bt-wrap"><section className="bt-card">{children}</section></main></div>
 }
@@ -125,8 +191,11 @@ function readoutText(readout, counts) {
   if (!readout) return `no readout\n${sessionText(counts)}`
   const c = readout.cells, f = readout.flags || {}
   const line = (name, x) => `${name}: d′=2 at ${fmt(x.threshold.x)} [${fmt(x.threshold.x_ci_low)}, ${fmt(x.threshold.x_ci_high)}] (${fmt(x.threshold_pct_pulse_change, 1)}% pulse)`
+  const a = counts.partB ? counts.partB.partAReadout : null
   return [
     readout.aborted ? 'ABORTED (time limit): the readout of what existed' : null,
+    counts.partB ? `PART A (${a ? a.n_trials_total : '–'} trials): ${a ? `speeding ${fmt(a.cells.speeding.threshold.x)}, slowing ${fmt(a.cells.slowing.threshold.x)}` : 'no readout'}` : null,
+    counts.partB ? `PART B: start ${counts.partB.startOrder ?? 'fixed'} (${counts.partB.orderSource}); main ${counts.partB.nMain}/${counts.partB.planned}; rated rows ${counts.partB.nRated}; completed ${counts.partB.completed ? 'yes' : 'no'}; FINAL readout below` : null,
     line('speeding', c.speeding), line('slowing ', c.slowing),
     `quality flag: ${f.quality_flag ? 'YES' : 'no'}; censored: speeding ${f.censored?.speeding ? 'YES' : 'no'}, slowing ${f.censored?.slowing ? 'YES' : 'no'}`,
     `engine trials ${readout.n_trials_total}; unanswered or withheld ${readout.n_missing_responses}; false alarms ${readout.false_alarms.n_false_alarms}/${readout.false_alarms.n_no_change}`,
@@ -139,14 +208,16 @@ function readoutText(readout, counts) {
 
 export default function BcatThreshold({
   studyMode = false, userId = null, studyId = null, scheduleId = null, onSessionComplete = null,
-  supabaseClient = null, isSimMode = false, assignments = null, mode = 'online', enrollmentId = null,
+  supabaseClient = null, isSimMode = false, assignments = null, mode = 'online', enrollmentId = null, partB = null,
+  stepSetting = null,
 }) {
   const preview = !studyMode && !!supabaseClient?.isPreviewClient
   const [choice, setChoice] = useState(() => initialChoice({
-    studyMode, preview, assignments, search: window.location.search, quickDemo: preview && isDemoMode(),
+    studyMode, preview, assignments, search: window.location.search, quickDemo: preview && isDemoMode(), stepSetting,
   }))
   const [view, setView] = useState({ kind: 'blank' })
   const [cue, setCue] = useState(null)
+  const [ratingAsk, setRatingAsk] = useState(null)
   const circleRef = useRef(null)
   const questionRef = useRef(null)
   const cueRef = useRef(null)
@@ -160,14 +231,20 @@ export default function BcatThreshold({
     let cancelled = false
     const isCancelled = () => cancelled
     const show = v => { if (!cancelled) setView(v) }
-    const made = tryMakeConfig({ mode, demo: preview && choice.demo, practice: choice.practice !== false,
-      ...(preview && choice.limitS ? { maxTotalMs: choice.limitS * 1000 } : {}) })
+    const made = tryMakeConfig(runConfigOptions({ mode, preview, choice, partB, stepSetting }))
     if (made.error) {
       console.error('bcat threshold: the configuration was refused', made.error)
       setView({ kind: 'error', message: ERRORS.start })
       return
     }
     const cfg = made.cfg
+    // Part B's starting rating order (options.js): a real study step without an assigned one does not start
+    const orderFor = seed => partBStartOrder({ cfg, studyMode, simulated: isSimMode || sim, assignments, seed, previewStart: choice.startOrder ?? null })
+    if (cfg.part_b && orderFor(0).error) {
+      console.error('bcat threshold: Part B is on with a counterbalanced rating order, and no valid value for assignment slot "bcat_rating_order"', assignments)
+      setView({ kind: 'error', message: ERRORS.no_arm })
+      return
+    }
     // Where the rows go (dbStore.js, pickStore): a preview and every simulated run keep them in this tab; a real
     // study step writes them to the database and refuses to start without an enrollment or a client.
     const db = studyMode && !isSimMode ? (supabaseClient ?? supabase) : null
@@ -192,6 +269,11 @@ export default function BcatThreshold({
       els: () => ({ circle: circleRef.current, question: questionRef.current, cue: cueRef.current }),
       setCue: c => { if (!cancelled) setCue(c) },
       framePeriodMs: () => framePeriod,
+      // Part B: the rating screen on the trial stage; resolves on Confirm (rating.js's result)
+      askRating: () => new Promise(resolve => {
+        if (cancelled) return
+        setRatingAsk({ id: Math.random(), settings: cfg.part_b.rating, onConfirm: r => { setRatingAsk(null); resolve(r) } })
+      }),
     })
     live.attach()
     // spec.gesture: called inside the Continue click or space-bar press itself (full screen needs that)
@@ -240,19 +322,18 @@ export default function BcatThreshold({
         show({ kind: 'blank' })
         const saved = await loadSession(db, { userId, studyId, scheduleId })
         if (cancelled) return
-        plan = planResume({ ...saved, cfg, arm, nowMs: Date.now() })
+        plan = planResume({ ...saved, cfg, arm, nowMs: Date.now(), startOrder: cfg.part_b ? orderFor(0).order : null })
         if (plan.action === 'complete') {
           // a finished session reopened: the step completes at once
           if (!completedRef.current) { completedRef.current = true; onSessionComplete?.({ run_id: plan.result.run_id, arm, status: 'completed', reopened: true }) }
           return
         }
         if (plan.action === 'ended') { show({ kind: 'done', status: plan.status, arm }); return }
-        const chainRows = plan.rows || []
         if (plan.action === 'refuse') {
           console.error('bcat threshold: the saved run cannot be continued:', plan.reason)
           store.adoptSavedRun(plan.tip.id)
-          await store.saveResult(makeResultRecord({ runId: plan.tip.id, trials: chainRows, readout: null, status: 'engine_changed', engineMode: null,
-            nRuns: plan.chain.length, session: { elapsedMs: plan.elapsedMs ?? null, timeLimitMs: cfg.session.max_total_ms } }))
+          // closingResult (resume.js): with Part A's saved readout when Part A had ended
+          await store.saveResult(closingResult({ plan, cfg, status: 'engine_changed' }))
           await ended('engine_changed')
           return
         }
@@ -260,15 +341,15 @@ export default function BcatThreshold({
           onUi({ what: 'restoring' })
           show({ kind: 'restoring' })
           restored = await engine.call({ type: 'restore', cfg: cfg.engine, seed: Number(plan.tip.seed), trials: plan.engineTrials,
-            expect: { engine_version: plan.tip.engine_version, config_hash: plan.tip.config_hash } })
+            expect: { engine_version: plan.tip.engine_version, config_hash: plan.tip.config_hash },
+            ...(cfg.part_b ? { part_b: { items: buildPartBPlan(cfg, Number(plan.tip.seed), orderFor(Number(plan.tip.seed)).order).items } } : {}) })
           if (cancelled) return
         }
         if (plan.action === 'timed_out') {
           // past the time limit: cannot be resumed or completed. The chain is closed with what exists.
           const readout = restored ? (await engine.call({ type: 'abort' })).readout : null
           store.adoptSavedRun(plan.tip.id)
-          await store.saveResult(makeResultRecord({ runId: plan.tip.id, trials: chainRows, readout, status: 'timed_out', engineMode: engine.mode,
-            nRuns: plan.chain.length, session: { elapsedMs: plan.elapsedMs, timeLimitMs: cfg.session.max_total_ms } }))
+          await store.saveResult(closingResult({ plan, cfg, status: 'timed_out', readout, engineMode: engine.mode }))
           await ended('timed_out')
           return
         }
@@ -292,7 +373,7 @@ export default function BcatThreshold({
       const framesP = sim ? Promise.resolve(null) : measureFramePeriod().then(p => { framePeriod = p; return p })
       if (!sim) {
         const st = cfg.engine.stimulus
-        const pages = instructionPages(arm, Number(st.n_lead_in_pulses) + Number(st.n_pulses), cfg.keys)
+        const pages = instructionPages(arm, Number(st.n_lead_in_pulses) + Number(st.n_pulses), cfg.keys, stepSetting?.platform)
         for (let i = 0; i < pages.length; i++) {
           await page({ id: `instructions_${i + 1}`, counter: `${i + 1} / ${pages.length}`, ...pages[i] })
         }
@@ -301,6 +382,8 @@ export default function BcatThreshold({
       await engine.ready()   // review item 9: the run records where the engine will run
       if (cancelled) return
       const plannedTrials = buildTrialPlan(cfg, seed).counts.total
+      const start = cfg.part_b ? orderFor(seed) : null
+      const partBPlan = cfg.part_b ? buildPartBPlan(cfg, seed, start.order) : null
       await store.saveRun(makeRunRecord({
         id: runId, arm, cfg, seed, kind, plannedTrials, policy: sequence.policy,
         engineMode: engine.mode, framePeriodMs: measured, client: clientFacts(measured), fullscreen: fullscreen.runFacts(),
@@ -309,7 +392,10 @@ export default function BcatThreshold({
         resumeState: resuming ? { from_run: plan.tip.id, chain_runs: plan.chain.length, n_saved_rows: plan.rows.length,
           n_replayed: plan.engineTrials.length, practice_completed: plan.practiceCompleted, lost_trial: !!(plan.lostTrial && restored && restored.trial),
           lost_trial_index: plan.lostTrial && restored && restored.trial ? restored.trial.trial_index : null, pending_repeats: plan.pending.length,
-          break_taken: plan.breakTaken, elapsed_ms_at_resume: plan.elapsedMs, replay_ms: restored ? restored.replay_ms ?? null : null } : null,
+          break_taken: plan.breakTaken, elapsed_ms_at_resume: plan.elapsedMs, replay_ms: restored ? restored.replay_ms ?? null : null,
+          ...(cfg.part_b ? { part_b_started: !!plan.partB?.started, part_b_items_done: plan.partB?.nItemsDone ?? 0,
+            n_part_b_replayed: restored ? restored.n_part_b_replayed ?? null : null } : {}) } : null,
+        ...(cfg.part_b ? { partB: { startOrder: start.order, orderSource: start.source, plannedTrials: partBPlan.counts.total } } : {}),
       }))
       // In a simulated run nothing is shown: the practice pages and the break are skipped (the break is recorded
       // as not shown), and the rules run on the simulated presenter's clock.
@@ -322,12 +408,20 @@ export default function BcatThreshold({
         ready: () => page({ id: 'ready', paragraphs: [READY] }),
         beforeMain: toTrialScreen,
         breakPage: async () => { await page({ id: 'break', ...BREAK }); await toTrialScreen() },
+        ...(cfg.part_b ? {
+          partBIntro: async () => {
+            await page({ id: 'part_b_intro', ...partBIntroPage(cfg.part_b.rating, { counterbalanced: cfg.part_b.rating_order === 'counterbalanced', practice: partBPlan.practice.length > 0 }) })
+            await toTrialScreen()
+          },
+          blockIntro: async b => { await page({ id: 'block_intro', block: b.block, order: b.order, paragraphs: [blockLine(b.order, cfg.part_b.rating)] }); await toTrialScreen() },
+        } : {}),
       }
       const outcome = await runSession({
         cfg, arm, seed, engine, sequence, saveTrial, runId, isCancelled, compliance, gate, pages, plannedTrials, beforeTrial,
         present: sim ? present : async req => { await toTrialScreen(); return present(req) },
         clock: sim ? simulated.now : () => performance.now(),
         restore: resuming ? { ...plan, engineStart: restored ? async () => restored : null } : null,
+        ...(cfg.part_b ? { partB: { plan: partBPlan } } : {}),
       })
       if (outcome.cancelled) return
       const { status } = outcome
@@ -339,7 +433,7 @@ export default function BcatThreshold({
       // a resumed session's result counts the whole chain, as its readout does
       const chain = resuming ? [...plan.rows, ...rows] : rows
       await store.saveResult(makeResultRecord({ runId, trials: chain, readout, status, engineMode: engine.mode, fullscreen: fs, session: outcome,
-        nRuns: resuming ? plan.chain.length + 1 : 1 }))
+        nRuns: resuming ? plan.chain.length + 1 : 1, ...(cfg.part_b ? { partB: { startOrder: start.order } } : {}) }))
       await saveUntilDone()
       engine.terminate()
       if (cancelled) return
@@ -350,7 +444,10 @@ export default function BcatThreshold({
         pages: chain.filter(r => r.reminder_page_shown).length,
         fullscreen: `${fs.windowed_reason ? `windowed (${fs.windowed_reason})` : 'asked'}; entered ${fs.entered ? 'yes' : 'no'}; exits ${fs.exits}; `
           + `return pages ${rows.filter(r => r.fullscreen_return_shown).length}; interrupted by an exit ${rows.filter(r => r.interruption_reasons?.includes('fullscreen_exit')).length}`,
-        status, session: outcome }
+        status, session: outcome,
+        partB: cfg.part_b ? { partAReadout: outcome.partB?.partAReadout ?? null, startOrder: start.order, orderSource: start.source, planned: partBPlan.counts.total,
+          nMain: chain.filter(r => r.part === 'B' && r.phase === 'main').length, nRated: chain.filter(r => r.part === 'B' && r.rating_value !== null).length,
+          completed: !!outcome.partB?.completed } : null }
       onUi({ what: 'done', status })
       setView({ kind: 'done', status, runId, arm, readout, counts, data: preview ? store.snapshot(runId) : null })
     })().catch(err => {
@@ -362,7 +459,7 @@ export default function BcatThreshold({
       setView({ kind: 'error', message: lookup ? ERRORS.start : ERRORS.engine })
     })
 
-    return () => { cancelled = true; live.detach(); fullscreen.exit(); fullscreen.detach(); engine.terminate() }
+    return () => { cancelled = true; setRatingAsk(null); live.detach(); fullscreen.exit(); fullscreen.detach(); engine.terminate() }
   }, [choice]) // eslint-disable-line react-hooks/exhaustive-deps -- one run per choice; the props are fixed for a step
 
   // ── the space bar continues a page ───────────────────────────────────────
@@ -396,10 +493,10 @@ export default function BcatThreshold({
   // ── screens ───────────────────────────────────────────────────────────────
   let screen = null
   if (choice?.error) {
-    console.error('bcat threshold: no valid drawn value for assignment slot "bcat_arm"', assignments)
+    console.error(`bcat threshold: no valid drawn value for assignment slot "bcat_arm"${stepSetting ? ` (this step runs ${stepSetting.arms.join(', ')})` : ''}`, assignments)
     screen = <Page><p className="bt-err" role="alert">{ERRORS.no_arm}</p></Page>
   } else if (choice?.chooser) {
-    screen = <PreviewChooser initial={choice} onStart={c => setChoice(c)} />
+    screen = <PreviewChooser initial={choice} stepSetting={stepSetting} onStart={c => setChoice(c)} />
   } else if (view.kind === 'device') {
     screen = <Page><p role="alert">{DEVICE[view.problem]}</p></Page>
   } else if (view.kind === 'error') {
@@ -433,8 +530,7 @@ export default function BcatThreshold({
   } else if (view.kind === 'done') {
     // completed: the done page and Continue (the step completes). Practice failed or timed out: that page, and
     // no Continue: the step does not complete.
-    const ended = view.status === 'practice_failed' ? PRACTICE_FAILED : view.status === 'timed_out' ? TIME_LIMIT
-      : view.status === 'engine_changed' ? ENGINE_CHANGED : view.status === 'interruption_cap' ? INTERRUPTION_CAP : null
+    const ended = endPage(view.status, stepSetting?.platform)
     screen = (
       <Page>
         {ended ? ended.paragraphs.map((p, i) => <p key={i} role={i === 0 ? 'alert' : undefined}>{p}</p>) : (
@@ -474,12 +570,13 @@ export default function BcatThreshold({
         <div className="bt-question" ref={questionRef}>
           <AnswerPanel />
         </div>
+        {ratingAsk && <RatingScale key={ratingAsk.id} settings={ratingAsk.settings} onConfirm={ratingAsk.onConfirm} />}
       </div>
     </>
   )
 }
 
-const ARM_LABELS = { vision: 'Vision (watch)', touch: 'Touch (hold W / S)', breath: 'Breath (breathe, hold W / S)' }
+const ARM_LABELS = { vision: 'Vision (watch)', touch: 'Touch (hold W / S)', breath: 'Breath (breathe, hold W / S)', vision_hold: 'Watch and hold (breathe normally, hold W / S)' }
 const VERSIONS = [
   { id: 'full', label: 'Full session', demo: false, simulate: false },
   { id: 'demo', label: 'Short demo (about 9 trials)', demo: true, simulate: false },
@@ -487,18 +584,25 @@ const VERSIONS = [
 ]
 
 // Preview only: pick the arm and the version. Never shown in a study run (options.js).
-function PreviewChooser({ initial, onStart }) {
-  const [arm, setArm] = useState(initial.arm || 'touch')
+function PreviewChooser({ initial, stepSetting = null, onStart }) {
+  const arms = stepSetting ? stepSetting.arms : Object.keys(ARM_LABELS)
+  const [arm, setArm] = useState(initial.arm || (stepSetting ? arms[0] : 'touch'))
   const [version, setVersion] = useState(initial.simulate ? 'sim' : initial.demo ? 'demo' : 'full')
   const [practice, setPractice] = useState(initial.practice !== false)
+  const [partB, setPartB] = useState(initial.partB ? (initial.partB.rating && initial.partB.rating.scale) || 'line' : 'off')
   const v = VERSIONS.find(x => x.id === version)
   return (
     <Page>
       <p className="bt-counter">Preview · nothing is saved</p>
       <h2>BCAT threshold task</h2>
       <p>In a study the arm comes from the slot <code>bcat_arm</code>. Here, choose one.</p>
+      {stepSetting && (
+        <p>Step setting <code>{stepSetting.slug}</code> ({stepSetting.name}): exactly what the study step runs. Part A {stepSetting.partB.part_a_change_trials_per_direction} change
+          trials per direction, then Part B, {stepSetting.partB.n_blocks} blocks ({stepSetting.partB.n_no_change} no-change, {stepSetting.partB.n_threshold_per_direction} threshold-level
+          and {stepSetting.partB.n_large_per_direction} large per direction), {stepSetting.partB.rating.scale} rating, starting order drawn here (in a study: slot <code>bcat_rating_order</code>).</p>
+      )}
       <div className="bt-choice" role="group" aria-label="Arm">
-        {Object.keys(ARM_LABELS).map(a => (
+        {arms.map(a => (
           <button key={a} type="button" className="bt-btn quiet" aria-pressed={arm === a} onClick={() => setArm(a)}>{ARM_LABELS[a]}</button>
         ))}
       </div>
@@ -510,8 +614,17 @@ function PreviewChooser({ initial, onStart }) {
       <div className="bt-choice">
         <button type="button" className="bt-btn quiet" aria-pressed={practice} onClick={() => setPractice(p => !p)}>Practice rounds: {practice ? 'on' : 'off'}</button>
       </div>
+      {!stepSetting && (
+        <div className="bt-choice" role="group" aria-label="Part B">
+          {[['off', 'Part B off'], ['line', 'Part B, line rating'], ['points', 'Part B, 6-point rating']].map(([id, label]) => (
+            <button key={id} type="button" className="bt-btn quiet" aria-pressed={partB === id} onClick={() => setPartB(id)}>{label}</button>
+          ))}
+        </div>
+      )}
       <div className="bt-actions">
-        <button type="button" className="bt-btn" onClick={() => onStart({ arm, demo: v.demo, simulate: v.simulate, practice })}>Start</button>
+        <button type="button" className="bt-btn" onClick={() => onStart({ arm, demo: v.demo, simulate: v.simulate, practice,
+          ...(!stepSetting && partB !== 'off' ? { partB: { ...(initial.partB && typeof initial.partB === 'object' ? initial.partB : {}), rating: { scale: partB } } } : {}),
+          ...(initial.startOrder ? { startOrder: initial.startOrder } : {}) })}>Start</button>
       </div>
     </Page>
   )

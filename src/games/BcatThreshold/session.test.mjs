@@ -42,7 +42,7 @@ async function simulatedRun({ arm, seed, interruptMain = [], prestart = true }) 
   return { cfg, snap: store.snapshot(runId), main, readout, feedback }
 }
 
-for (const arm of ['vision', 'touch', 'breath']) {
+for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
   test(`a simulated demo session runs from practice to readout (${arm})`, async () => {
     const seed = 1000 + arm.length
     const { cfg, snap, main, readout, feedback } = await simulatedRun({ arm, seed })

@@ -45,6 +45,12 @@ const RESPONSE_TABLES = [
   // client-made ids leave note_response_trg nothing to flag.
   'bre_events',
   'bre_ratings',
+  // BCAT threshold task (20261201_bcat_threshold_tables.sql), the same way: a
+  // client-made run id, unique (run_id, seq) and one result per run and per
+  // resume chain leave nothing to flag.
+  'bcat_threshold_runs',
+  'bcat_threshold_trials',
+  'bcat_threshold_results',
 ]
 
 let pass = 0, fail = 0

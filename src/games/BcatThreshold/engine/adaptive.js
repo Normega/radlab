@@ -14,6 +14,12 @@
 //      so every session the source could replay is unchanged. Every entry point that builds a session
 //      (the controller's init, replay.js, trialPlan.js) goes through makeRng. The controller also forgets
 //      its previous session before an init, so a refused init cannot leave an old session answering.
+//   4. Part B (Stage R, 2026-11-29), additions only, used only after the adaptive trials have ended: SDTProcedure's
+//      updateChangeAt (a change trial at a size off the stimulus grid, through engine.js's updateChangeAt),
+//      AdaptiveSession's partBTrial (one rating-block trial planned now from the running posterior: a fixed-d'
+//      trial by the procedure's own fixed_sub rule, a large trial at a given off-grid size, or a no-change trial),
+//      one branch in recordResponse (a trial marked off_grid is recorded through updateChangeAt), and the
+//      controller's 'part_b_trial' message. A session that never asks for a Part B trial runs exactly as before.
 // Everything else, including the stable sort in weightedQuantile, is the source's.
 // Do not "improve" this file: any change must keep engine.test.mjs passing unchanged.
 //
@@ -393,6 +399,23 @@ class SDTProcedure {
     this._record(cell, sp.x[sidx], response, placement);
   }
 
+  /**
+   * radlab change 4 (Part B): as updateChange, for a change size that need not be on the stimulus grid (Part B's
+   * large trials). The likelihood is engine.js's logLikRowAt; on a grid size the result equals updateChange's.
+   */
+  updateChangeAt(cell, magnitude, response, placement) {
+    if (!PLACEMENTS_THAT_UPDATE.includes(placement)) throw new Error(`Placement ${placement} must not update the posterior.`);
+    const m = Number(magnitude);
+    if (!(m > 0)) throw new Error('Only change trials (magnitude > 0) can update the threshold.');
+    if (m > safeMaxMagnitude(this.cfg.stimulus) + 1e-12) throw new Error(`Magnitude ${m} is outside the safe range.`);
+    const k = SDTProcedure.k(cell);
+    if (k < 0) throw new Error('Unknown cell ' + cell);
+    const sp = this.specs[k], cat = responseCategory(cell, response);
+    const outcome = sp.cats === 3 ? cat : (cat === 1 ? 1 : 0);
+    this.engine.updateChangeAt(k, m, outcome);
+    this._record(cell, m, response, placement);
+  }
+
   updateNoChange(saidChange) {
     this.engine.updateNoChange(!!saidChange);
     this.n_no_change_updates += 1; this.no_change_history.push(!!saidChange);
@@ -490,6 +513,41 @@ class AdaptiveSession {
       clamped: mag.clamped, reference_threshold: mag.reference_threshold, target_dprime: mag.target_dprime });
   }
 
+  /**
+   * radlab change 4 (Part B): one rating-block trial, planned now from the running posterior. Only after the
+   * adaptive trials have ended (the scheduler has nothing left), never in their place.
+   *   { kind: 'threshold', cell }             the procedure's own fixed-d' rule (nextMagnitude 'fixed_sub', target
+   *                                           placement.sub_target_dprime), snapped to the grid: an ordinary update
+   *   { kind: 'large', cell, magnitude }      that size (|ln ratio|), clamped to the safe range; off the grid, so the
+   *                                           trial is marked off_grid and recorded through updateChangeAt
+   *   { kind: 'no_change' }                   updates criterion and lapse only, as every no-change trial
+   * Answer it with recordResponse, as any trial.
+   */
+  partBTrial(item) {
+    if (!item || typeof item !== 'object' || !['threshold', 'large', 'no_change'].includes(item.kind)) throw new Error('partBTrial: item.kind must be threshold, large or no_change');
+    if (this.aborted || this.activeCells.length || this._catchPending()) throw new Error('partBTrial: Part B trials come only after the adaptive trials have ended');
+    if (item.kind === 'no_change') {
+      this.trial_index += 1;
+      return this._spec({ trial_index: this.trial_index, cell: NO_CHANGE, placement: NO_CHANGE, is_change: false, cell_trial_index: this.n_no_change + 1,
+        requested_magnitude: 0.0, magnitude: 0.0, log_ratio: 0.0, clamped: false, reference_threshold: null, target_dprime: null });
+    }
+    const cell = item.cell;
+    if (!CELLS.includes(cell)) throw new Error('partBTrial: unknown cell ' + cell);
+    if (item.kind === 'threshold') {
+      const mag = this.proc.nextMagnitude(cell, 'fixed_sub');
+      this.trial_index += 1;
+      return this._spec({ trial_index: this.trial_index, cell, placement: 'fixed_sub', is_change: true, cell_trial_index: this.cell_counts[cell] + 1,
+        requested_magnitude: mag.requested_magnitude, magnitude: mag.magnitude, log_ratio: signedLogRatio(cell, mag.magnitude),
+        clamped: mag.clamped, reference_threshold: mag.reference_threshold, target_dprime: mag.target_dprime });
+    }
+    const req = num(item.magnitude);
+    if (!(req > 0)) throw new Error('partBTrial: a large trial needs magnitude > 0');
+    const [m, clamped] = clampMagnitude(req, this.cfg.stimulus);
+    this.trial_index += 1;
+    return this._spec({ trial_index: this.trial_index, cell, placement: 'fixed_supra', is_change: true, cell_trial_index: this.cell_counts[cell] + 1,
+      requested_magnitude: req, magnitude: m, log_ratio: signedLogRatio(cell, m), clamped, reference_threshold: null, target_dprime: null, off_grid: true });
+  }
+
   recordResponse(trial, response) {
     if (response !== null && !RESPONSES.includes(response)) throw new Error('Unknown response ' + response);
     const saidChange = response === null ? null : (response !== 'same' ? 1 : 0);
@@ -507,7 +565,11 @@ class AdaptiveSession {
     } else if (trial.placement === 'catch') {
       this.catch_tally.n += 1; this.catch_tally.detected += detected; this.catch_tally.direction_correct += directionCorrect;
     } else {
-      if (trial.placement !== 'filler') { this.proc.updateChange(trial.cell, trial.magnitude, response, trial.placement); update = 'change'; }
+      if (trial.placement !== 'filler') {
+        if (trial.off_grid) this.proc.updateChangeAt(trial.cell, trial.magnitude, response, trial.placement);   // radlab change 4
+        else this.proc.updateChange(trial.cell, trial.magnitude, response, trial.placement);
+        update = 'change';
+      }
       if (detected) { this.direction_tally[trial.cell].detected += 1; this.direction_tally[trial.cell].correct += directionCorrect; }
     }
     if (trial.is_change) this.cell_counts[trial.cell] += 1;
@@ -597,6 +659,8 @@ class SimulatedObserver {
  * Messages: {type:'init', cfg, seed} -> {type:'trial', trial, ...}
  *           {type:'respond', trial_index, response} -> {type:'result', scoring, running, next_trial, finished, procedure_ms}
  *           {type:'readout'} -> {type:'readout', readout};   {type:'abort'} -> {type:'readout', readout}
+ *           {type:'part_b_trial', item} -> {type:'trial', trial, plan_ms}   (radlab change 4: after the last adaptive
+ *             trial only; answer it with 'respond' as any trial)
  */
 function makeController(now) {
   const clock = now || (() => performance.now());
@@ -629,6 +693,13 @@ function makeController(now) {
       current = next;
       return { type: 'result', trial_index: msg.trial_index, scoring, running, procedure_ms, next_trial: next, finished: next === null,
         last_trial: willFinishAfter(session, next), debug: debugInfo(), history: session.history() };
+    }
+    if (msg.type === 'part_b_trial') {   // radlab change 4: {type:'part_b_trial', item} -> {type:'trial', trial, plan_ms}
+      if (!session) throw new Error('part_b_trial before init');
+      if (current) throw new Error('part_b_trial while trial ' + current.trial_index + ' is unanswered');
+      const t0 = clock();
+      current = session.partBTrial(msg.item);
+      return { type: 'trial', trial: current, finished: false, last_trial: false, plan_ms: clock() - t0, debug: debugInfo() };
     }
     if (msg.type === 'abort') { if (session) session.aborted = true; return { type: 'readout', readout: session ? session.readout() : null }; }
     if (msg.type === 'readout') return { type: 'readout', readout: session ? session.readout() : null };

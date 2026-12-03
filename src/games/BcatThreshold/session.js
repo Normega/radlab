@@ -50,9 +50,28 @@
 // completed; the engine starts from `restore` (engine/taskController.js) instead of `init`; the engine trial that
 // was on screen when the page closed (restore.lostTrial) is recorded as lost_on_reload, sent to the engine as
 // unanswered and queued to be repeated, by sequence.js's rule; the break is not shown again if it was taken.
+//
+// Part B (Stage R, 2026-11-29), when cfg.part_b is set (partB.js has the plan, passed as o.partB.plan). After Part A
+// (practice, the adaptive trials with the midpoint break, Part A's repeats): the page between the parts
+// (pages.partBIntro; it counts as a break: shown, start, end and duration go on the first Part B row and the result),
+// the two practice rating trials (one in each order; never sent to the engine), then the blocks. Each block opens with
+// its line (pages.blockIntro(block)), then its trials in the plan's order, then the repeats of its interrupted trials.
+// A Part B trial is a Part A trial plus one rating, before or after the detection question (present({ ..., rating:
+// { order } })): the same fixation, key holds, compliance scoring and reminders, interruption rule, full-screen gate,
+// time limit and saving. Its level is planned by the engine when the trial is about to start, from the posterior
+// after every earlier answer ('part_b_trial'), and the detection answer goes to the engine as in Part A. The engine's
+// readout when Part A ended is saved on the main row whose answer ended it (`part_a_readout`) and on the result.
+// Every row of a Part B run says its part ('A' or 'B'); with Part B off, nothing in this file changes what a run does
+// or records (sessionRun.test.mjs, Stage C's own rows bit for bit).
+// Resume within Part B (restore.partB, resume.js): the engine replays Part A and Part B (taskController.js); if no
+// Part B main trial was saved yet, the page between the parts and the practice come again; otherwise Part B continues
+// at the plan's next item, which counts as on screen when the page closed (lost_on_reload, unanswered for the engine,
+// repeated once at the end of its block), and the block's line is shown again first. Repeats still owed are shown at
+// the end of the block the session resumes in.
 
 import { practiceTrials } from './trialPlan.js'
 import { makeTrialRecord } from './records.js'
+import { engineItem, partBTag } from './partB.js'
 import { breakAfterMain, createPracticeGate, createTimeLimit, createMovingCompliance } from './sessionRules.js'
 
 const cancelled = Object.freeze({ cancelled: true })
@@ -64,6 +83,8 @@ const timeUp = timeLimit => !!timeLimit && timeLimit.exceeded()
 // what present() reports about full screen and the interruption, for makeTrialRecord
 const shownFacts = shown => ({ interruptionReasons: shown.interruptionReasons, fullscreenAtOnset: shown.fullscreenAtOnset })
 const defaultClock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
+// In a Part B run every row says its part; in any other run nothing is added (records.js adds no Part B field).
+const partA = cfg => (cfg && cfg.part_b ? { part: 'A' } : {})
 
 // The return page (when needed), then the trial; again if full screen was lost before the circle could start.
 async function showTrial({ gate, present, req, isCancelled, timeLimit, beforeTrial = null }) {
@@ -112,7 +133,7 @@ export async function runPractice({ cfg, arm = null, present, sequence, saveTria
       await saveTrial(makeTrialRecord({ runId, seq, phase: 'practice', spec, pres: shown.pres, answer: shown.answer,
         interrupted: shown.interrupted, focusEvents: shown.focusEvents, keys: shown.keys, tStartMs: shown.tStartMs,
         wallclockStart: shown.wallclockStart, compliance: comp, reminder, fullscreenReturn, ...shownFacts(shown),
-        practiceSet: setNo, practiceGate: verdict }))
+        practiceSet: setNo, practiceGate: verdict, ...partA(cfg) }))
       if (afterEach) await afterEach(spec)
     }
     if (!pg || verdict.completed) return { done: true, status: 'completed', gate: summary() }
@@ -159,12 +180,19 @@ async function engineTrials({ engine, cfg, seed, present, sequence, saveTrial, r
   const init = start ? await start() : await engine.call({ type: 'init', cfg: cfg.engine, seed })
   let source = init.trial ? { spec: init.trial } : null
   let lastFlag = init.last_trial
-  let n = n0, stopped = null, breakFacts = null
+  let n = n0, stopped = null, breakFacts = null, partAReadout = null
   const breakDone = () => !!breakFacts || !!breakTaken
+  // Part B runs: the answer that ends Part A brings the engine's readout, saved on that answer's row
+  const withReadout = !!cfg.part_b
   // an engine reply, and the row saved whatever happens to it (review item 4)
   const respondAndSave = (spec, engineResponse, makeRow) => {
     const replyP = engine.call({ type: 'respond', trial_index: spec.trial_index, response: engineResponse })
-    const saved = replyP.then(reply => saveTrial(makeRow(reply)), async err => { await saveTrial(makeRow(null)); throw err })
+    const rowP = !withReadout ? replyP.then(reply => makeRow(reply))
+      : replyP.then(async reply => {
+        if (reply.finished) partAReadout = (await engine.call({ type: 'readout' })).readout
+        return makeRow(reply, reply.finished ? partAReadout : null)
+      })
+    const saved = rowP.then(row => saveTrial(row), async err => { await saveTrial(makeRow(null)); throw err })
     saved.catch(() => {})   // awaited below; this only stops an early "unhandled rejection"
     saves.push(saved)
     return replyP
@@ -179,10 +207,10 @@ async function engineTrials({ engine, cfg, seed, present, sequence, saveTrial, r
     const comp = compliance && compliance.notAssessed ? compliance.notAssessed('lost_on_reload') : null
     const mv = moving ? moving.add(comp) : null
     const lostPres = { planned_boundaries_ms: null, t_end: null }
-    const reply = await respondAndSave(spec, decision.engineResponse, r => makeTrialRecord({ runId, seq, phase: 'main', spec, pres: lostPres,
+    const reply = await respondAndSave(spec, decision.engineResponse, (r, ro) => makeTrialRecord({ runId, seq, phase: 'main', spec, pres: lostPres,
       answer: { response: null, key: null, rtMs: null, questionOnsetMs: null }, interrupted: true, interruptionReasons: ['page_closed'],
       focusEvents: [], keys: null, engineResponse: decision.engineResponse, reply: r, repeatQueued: decision.repeatQueued,
-      compliance: comp, moving: mv, lostOnReload: true }))
+      compliance: comp, moving: mv, lostOnReload: true, ...partAFields(cfg, ro) }))
     source = reply.finished || decision.capped ? null : { spec: reply.next_trial }
     lastFlag = reply.last_trial
     if (decision.capped) stopped = 'interruption_cap'
@@ -208,11 +236,11 @@ async function engineTrials({ engine, cfg, seed, present, sequence, saveTrial, r
     const decision = sequence.mainAnswered({ spec, response: shown.answer.response, interrupted: shown.interrupted })
     const seq = sequence.nextSeq()
     n += 1
-    const replyP = respondAndSave(spec, decision.engineResponse, reply => makeTrialRecord({ runId, seq, phase: 'main', spec, pres: shown.pres,
+    const replyP = respondAndSave(spec, decision.engineResponse, (reply, ro) => makeTrialRecord({ runId, seq, phase: 'main', spec, pres: shown.pres,
       answer: shown.answer, interrupted: shown.interrupted, focusEvents: shown.focusEvents, keys: shown.keys,
       engineResponse: decision.engineResponse, reply, repeatQueued: decision.repeatQueued, tStartMs: shown.tStartMs,
       wallclockStart: shown.wallclockStart, compliance: comp, reminder, fullscreenReturn, ...shownFacts(shown),
-      moving: mv, breakBefore }))
+      moving: mv, breakBefore, ...partAFields(cfg, ro) }))
     if (decision.capped) { await replyP.catch(() => {}); stopped = 'interruption_cap'; break }   // review item 2
     if (prestart && lastFlag === false) {
       source = { specPromise: replyP.then(r => { lastFlag = r.last_trial; return r.next_trial }) }
@@ -227,11 +255,18 @@ async function engineTrials({ engine, cfg, seed, present, sequence, saveTrial, r
   const brk = breakFacts ? { taken: true, due_after_main: breakAt, ...breakFacts }
     : breakTaken ? { taken: true, due_after_main: breakAt, ...(typeof breakTaken === 'object' ? breakTaken : {}), before_reload: true }
       : { taken: false, due_after_main: breakAt }
-  return { init, n, stopped, break: brk }
+  return { init, n, stopped, break: brk, partAReadout }
 }
 
-/** The repeats sequence.js queued, each shown once, data only. Stops at the time limit. */
-export async function runRepeats({ present, sequence, saveTrial, runId, isCancelled = () => false, compliance = null, gate = null, timeLimit = null, beforeTrial = null }) {
+// A Part A main row of a Part B run: its part, and the readout if its answer ended Part A
+const partAFields = (cfg, ro) => (cfg.part_b ? { part: 'A', ...(ro ? { partAReadout: ro } : {}) } : {})
+
+/**
+ * The repeats sequence.js queued, each shown once, data only. Stops at the time limit. A Part B trial's repeat (its
+ * spec carries part_b) is a rating trial again, in its original's rating order. `cfg` is needed only in a Part B run.
+ */
+export async function runRepeats({ cfg = null, present, sequence, saveTrial, runId, isCancelled = () => false, compliance = null, gate = null, timeLimit = null, beforeTrial = null,
+  firstRowFacts = null }) {
   let r, n = 0
   while (sequence.pendingRepeats > 0) {
     if (isCancelled()) return cancelled
@@ -240,14 +275,17 @@ export async function runRepeats({ present, sequence, saveTrial, runId, isCancel
     if (isCancelled()) return cancelled
     if (timeUp(timeLimit)) return { n, stopped: 'timed_out' }
     r = sequence.takeRepeat()
-    const { shown, fullscreenReturn } = await showTrial({ gate, present, req: { phase: 'repeat', spec: r.spec, reminder: reminder.line }, isCancelled, timeLimit, beforeTrial })
+    const tagB = r.spec && r.spec.part_b ? r.spec.part_b : null
+    const req = { phase: 'repeat', spec: r.spec, reminder: reminder.line, ...(tagB ? { rating: { order: tagB.order } } : {}) }
+    const { shown, fullscreenReturn } = await showTrial({ gate, present, req, isCancelled, timeLimit, beforeTrial })
     if (shown.cancelled) return cancelled
     const seq = sequence.nextSeq()
     n += 1
+    const part = cfg && cfg.part_b ? { part: tagB ? 'B' : 'A', ...(tagB ? { rating: shown.rating || null } : {}), ...(n === 1 && firstRowFacts ? firstRowFacts : {}) } : {}
     await saveTrial(makeTrialRecord({ runId, seq, phase: 'repeat', spec: r.spec, pres: shown.pres, answer: shown.answer,
       interrupted: shown.interrupted, focusEvents: shown.focusEvents, keys: shown.keys, repeatOf: r.repeatOf,
       tStartMs: shown.tStartMs, wallclockStart: shown.wallclockStart, compliance: after(compliance, shown), reminder, fullscreenReturn,
-      ...shownFacts(shown) }))
+      ...shownFacts(shown), ...part }))
   }
   return { n, stopped: null }
 }
@@ -265,6 +303,7 @@ export async function runRepeats({ present, sequence, saveTrial, runId, isCancel
 export async function runSession(o) {
   const { cfg, arm, seed, engine, present, sequence, saveTrial, runId, isCancelled = () => false, compliance = null, gate = null,
     clock = defaultClock, pages = {}, plannedTrials, prestart = true, beforeTrial = null, restore = null } = o
+  if (cfg.part_b && !(o.partB && o.partB.plan)) throw new Error('runSession: a Part B run needs o.partB.plan (partB.js buildPartBPlan)')
   const timeLimit = o.timeLimit ?? createTimeLimit({ limitMs: cfg.session.max_total_ms, now: clock })
   const practiceGate = createPracticeGate({ cfg, arm })
   const moving = createMovingCompliance({ cfg, arm })
@@ -276,11 +315,12 @@ export async function runSession(o) {
     if (restore.elapsedMs !== null && restore.elapsedMs !== undefined) timeLimit.resumeFrom(restore.elapsedMs)
   }
   const practiceDone = !!restore && !!restore.practiceCompleted
-  let engineStarted = false, main = null, brk = null
+  let engineStarted = false, main = null, brk = null, partBOut = null
   const finish = status => ({
     status, engineStarted, main, break: brk, moving: moving.summary(),
     practice: cfg.practice.enabled ? practiceGate.summary() : null,
     elapsedMs: timeLimit.elapsed(), timeLimitMs: timeLimit.limitMs ?? null,
+    ...(cfg.part_b ? { partB: partBOut } : {}),
   })
   if (cfg.practice.enabled && !practiceDone) {
     if (pages.practiceIntro) await pages.practiceIntro()
@@ -300,15 +340,163 @@ export async function runSession(o) {
   const m = await runEngineTrials({ engine, cfg, seed, present, sequence, saveTrial, runId, isCancelled, prestart, compliance, gate,
     breakAt, breakPage: pages.breakPage || null, moving, timeLimit, clock, beforeTrial,
     start: !restoring ? null : restore.engineStart || (() => engine.call({ type: 'restore', cfg: cfg.engine, seed, trials: restore.engineTrials,
-      expect: { engine_version: restore.tip.engine_version, config_hash: restore.tip.config_hash } })),
+      expect: { engine_version: restore.tip.engine_version, config_hash: restore.tip.config_hash },
+      ...(cfg.part_b ? { part_b: { items: o.partB.plan.items } } : {}) })),
     lostFirst: restoring && !!restore.lostTrial, n0: restoring ? restore.mainShown || 0 : 0,
     breakTaken: restoring && restore.breakTaken ? restore.breakFacts || true : null })
   if (m.cancelled) return cancelled
   main = { n: m.n }
   brk = m.break
   if (m.stopped) return finish(m.stopped)
-  const reps = await runRepeats({ present, sequence, saveTrial, runId, isCancelled, compliance, gate, timeLimit, beforeTrial })
-  if (reps.cancelled) return cancelled
-  if (reps.stopped) return finish(reps.stopped)
+  const resumeB = restoring && cfg.part_b && restore.partB ? restore.partB : null
+  // Part A's repeats (none are owed once Part B has started: they always come before it)
+  if (!(resumeB && resumeB.started)) {
+    const reps = await runRepeats({ cfg, present, sequence, saveTrial, runId, isCancelled, compliance, gate, timeLimit, beforeTrial })
+    if (reps.cancelled) return cancelled
+    if (reps.stopped) return finish(reps.stopped)
+  }
+  if (!cfg.part_b) return finish('completed')
+  // Part A's readout: from the answer that ended Part A (this run, or the saved row on a resume)
+  let partAReadout = m.partAReadout ?? (resumeB ? resumeB.partAReadout : null) ?? null
+  if (!partAReadout && !(resumeB && resumeB.started)) partAReadout = (await engine.call({ type: 'readout' })).readout
+  partBOut = { partAReadout, intro: resumeB ? resumeB.intro ?? null : null, completed: false, n: 0 }
+  const b = await runPartB({ cfg, engine, present, sequence, saveTrial, runId, isCancelled, compliance, gate, timeLimit, beforeTrial, moving, clock,
+    pages, plan: o.partB.plan, resumeB, onIntro: intro => { partBOut.intro = intro } })
+  if (b.cancelled) return cancelled
+  partBOut = { ...partBOut, intro: b.intro ?? partBOut.intro, completed: b.completed, n: b.n }
+  if (b.stopped) return finish(b.stopped)
   return finish('completed')
+}
+
+// A page that may be shown (a simulated run shows none) and its facts.
+async function pageFacts(show, clock, extra = {}) {
+  const t0 = clock(), startedAt = new Date().toISOString()
+  if (show) await show()
+  return { ...extra, shown: !!show, started_at: startedAt, ended_at: new Date().toISOString(), duration_ms: clock() - t0 }
+}
+
+/**
+ * Part B: the page between the parts, the practice rating trials, then the blocks (see the header).
+ * @returns {Promise<{ n: number, stopped: null|'timed_out'|'interruption_cap', completed: boolean, intro: object|null } | { cancelled: true }>}
+ */
+export async function runPartB(o) {
+  const saves = []
+  try {
+    return await partBTrials(o, saves)
+  } catch (err) {
+    await Promise.allSettled(saves)
+    throw err
+  }
+}
+
+async function partBTrials({ cfg, engine, present, sequence, saveTrial, runId, isCancelled = () => false, compliance = null, gate = null, timeLimit = null,
+  beforeTrial = null, moving = null, clock = defaultClock, pages = {}, plan, resumeB = null, onIntro = null }, saves) {
+  const items = plan.items
+  const started = !!(resumeB && resumeB.started)
+  let nDone = started ? resumeB.nItemsDone : 0
+  let n = 0, stopped = null, intro = started ? resumeB.intro ?? null : null
+  let pending = {}            // facts for the next Part B row saved (the page between the parts, a block's line)
+  const takePending = () => { const p = pending; pending = {}; return p }
+  const cancelledAfterSaves = async () => { await Promise.allSettled(saves); return cancelled }
+  const out = () => ({ n, stopped, completed: !stopped && nDone >= items.length, intro })
+  const specFor = it => engine.call({ type: 'part_b_trial', item: engineItem(it) }).then(r => ({ ...r.trial, part_b: partBTag(it) }))
+  const respondAndSave = (spec, engineResponse, makeRow) => {
+    const replyP = engine.call({ type: 'respond', trial_index: spec.trial_index, response: engineResponse })
+    const saved = replyP.then(reply => saveTrial(makeRow(reply)), async err => { await saveTrial(makeRow(null)); throw err })
+    saved.catch(() => {})
+    saves.push(saved)
+    return replyP
+  }
+
+  if (!started) {
+    intro = await pageFacts(pages.partBIntro || null, clock)
+    if (onIntro) onIntro(intro)
+    pending = { partBIntro: intro }
+    if (isCancelled()) return cancelled
+    for (const p of plan.practice) {
+      if (isCancelled()) return cancelled
+      if (timeUp(timeLimit)) { stopped = 'timed_out'; return out() }
+      const reminder = await before(compliance)
+      if (isCancelled()) return cancelled
+      if (timeUp(timeLimit)) { stopped = 'timed_out'; return out() }
+      const spec = { ...p.spec, part_b: { practice: true, order: p.order } }
+      const { shown, fullscreenReturn } = await showTrial({ gate, present, req: { phase: 'practice', spec, reminder: reminder.line, rating: { order: p.order } }, isCancelled, timeLimit, beforeTrial })
+      if (shown.cancelled) return cancelled
+      const comp = after(compliance, shown)
+      const seq = sequence.nextSeq()
+      await saveTrial(makeTrialRecord({ runId, seq, phase: 'practice', spec, pres: shown.pres, answer: shown.answer,
+        interrupted: shown.interrupted, focusEvents: shown.focusEvents, keys: shown.keys, tStartMs: shown.tStartMs,
+        wallclockStart: shown.wallclockStart, compliance: comp, reminder, fullscreenReturn, ...shownFacts(shown),
+        part: 'B', rating: shown.rating || null, ...takePending() }))
+    }
+  }
+
+  let lost = started && nDone < items.length
+  for (const blk of plan.blocks) {
+    const last = blk.first_item + blk.n - 1          // the block's last item number
+    if (nDone >= last) continue
+    if (isCancelled()) return cancelledAfterSaves()
+    if (timeUp(timeLimit)) { stopped = 'timed_out'; break }
+    const bi = await pageFacts(pages.blockIntro ? () => pages.blockIntro(blk) : null, clock, { block: blk.block, order: blk.order, resumed: nDone >= blk.first_item })
+    pending = { ...pending, blockIntro: bi }
+    if (isCancelled()) return cancelledAfterSaves()
+    while (nDone < last) {
+      const it = items[nDone]
+      if (lost) {
+        // resume: the item on screen (or about to be) when the page closed: unanswered for the engine, repeated once
+        lost = false
+        const spec = await specFor(it)
+        const decision = sequence.mainAnswered({ spec, response: null, interrupted: true })
+        const seq = sequence.nextSeq()
+        nDone += 1; n += 1
+        const comp = compliance && compliance.notAssessed ? compliance.notAssessed('lost_on_reload') : null
+        const mv = moving ? moving.add(comp) : null
+        const facts = takePending()
+        await respondAndSave(spec, decision.engineResponse, r => makeTrialRecord({ runId, seq, phase: 'main', spec, pres: { planned_boundaries_ms: null, t_end: null },
+          answer: { response: null, key: null, rtMs: null, questionOnsetMs: null }, interrupted: true, interruptionReasons: ['page_closed'],
+          focusEvents: [], keys: null, engineResponse: decision.engineResponse, reply: r, repeatQueued: decision.repeatQueued,
+          compliance: comp, moving: mv, lostOnReload: true, part: 'B', rating: null, ...facts }))
+        if (decision.capped) { stopped = 'interruption_cap'; break }
+        continue
+      }
+      if (isCancelled()) return cancelledAfterSaves()
+      if (timeUp(timeLimit)) { stopped = 'timed_out'; break }
+      const reminder = await before(compliance)
+      if (isCancelled()) return cancelledAfterSaves()
+      if (timeUp(timeLimit)) { stopped = 'timed_out'; break }
+      // the level is planned now, from the posterior after every earlier answer; the circle starts meanwhile
+      let specP = null
+      const req = { phase: 'main', get specPromise() { if (!specP) specP = specFor(it); return specP }, reminder: reminder.line, rating: { order: it.order } }
+      const { shown, fullscreenReturn } = await showTrial({ gate, present, req, isCancelled, timeLimit, beforeTrial })
+      if (shown.cancelled) return cancelledAfterSaves()
+      if (shown.no_trial) throw new Error('Part B: the engine offered no trial for item ' + it.item)
+      const spec = shown.pres.spec
+      const comp = after(compliance, shown)
+      const mv = moving ? moving.add(comp) : null
+      const decision = sequence.mainAnswered({ spec, response: shown.answer.response, interrupted: shown.interrupted })
+      const seq = sequence.nextSeq()
+      nDone += 1; n += 1
+      const facts = takePending()
+      const replyP = respondAndSave(spec, decision.engineResponse, reply => makeTrialRecord({ runId, seq, phase: 'main', spec, pres: shown.pres,
+        answer: shown.answer, interrupted: shown.interrupted, focusEvents: shown.focusEvents, keys: shown.keys,
+        engineResponse: decision.engineResponse, reply, repeatQueued: decision.repeatQueued, tStartMs: shown.tStartMs,
+        wallclockStart: shown.wallclockStart, compliance: comp, reminder, fullscreenReturn, ...shownFacts(shown),
+        moving: mv, part: 'B', rating: shown.rating || null, ...facts }))
+      if (decision.capped) { await replyP.catch(() => {}); stopped = 'interruption_cap'; break }
+      await replyP   // the next trial's level comes from the posterior after this answer (the worker answers in order)
+    }
+    if (stopped) break
+    // the block's repeats (and, on a resume, any still owed), in their own rating order
+    const reps = await runRepeats({ cfg, present, sequence, saveTrial, runId, isCancelled, compliance, gate, timeLimit, beforeTrial, firstRowFacts: Object.keys(pending).length ? takePending() : null })
+    if (reps.cancelled) return cancelledAfterSaves()
+    if (reps.stopped) { stopped = reps.stopped; break }
+  }
+  if (!stopped && sequence.pendingRepeats > 0) {
+    // a resume after the last item: the repeats still owed
+    const reps = await runRepeats({ cfg, present, sequence, saveTrial, runId, isCancelled, compliance, gate, timeLimit, beforeTrial })
+    if (reps.cancelled) return cancelledAfterSaves()
+    if (reps.stopped) stopped = reps.stopped
+  }
+  await Promise.all(saves)
+  return out()
 }

@@ -43,25 +43,39 @@ function doSentences(arm, keys) {
     touch: [
       `As the circle pulses, please tap along with the circle: hold down the ${K} key while the circle expands, and hold down the ${Ks} key while the circle shrinks. Use your left hand.`,
     ],
+    // Stage E, DRAFT, needs Norm: the breath arm's two sentences changed as little as possible. Only the breathing
+    // instruction differs ("breathe normally"); the keys follow the circle, which the breath arm's keys also do.
+    vision_hold: [
+      'As the circle pulses, please breathe normally.',
+      `As the circle expands, hold down the ${K} key. As the circle shrinks, hold down the ${Ks} key. Use your left hand.`,
+    ],
   }[arm]
 }
 
+// How the welcome page and instruction page 2 name the circle's movement, by the study's recruitment platform (the
+// step setting's `platform`, as endPage below). The pool study says "expand and shrink" throughout, as its instruction
+// sentences and cue do (Norm, 2026-12-02). Every other step keeps the test build's "grow and shrink", word for word.
+const PULSE_WORDS = { prolific: 'grow and shrink', pool: 'expand and shrink' }
+
 /**
  * The three instruction pages of an arm: [{ heading?, paragraphs }].
- * @param {'vision'|'touch'|'breath'} arm
+ * @param {'vision'|'touch'|'breath'|'vision_hold'} arm
  * @param {number} n  pulses per round, lead-in included
  * @param {{ grow: { label }, shrink: { label } }} keys  config.keys
+ * @param {'prolific'|'pool'} [platform]  the step setting's platform; the plain step has none ('prolific')
  */
-export function instructionPages(arm, n, keys) {
+export function instructionPages(arm, n, keys, platform = 'prolific') {
+  const moves = PULSE_WORDS[platform]
+  if (!moves) throw new Error(`instructionPages: unknown platform ${JSON.stringify(platform)}`)
   const welcome = {
     heading: 'Welcome to the Sensory Attention Task',
     paragraphs: [
-      `In this task you will see a circle grow and shrink ${n} times in a row. You will be judging whether things are speeding up, slowing down, or staying the same.`,
+      `In this task you will see a circle ${moves} ${n} times in a row. You will be judging whether things are speeding up, slowing down, or staying the same.`,
     ],
   }
-  if (!['vision', 'breath', 'touch'].includes(arm)) throw new Error(`instructionPages: unknown arm ${JSON.stringify(arm)}`)
+  if (!['vision', 'breath', 'touch', 'vision_hold'].includes(arm)) throw new Error(`instructionPages: unknown arm ${JSON.stringify(arm)}`)
   const doing = doSentences(arm, keys)
-  const pulses = `In the task, you will see a circle that “pulses”: it will grow and shrink ${n} times in a row.`
+  const pulses = `In the task, you will see a circle that “pulses”: it will ${moves} ${n} times in a row.`
   const arms = {
     vision: [
       pulses,
@@ -79,6 +93,14 @@ export function instructionPages(arm, n, keys) {
       `${pulses} ${doing[0]}`,
       `We would like you to notice your finger tapping and judge whether it changes speed as it pulses. You should be judging only over those ${n} pulses, not what happened on previous rounds.`,
       'Your tapping could: (i) speed up, (ii) slow down, or (iii) stay the same speed.',
+    ],
+    // Stage E, DRAFT, needs Norm: the breath arm's page, with its two key sentences (doSentences above) and, for what is
+    // judged, the vision arm's two sentences word for word (the circle, not the breath, is what is judged here).
+    vision_hold: [
+      `${pulses} ${doing[0]}`,
+      doing[1],
+      `We would like you to watch the circle and judge whether it changes speed as it pulses. You should be judging only over those ${n} pulses, not what happened on previous rounds.`,
+      'The circle could: (i) speed up, (ii) slow down, or (iii) stay the same speed.',
     ],
   }
   const responses = {
@@ -107,6 +129,9 @@ export const READY = 'That’s the end of the practice. In the task, the changes
 export function pacerReminder(arm, keys) {
   if (arm === 'vision') return 'Just watch the circle.'
   const K = cap(keys.grow.label), Ks = cap(keys.shrink.label)
+  // vision_hold (Stage E): the breath cue with the circle in place of the breath; "expands", the pool study's word
+  // (Norm, 2026-12-02; the arm runs only in the pool study)
+  if (arm === 'vision_hold') return `Hold ${K} as the circle expands, ${Ks} as the circle shrinks`
   return arm === 'breath'
     ? `Hold ${K} as you breathe in, ${Ks} as you breathe out`
     : `Hold ${K} while the circle grows, ${Ks} while the circle shrinks`
@@ -190,9 +215,23 @@ export const TIME_LIMIT = {
   paragraphs: ['The time limit for this task has been reached, so the task has ended.', RETURN_ON_PROLIFIC],
 }
 
+// ── Stage D: the same pages in a participant-pool study (stepSettings.js, platform 'pool'). DRAFT, needs Norm. ──
+// A pool participant has no Prolific submission to return, so these pages close with the first half of that
+// sentence only. What a pool participant who stops here receives (course credit) is Norm's call and the consent
+// form's; nothing here says.
+const CLOSE_WINDOW = 'Please just close the browser window to exit.'
+
+/** The page that ends the session early for a result status, in the study's recruitment platform's wording, or null. */
+export function endPage(status, platform = 'prolific') {
+  const page = { practice_failed: PRACTICE_FAILED, timed_out: TIME_LIMIT, engine_changed: ENGINE_CHANGED, interruption_cap: INTERRUPTION_CAP }[status]
+  if (!page) return null
+  if (platform !== 'pool') return page
+  return { paragraphs: page.paragraphs.map(p => (p === RETURN_ON_PROLIFIC ? CLOSE_WINDOW : p)) }
+}
+
 // ── NEW: not in the test build ─────────────────────────────────────────────
 
-/** Touch and breath arms: the next round waits until W and S are up. */
+/** Touch, breath and vision_hold arms: the next round waits until W and S are up. */
 export function releaseKeysCue(keys) {
   return `Let go of ${cap(keys.grow.label)} and ${cap(keys.shrink.label)} to start.`
 }
@@ -233,4 +272,51 @@ export const SAVE_FAILED = {
  *  sentence NEW; the second is ERRORS.engine's last sentence. */
 export const ENGINE_CHANGED = {
   paragraphs: ['Sorry, this part of the session cannot be continued, because the task was updated after you started it.', 'Please contact the research team.'],
+}
+
+// ── Stage R: Part B, the rating trials (Norm, 2026-11-29). ALL DRAFT, NEW: the wording is not final. ──
+// The rating's question and end labels are settings (config.part_b.rating; these are their defaults, the brief's
+// own words). `about` is the rating question as the other Part B texts refer to it ("the question about how
+// awake you feel"); it goes with the question and changes with it.
+export const RATING_DEFAULTS = Object.freeze({
+  question: 'How awake do you feel right now?',
+  label_low: 'Not at all awake',
+  label_high: 'Extremely awake',
+  about: 'how awake you feel',
+})
+
+/** The rating screen's button, and the line under the scale. NEW, draft. */
+export const RATING_CONFIRM = 'Confirm'
+export function ratingHint(scale) {
+  return scale === 'points' ? 'Click a number, then press Confirm.' : 'Click on the line, then press Confirm.'
+}
+
+// Stage E (Norm's draft for the pool study, 2026-12-01): the line is called a line, as the hint under it says ("Click on
+// the line, then press Confirm."); the points scale keeps "scale".
+const scaleWord = rating => (rating.scale === 'line' ? 'line' : 'scale')
+
+/**
+ * The page between Part A and Part B. It counts as a break (session.js records how long it was up). NEW, draft.
+ * @param {{ question: string, label_low: string, label_high: string, about: string }} rating  config.part_b.rating
+ * @param {{ counterbalanced: boolean, practice: boolean }} o
+ */
+export function partBIntroPage(rating, { counterbalanced = true, practice = true } = {}) {
+  return {
+    heading: 'Part 2',
+    paragraphs: [
+      'You have finished the first part. Take a break if you like, and continue when you are ready.',
+      `The second part has the same rounds, with one more question each time: “${rating.question}” You answer it on a ${scaleWord(rating)} from “${rating.label_low}” to “${rating.label_high}”. Click on the ${scaleWord(rating)}, then press Confirm. There are no right or wrong answers.`,
+      ...(counterbalanced
+        ? [`In some blocks of rounds the question about ${rating.about} comes first, and in others the question “${ANSWER_QUESTION}” comes first. Each block starts with a line that says which.`]
+        : []),
+      ...(practice ? ['First, two practice rounds.'] : []),
+    ],
+  }
+}
+
+/** The one line that opens each Part B block (a page with Continue). NEW, draft. */
+export function blockLine(order, rating) {
+  return order === 'rating_first'
+    ? `In this block, the question about ${rating.about} comes first.`
+    : `In this block, the question “${ANSWER_QUESTION}” comes first.`
 }

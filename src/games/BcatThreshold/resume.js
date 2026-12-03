@@ -31,11 +31,19 @@
 //                            was taken are rebuilt from the saved rows (session.js, `restore`).
 // Several chains for one session (two tabs that both started fresh) are not merged: the most recent tip is
 // continued. A failed read never counts as "nothing saved" (loadSession throws; the step shows its error).
+//
+// Part B (Stage R). A run whose Part B settings (config.part_b, the whole block: counts, order rule, rating wording
+// and scale) differ from this code's is refused as 'engine_changed', like an engine change; one whose starting rating
+// order differs from the one the step has now (the assignment) is refused as 'run_mismatch'. Otherwise `partB` says
+// where Part B stands: started (a Part B main row was saved), nItemsDone (Part B main rows saved: the plan's items
+// 1 .. n, checked again by the engine's restore), the page between the parts (intro) and Part A's readout as saved.
+// A repeat still owed from Part B keeps its block, item and rating order (specFromRow).
 
 import { configHash } from './config.js'
 import { savedTrial } from './engine/replay.js'
 import { changeIndex } from './engine/adaptive.js'
 import { StoreError } from './dbStore.js'
+import { makeResultRecord } from './records.js'
 
 const PAGE = 1000
 
@@ -78,6 +86,7 @@ export function specFromRow(row, cfg) {
     log_ratio: row.log_ratio, clamped: !!row.clamped, reference_threshold: row.reference_threshold, target_dprime: row.target_dprime,
     baseline_pulse_s: st.baseline_pulse_s, n_lead_in_pulses: Number(st.n_lead_in_pulses), change_after_pulse: Number(st.change_after_pulse),
     change_index: changeIndex(st), changed_pulse_s: row.changed_pulse_s, pulse_durations_s: row.planned_pulses_s,
+    ...(row.part === 'B' ? { part_b: { item: row.part_b_item, block: row.part_b_block, kind: row.part_b_trial_type, order: row.rating_order } } : {}),
   }
 }
 
@@ -97,12 +106,12 @@ export function chainElapsedMs(rows, nowMs) {
 }
 
 /**
- * @param {{ runs, results, trialsByRun, cfg, arm, nowMs }} o
+ * @param {{ runs, results, trialsByRun, cfg, arm, nowMs, startOrder? }} o   startOrder: Part B's starting rating order now
  * @returns {{ action: 'fresh' } | { action: 'complete'|'ended', result, status } | { action: 'refuse', reason, tip, chain, rows }
  *   | { action: 'timed_out', tip, chain, rows, elapsedMs, practiceCompleted, engineTrials }
  *   | { action: 'resume', tip, chain, rows, elapsedMs, practiceCompleted, engineTrials, lostTrial, pending, repeated, mainShown, breakTaken }}
  */
-export function planResume({ runs, results, trialsByRun, cfg, arm, nowMs }) {
+export function planResume({ runs, results, trialsByRun, cfg, arm, nowMs, startOrder = null }) {
   if (!runs || !runs.length) return { action: 'fresh' }
   if (results && results.length) {
     const done = results.find(r => r.status === 'completed')
@@ -122,6 +131,8 @@ export function planResume({ runs, results, trialsByRun, cfg, arm, nowMs }) {
   const rows = chain.flatMap(r => (trialsByRun[r.id] || []).slice().sort((a, b) => a.seq - b.seq))
   if (tip.engine_version !== cfg.engine_version || tip.config_hash !== configHash(cfg.engine)) return { action: 'refuse', reason: 'engine_changed', tip, chain, rows }
   if (tip.arm !== arm || tip.mode !== cfg.mode || !Number.isInteger(Number(tip.seed))) return { action: 'refuse', reason: 'run_mismatch', tip, chain, rows }
+  if (configHash((tip.config && tip.config.part_b) ?? null) !== configHash(cfg.part_b ?? null)) return { action: 'refuse', reason: 'engine_changed', tip, chain, rows }
+  if (cfg.part_b && cfg.part_b.rating_order === 'counterbalanced' && (tip.part_b_start_order ?? null) !== startOrder) return { action: 'refuse', reason: 'run_mismatch', tip, chain, rows }
   const practiceCompleted = !cfg.practice.enabled || rows.some(r => r.phase === 'practice' && r.practice_completed === true) || rows.some(r => r.phase === 'main')
   const engineTrials = rows.filter(r => r.sent_to_engine).map(r => savedTrial(r, r.engine_response))
   const elapsedMs = chainElapsedMs(rows, nowMs)
@@ -141,5 +152,34 @@ export function planResume({ runs, results, trialsByRun, cfg, arm, nowMs }) {
     mainShown: mains.length,
     breakTaken: rows.some(r => r.break_before),
     breakFacts: rows.find(r => r.break_before)?.break_before ?? null,
+    ...(cfg.part_b ? { partB: partBState(rows) } : {}),
   }
+}
+
+/** Where Part B stands in a chain's rows (see the header). */
+export function partBState(rows) {
+  const mainsB = rows.filter(r => r.part === 'B' && r.phase === 'main')
+  return {
+    started: mainsB.length > 0,
+    nItemsDone: mainsB.length,
+    intro: rows.find(r => r.part === 'B' && r.part_b_intro)?.part_b_intro ?? null,
+    partAReadout: rows.find(r => r.part_a_readout)?.part_a_readout ?? null,
+  }
+}
+
+/**
+ * The result that closes a saved chain the step will not continue: a refused resume (status 'engine_changed', for
+ * both refuse reasons, 'engine_changed' and 'run_mismatch') or one past the time limit ('timed_out', with the engine's
+ * abort readout of what exists). It closes the tip run and counts the whole chain's rows. In a Part B run, Part A's
+ * readout, once Part A has ended, comes from the saved rows (the main row that ended Part A carries it), so the result
+ * has it whichever way the chain is closed (migration check 2026-11-29, point 1: the refused branch used to leave it
+ * NULL, and the ten generated Part A columns with it).
+ * @param {{ plan: object, cfg: object, status: 'engine_changed'|'timed_out', readout?: object|null, engineMode?: string|null }} o
+ */
+export function closingResult({ plan, cfg, status, readout = null, engineMode = null }) {
+  return makeResultRecord({
+    runId: plan.tip.id, trials: plan.rows || [], readout, status, engineMode, nRuns: plan.chain.length,
+    session: { elapsedMs: plan.elapsedMs ?? null, timeLimitMs: cfg.session.max_total_ms },
+    ...(cfg.part_b ? { partB: { startOrder: plan.tip.part_b_start_order ?? null, partAReadout: partBState(plan.rows || []).partAReadout } } : {}),
+  })
 }

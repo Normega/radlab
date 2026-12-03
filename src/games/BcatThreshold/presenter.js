@@ -3,7 +3,7 @@
 // The live `present` function session.js calls (simulate.js is the other one). One instance per run; it owns
 // the window's key, focus and visibility listeners while the step is mounted (attach / detach).
 //
-//   1. Keys-up gate (touch and breath arms): while W or S is down the circle does not start; the cue line
+//   1. Keys-up gate (touch, breath and vision_hold arms): while W or S is down the circle does not start; the cue line
 //      asks to let go (keysGate.js).
 //   2. The circle: trialLoop.presentCircle, drawn by writing transform straight to the element on every
 //      frame (no React state in the loop). The key log opens on the first frame (fixation onset, the trial
@@ -35,6 +35,11 @@
 // focus events ('fullscreen_exit', 'fullscreen_enter'), and an exit during the circle interrupts the trial as a
 // blur does (sequence.js). Keys are not let go on an exit: the window keeps the focus, so no key-up is lost.
 // present() also returns whether the trial began in full screen (fullscreenAtOnset) and the interruption's reasons.
+// Part B (Stage R): a request with rating: { order } adds the rating screen (o.askRating, the step's RatingScale),
+// after the detection answer ('detection_first') or right after the circle, before the question ('rating_first'; the
+// question then appears in the first frame after Confirm, and its onset and response time are measured from that
+// frame). The rating's onset is the frame it was painted in (RatingScale). Leaving the page while either question is
+// up is allowed, as before; only the circle can be interrupted. The arrow keys answer only the detection question.
 
 import { createKeyTracker, createKeyLog, parseKeyLog, scoreHolds } from './keyLog.js'
 import { halfPulses } from './pacerClock.js'
@@ -64,7 +69,7 @@ const TASK_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' 
 /**
  * @param {object} o
  * @param {object} o.cfg
- * @param {'vision'|'touch'|'breath'} o.arm
+ * @param {'vision'|'touch'|'breath'|'vision_hold'} o.arm
  * @param {() => { circle: HTMLElement, question: HTMLElement, cue?: HTMLElement }} o.els
  * @param {(cue: { kind: string } | null) => void} o.setCue   'release' | 'compliance' | 'practice' | null
  * @param {() => boolean} o.isCancelled
@@ -76,6 +81,8 @@ const TASK_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' 
  * @param {{ visibilityState: string }} [o.doc]   document
  * @param {EventTarget} [o.win]   window (attach / detach)
  * @param {ReturnType<import('./fullscreen.js').createFullscreen>} [o.fullscreen]   the run's full-screen controller
+ * @param {(req: { phase: string, order: string, cell: string }) => Promise<object>} [o.askRating]  Part B: shows the
+ *   rating screen and resolves with rating.js's confirm() result (onset_ts on performance.now's clock)
  */
 export function createLivePresenter(o) {
   const { cfg, arm, els, setCue, isCancelled, runStart, onUi = () => {} } = o
@@ -135,7 +142,8 @@ export function createLivePresenter(o) {
     try { return scoreHolds(parseKeyLog(events, { endMs }), halfPulses(timeline)).summary } catch (_) { return null }
   }
 
-  async function present({ phase, spec, specPromise, reminder = false }) {
+  async function present({ phase, spec, specPromise, reminder = false, rating = null }) {
+    const ratingFirst = !!rating && rating.order === 'rating_first'
     const { circle, question } = els()
     if (isCancelled()) return { cancelled: true }
     // 1. keys-up gate
@@ -192,11 +200,27 @@ export function createLivePresenter(o) {
       onEnd: ts => {
         ended = log.end(ts - t0, tracker.held())
         log = null
-        question.style.visibility = 'visible'
-        questionOnset = ts
+        if (!ratingFirst) {
+          question.style.visibility = 'visible'
+          questionOnset = ts
+        }
       },
     })
     if (rec.cancelled || rec.no_trial) { log = null; focus = null; onTrialScreen = false; if (rec.no_trial) showCue(null); return rec }
+    // Part B: the rating screen, as asked (rating.js's result, on the trial clock)
+    const askRating = async () => {
+      if (typeof o.askRating !== 'function') throw new Error('present: a rating trial needs o.askRating')
+      onUi({ what: 'rating', phase, order: rating.order, cell: rec.spec.cell, trial_index: rec.spec.trial_index })
+      const r = await o.askRating({ phase, order: rating.order, cell: rec.spec.cell })
+      return r ? { value: r.value, first_value: r.first_value, n_adjustments: r.n_adjustments, onset_ms: r.onset_ts - t0,
+        first_place_ms: r.first_place_ms, confirm_ms: r.confirm_ms, events: r.events } : null
+    }
+    let rated = null
+    if (ratingFirst) {
+      rated = await askRating()
+      if (isCancelled()) { focus = null; onTrialScreen = false; return { cancelled: true } }
+      await new Promise(resolve => rafImpl(ts => { question.style.visibility = 'visible'; questionOnset = ts; resolve() }))
+    }
     onUi({ what: 'question', phase, cell: rec.spec.cell, trial_index: rec.spec.trial_index })
     // 3. the answer
     const answer = await new Promise(resolve => {
@@ -208,6 +232,10 @@ export function createLivePresenter(o) {
       }
     })
     question.style.visibility = 'hidden'
+    if (rating && !ratingFirst) {
+      rated = await askRating()
+      if (isCancelled()) { focus = null; onTrialScreen = false; return { cancelled: true } }
+    }
     onTrialScreen = false
     const focusEvents = focus
     focus = null
@@ -224,6 +252,7 @@ export function createLivePresenter(o) {
       keys: { events: ended.events, repeats: ended.repeats, blurs: ended.blurs, summary: scoreKeys(ended.events, rec.timeline, rec.t_end) },
       tStartMs: rec.t0 - runStart,
       wallclockStart,
+      ...(rating ? { rating: rated } : {}),
     }
   }
 

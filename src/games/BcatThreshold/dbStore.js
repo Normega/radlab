@@ -2,7 +2,8 @@
 //
 // Pure apart from the client it is given, and node-testable with a fake one (dbStore.test.mjs). The same four
 // methods as createMemoryStore (store.js): saveRun, saveTrial, saveResult, flush. It writes the three tables of
-// the migration draft (NextStudy/Thresholds/7_radlab_site_plan/stage_c_migration_draft/, "DRAFT, NOT APPLIED"):
+// the migration draft (NextStudy/Thresholds/7_radlab_site_plan/stage_c_migration_draft/, "DRAFT, NOT APPLIED"; since
+// Stage R the file is 20261129_bcat_threshold_tables.sql, which adds the Part B columns to the 20261112 draft):
 //   bcat_threshold_runs, bcat_threshold_trials, bcat_threshold_results
 // NOTHING HERE IS APPLIED. Until the migration is, every insert fails (PostgREST: table not found), the store
 // reports it as `table_missing`, and the step shows its error screen before any trial (fail closed).
@@ -64,6 +65,8 @@ export const COLUMNS = Object.freeze({
     'id', 'schema', 'started_at', 'kind', 'arm', 'mode', 'demo', 'engine_version', 'config_hash', 'config', 'seed',
     'planned_trials', 'interruption_policy', 'engine_mode', 'frame_period_ms', 'client', 'fullscreen', 'resumed_from',
     'resume_state', 'run_start_perf_ms', 'perf_time_origin_ms',
+    // Part B (Stage R; null in a run without Part B)
+    'part_b', 'part_b_start_order', 'part_b_order_source', 'part_b_planned_trials',
   ]),
   bcat_threshold_trials: Object.freeze([
     'run_id', 'schema', 'seq', 'phase', 'trial_index', 'repeat_of', 'trial_type', 'cell', 'placement', 'direction',
@@ -76,6 +79,10 @@ export const COLUMNS = Object.freeze({
     'compliance_coverage', 'compliance_ws_presses', 'compliance_ws_press_ms', 'noncompliant_streak', 'reminder_shown',
     'reminder_page_shown', 'practice_set', 'practice_gate', 'practice_completed', 'coverage_moving_avg',
     'ws_press_moving_share', 'moving_window_n', 'break_before', 'lost_on_reload', 'timing', 'wallclock_start',
+    // Part B (Stage R; null in a run without Part B)
+    'part', 'part_b_block', 'part_b_item', 'part_b_trial_type', 'rating_order', 'rating_value', 'rating_first_value',
+    'rating_n_adjustments', 'rating_onset_ms', 'rating_first_place_ms', 'rating_confirm_ms', 'rating_events',
+    'detection_onset_ms', 'detection_rt_ms', 'part_a_readout', 'part_b_intro', 'block_intro',
   ]),
   bcat_threshold_results: Object.freeze([
     'run_id', 'schema', 'completed_at', 'status', 'engine_mode', 'n_rows', 'n_practice', 'n_main', 'n_repeats',
@@ -84,6 +91,8 @@ export const COLUMNS = Object.freeze({
     'timed_out', 'elapsed_ms', 'time_limit_ms', 'practice_completed', 'practice_passed', 'practice_sets', 'practice_gate',
     'break_taken', 'break_after_main', 'break_duration_ms', 'break_facts', 'moving_window', 'moving_n_full_windows',
     'coverage_moving_avg_min', 'exclusion_flag_coverage', 'ws_press_moving_share_max', 'n_runs',
+    // Part B (Stage R; null in a run without Part B)
+    'part_a_readout', 'part_b_start_order', 'n_part_b_main', 'n_part_b_rated', 'part_b_intro', 'part_b_completed',
   ]),
 })
 const IDENTITY = ['user_id', 'study_id', 'schedule_id']

@@ -24,7 +24,8 @@
 //    by-participant view refuses them (creditOnlyExport.js).
 
 import { supabase } from './supabase'
-import { repeatedSubcatsFromSteps, administrationSuffix, vasRepeats, vasCellValue } from './responseColumns.js'
+import { repeatedSubcatsFromSteps, administrationSuffix, vasRepeats, vasCellValue,
+  usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
 import { splitResubmissions, createRepeatNamer, putCell } from './exportIntegrity.js'
 import { instrumentColumns } from './instrumentColumns'
 import { CREDIT_ONLY, partitionCreditOnly, scheduleIdsForEnrollments, dropExcludedRows } from './creditOnlyExport.js'
@@ -87,6 +88,13 @@ export const EXPORT_TABLES = [
   { table: 'foggy_valleys_runs',       category: 'Games',         label: 'Foggy Valleys — Valleys',    strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
   { table: 'foggy_valleys_pictures',   category: 'Games',         label: 'Foggy Valleys — Pictures',   strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
   { table: 'foggy_valleys_picture_ratings', category: 'Games',    label: 'Foggy Valleys — Picture questions', strategy: 'study', ownerSpace: 'profile', ownerCol: 'user_id' },
+  // BCAT threshold task (NextStudy/Thresholds): a row per run (arm, config and step setting, Part B's starting rating
+  // order and where it came from), per trial (Part A and Part B rows, the rating and both questions' times), and per
+  // session (the readout, Part A's readout); join trials and results to runs on run_id. Needs the BCAT migration
+  // (Drive draft 20261201_bcat_threshold_tables.sql); until it is applied these three land in the export's errors.
+  { table: 'bcat_threshold_runs',      category: 'Games',         label: 'BCAT threshold — Runs',      strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
+  { table: 'bcat_threshold_trials',    category: 'Games',         label: 'BCAT threshold — Trials',    strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
+  { table: 'bcat_threshold_results',   category: 'Games',         label: 'BCAT threshold — Results',   strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
   // Questionnaires
   { table: 'questionnaire_responses',  category: 'Questionnaires', label: 'Questionnaire Responses',   strategy: 'profile',  col: 'user_id' },
   // Composable instruments (likert_slider / multiple_choice / open_list /
@@ -320,11 +328,16 @@ export async function resolveStudyContext(studyId) {
   // in the protocol that administers X.
   const templateIds = uniq(sessions.map(s => s.session_template_id))
   let slugTimepoints = new Map()
+  // Forms that ask for answer columns named by the full statement id
+  // (definition.export_columns = 'full_id'; responseColumns.js). Read from the
+  // same rows as the timepoints; a form not found here keeps the default names.
+  let fullIdSlugs = new Set()
   try {
     const nodes = await fetchByIn('session_template_nodes', 'session_template_id', templateIds)
     const qIds  = uniq(nodes.map(n => n.questionnaire_id))
     const qRows = await fetchByIn('questionnaires', 'id', qIds)
     const slugById = new Map(qRows.map(q => [q.id, q.slug]))
+    fullIdSlugs = new Set(qRows.filter(q => usesFullIdColumns(q.definition)).map(q => q.slug))
     const byTemplate = {}
     for (const n of nodes) {
       if (!n.questionnaire_id) continue
@@ -423,6 +436,7 @@ export async function resolveStudyContext(studyId) {
     sessionById,
     scheduleById:     new Map(schedule.map(r => [r.id, r])),
     slugTimepoints,
+    fullIdSlugs,
     vasScaleSlugById: new Map(vasScales.map(s => [s.id, s.slug])),
     rescreenByEnrollment: new Map((rescreenRows ?? []).map(r => [r.enrollment_id, r])),
     instrumentBySlug: new Map((instrumentDefs ?? []).map(i => [i.slug, i])),
@@ -795,6 +809,7 @@ function questionnaireWideByProfile(qRows, ctx, tools) {
       ? tools.namer.name(pid, basePrefix, { table: 'questionnaire_responses', row_id: r.id })
       : basePrefix
     const put = cellWriter(tools, 'questionnaire_responses', pid)
+    const fullId = ctx?.fullIdSlugs?.has(slug) ?? false
     // The layout this administration was shown in (questionnaire_layout v2,
     // 2026-10-10). Absent on rows recorded before the column existed.
     if (r.presentation_format) put(byProfile[pid], `${prefix}_format`, r.presentation_format)
@@ -816,8 +831,7 @@ function questionnaireWideByProfile(qRows, ctx, tools) {
       if (rawKey === '_order' && val && typeof val === 'object') {
         put(byProfile[pid], `${prefix}_order_method`, val.method ?? '')
         for (const [item, pos] of Object.entries(val.positions ?? {})) {
-          const im = item.replace(/^item_/, '').match(/(\d+)$/)
-          put(byProfile[pid], `${prefix}_pos_${im ? im[1] : item}`, pos)
+          put(byProfile[pid], `${prefix}_pos_${questionnairePositionSuffix(item, { fullId })}`, pos)
         }
         continue
       }
@@ -828,9 +842,7 @@ function questionnaireWideByProfile(qRows, ctx, tools) {
         for (const [col, v] of sensingPauseColumns(val)) put(byProfile[pid], `${prefix}_${cleanKey}_${col}`, v)
         continue
       }
-      const m = cleanKey.match(/(\d+)$/)
-      const colName = m ? `${prefix}_${m[1]}` : `${prefix}_${cleanKey}`
-      put(byProfile[pid], colName, responseScalar(val))
+      put(byProfile[pid], `${prefix}_${questionnaireItemSuffix(rawKey, { fullId })}`, responseScalar(val))
     }
   }
   return byProfile
