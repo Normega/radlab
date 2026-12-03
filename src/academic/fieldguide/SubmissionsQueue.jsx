@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import { AcademicEyebrow } from '../AcademicChrome'
 import AvatarMenu from './AvatarMenu'
@@ -171,6 +171,76 @@ export default function SubmissionsQueue() {
       setBusyId(null); setNotice(err.message)
     }
   }, [session, load])
+
+  // Staff source capture (2026-12-03). Over half the queue had no source text,
+  // because the student never ran the capture on the gap board, so "Compare
+  // with source" had nothing to read and the TA had to read the paper cold.
+  // Most of those DOIs have a free copy; the TA can now fetch it, or upload
+  // the PDF they found, and the comparison runs straight after. The same
+  // endpoint the student uses (api/claim-source), asked as staff; it also
+  // refuses a free copy that turns out to be a different paper.
+  const captureSource = useCallback(async (claimId, body) => {
+    const rsp = await fetch('/api/claim-source', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ claim_id: claimId, as_staff: true, ...body }),
+    })
+    const out = await rsp.json().catch(() => ({}))
+    return rsp.ok && out.ok ? { ok: true, out } : { ok: false, error: out.error ?? `Could not get the paper (${rsp.status})` }
+  }, [session])
+
+  const runCompare = useCallback(async (claimId) => {
+    const rsp = await fetch('/api/integrate-claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ claim_id: claimId, file: false }),
+    })
+    const out = await rsp.json().catch(() => ({}))
+    if (!rsp.ok) return out.error ?? `comparison failed (${rsp.status})`
+    if (!out.ok) return out.note ?? 'the source does not cover this gap'
+    return null
+  }, [session])
+
+  const fetchSource = async (row, file) => {
+    setBusyId(row.claim_id); setNotice(null)
+    let body = { doi: row.source_doi }
+    if (file) {
+      const path = `claims/staff/${row.claim_id}/${Date.now()}.pdf`
+      const { error: upErr } = await courseClient.storage.from('ingest-pdfs')
+        .upload(path, file, { contentType: 'application/pdf' })
+      if (upErr) { setBusyId(null); return setNotice(`Upload failed: ${upErr.message}`) }
+      body = { pdf_path: path }
+    }
+    const got = await captureSource(row.claim_id, body)
+    if (!got.ok) { setBusyId(null); return setNotice(`${row.page_slug}: ${got.error}`) }
+    const what = got.out.title ? `“${got.out.title}”` : 'the paper'
+    const err = await runCompare(row.claim_id)
+    setBusyId(null)
+    setNotice(err
+      ? `${row.page_slug}: got ${what}, but the comparison did not run (${err}). Press Compare with source.`
+      : `${row.page_slug}: got ${what} and compared it with the summary.`)
+    load()
+  }
+
+  // Every card in view with a DOI and no source, one at a time: fetch, then
+  // compare. Sequential on purpose (each is up to a minute of server work) and
+  // stoppable; a failure is counted and the run moves on.
+  const [batch, setBatch] = useState(null)   // { done, total, got, failed } while running
+  const stopBatch = useRef(false)
+  const fetchAllMissing = async (targets) => {
+    stopBatch.current = false
+    let got = 0, failed = 0
+    setNotice(null)
+    for (let i = 0; i < targets.length; i++) {
+      if (stopBatch.current) break
+      setBatch({ done: i, total: targets.length, got, failed })
+      const r = await captureSource(targets[i].claim_id, { doi: targets[i].source_doi })
+      if (r.ok) { got++; await runCompare(targets[i].claim_id) } else failed++
+    }
+    setBatch(null)
+    setNotice(`Fetched and compared ${got}; ${failed} had no readable free copy (upload the PDF, or read the paper).`)
+    load()
+  }
 
   const draft = useCallback(async (claimId) => {
     try {
@@ -416,6 +486,25 @@ export default function SubmissionsQueue() {
           </section>
         )}
 
+        {(() => {
+          const missing = sectionRows.filter(r => !r.has_source && r.source_doi)
+          if (!missing.length && !batch) return null
+          return (
+            <div style={S.batchBox}>
+              <span style={{ ...S.sub, margin: 0 }}>
+                {batch
+                  ? `Getting papers: ${batch.done} of ${batch.total} · ${batch.got} found · ${batch.failed} not found`
+                  : `${missing.length} submission${missing.length === 1 ? ' has' : 's have'} a DOI but no source text yet.`}
+              </span>
+              {batch
+                ? <button style={S.compareBtn} onClick={() => { stopBatch.current = true }}>Stop</button>
+                : <button style={S.compareBtn} disabled={busyId != null} onClick={() => fetchAllMissing(missing)}>
+                    Fetch and compare them all
+                  </button>}
+            </div>
+          )
+        })()}
+
         {grouped.map(g => (
           <section key={g.key}>
             <h2 style={{ ...S.h2, color: g.colour }}>
@@ -531,11 +620,36 @@ export default function SubmissionsQueue() {
                         </div>
 
                         {!row.has_source && (
-                          <p style={{ ...S.sub, fontSize: 13.5, margin: '8px 0 0' }}>
-                            No source text was captured for this submission, so it cannot be
-                            checked automatically — read the cited paper yourself.
+                          <p style={{ ...S.sub, fontSize: 14, margin: '8px 0 0' }}>
+                            No source text was captured for this submission.{' '}
+                            {row.source_doi ? 'Fetch the paper from its DOI, or upload' : 'Upload'} the PDF
+                            if you have it, and the comparison runs straight after. Otherwise read the
+                            cited paper yourself.
                           </p>
                         )}
+
+                        {/* Also offered when a source exists: the captured text can be the
+                            wrong paper, and the note above is the only place that shows. */}
+                        <div style={{ ...S.compareHead, marginTop: 8 }}>
+                          {row.source_doi && (
+                            <button style={{ ...S.compareBtn, marginLeft: 0 }}
+                                    disabled={busyId === row.claim_id || batch != null}
+                                    onClick={() => fetchSource(row)}>
+                              {row.has_source ? 'Fetch the paper again' : 'Fetch the paper from its DOI'}
+                            </button>
+                          )}
+                          <label style={{ ...S.compareBtn, marginLeft: 0,
+                                          opacity: busyId === row.claim_id || batch != null ? 0.5 : 1 }}>
+                            {row.has_source ? 'Replace with a PDF' : 'Upload the PDF'}
+                            <input type="file" accept="application/pdf" style={{ display: 'none' }}
+                                   disabled={busyId === row.claim_id || batch != null}
+                                   onChange={(e) => {
+                                     const f = e.target.files?.[0]
+                                     e.target.value = ''
+                                     if (f) fetchSource(row, f)
+                                   }} />
+                          </label>
+                        </div>
 
                         {row.integration_note && (
                           <p style={{ ...S.sub, fontSize: 14, margin: '10px 0 0',
@@ -621,6 +735,7 @@ const S = {
 
   compareBox: { marginTop: 14, padding: '12px 14px', borderRadius: 10, background: 'var(--bg)', border: '1px solid var(--bd)' },
   compareHead: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  batchBox: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 16, padding: '8px 16px', borderRadius: 12, border: '1px solid var(--bd)', background: 'var(--bgc)' },
   compareBtn: {
     marginLeft: 'auto', fontFamily: MONO, fontSize: 12, padding: '6px 13px', borderRadius: 16,
     border: '1px solid var(--bd)', background: 'var(--bgc)', color: 'var(--tx)', cursor: 'pointer',
