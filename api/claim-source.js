@@ -19,8 +19,19 @@ import { extractText, getDocumentProxy } from 'unpdf'
 // (purge_claim_sources). This is deliberately the narrowest retention that
 // makes the feature work.
 //
-// Writes only to the caller's OWN claim: ownership is checked with the
-// student's JWT before the service key touches anything.
+// Writes only to the caller's OWN claim, or, for course staff, to a claim in a
+// course they staff: checked with the caller's JWT before the service key
+// touches anything. Staff capture exists for the review queue (2026-12-03):
+// over half the submissions waiting then had no source text, because the
+// student never ran the capture, so the TA could not use "Compare with
+// source"; for 25 of one TA's 33, a free copy was there to fetch.
+//
+// Every open-access copy is checked against the cited paper before it is kept
+// (paperMatches below). Until 2026-12-03 nothing was: a repository link that
+// OpenAlex listed for one DOI could carry a different paper, and the
+// comparison then told the TA, confidently, that an accurate summary
+// "describes a different paper". Two submissions in the queue that day had
+// been captured that way, and one had already been sent back on it.
 
 export const config = { maxDuration: 60 }
 
@@ -98,6 +109,20 @@ const cleanDoi = (v) => String(v ?? '')
   .replace(/^doi:\s*/i, '')
   .trim()
 
+// Is this text the cited paper? Yes if it carries the DOI anywhere, or the
+// opening of the title near the top. Both are compared with everything but
+// letters and digits removed, which survives PDF line breaks, hyphenation and
+// punctuation differences between OpenAlex's title and the paper's own.
+// Tested against the 18 open-access captures in the queue on 2026-12-03: the
+// 16 right papers all pass both tests, the 2 wrong ones fail both. With no
+// title to compare (OpenAlex and Unpaywall both silent), the DOI must appear.
+const squash = (t) => String(t ?? '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '')
+function paperMatches(text, doi, title) {
+  if (squash(text).includes(squash(doi))) return true
+  const t = squash(title).slice(0, 40)
+  return t.length >= 15 && squash(String(text).slice(0, 20_000)).includes(t)
+}
+
 async function findOpenAccess(rawDoi) {
   const doi = cleanDoi(rawDoi)
   const d = encodeURIComponent(doi.toLowerCase())
@@ -151,7 +176,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Your session was not sent — reload the page and sign in again.' })
   }
 
-  const { claim_id, doi, pdf_path } = req.body ?? {}
+  const { claim_id, doi, pdf_path, as_staff } = req.body ?? {}
   if (!claim_id || (!doi && !pdf_path)) {
     return res.status(400).json({ error: 'Required: claim_id, and one of doi | pdf_path' })
   }
@@ -175,10 +200,23 @@ export default async function handler(req, res) {
   }
 
   const { data: claim, error: claimErr } = await service
-    .from('gap_claims').select('id, status, person_id').eq('id', claim_id).maybeSingle()
+    .from('gap_claims').select('id, status, person_id, gap_id').eq('id', claim_id).maybeSingle()
   if (claimErr) return res.status(500).json({ error: claimErr.message })
   if (!claim) return res.status(404).json({ error: 'That claim no longer exists — reload the gap board.' })
-  if (claim.person_id !== personId) return res.status(403).json({ error: 'Not your claim' })
+
+  // Staff capture is asked for explicitly, so a TA who is also working on a
+  // claim of their own never has their own claim treated as a review.
+  let staff = false
+  if (as_staff) {
+    const { data: gap } = await service.from('page_gaps').select('course_id').eq('id', claim.gap_id).maybeSingle()
+    const { data: isStaff, error: staffErr } = gap
+      ? await userClient.rpc('is_course_staff', { p_course_id: gap.course_id })
+      : { data: false, error: null }
+    if (staffErr || !isStaff) return res.status(403).json({ error: 'Only course staff can add a source to someone else\'s submission.' })
+    staff = true
+  } else if (claim.person_id !== personId) {
+    return res.status(403).json({ error: 'Not your claim' })
+  }
   if (claim.status === 'accepted') {
     return res.status(409).json({ error: 'This contribution has already been accepted.' })
   }
@@ -192,7 +230,11 @@ export default async function handler(req, res) {
       // have is accepted (GapBrowser writes claims/<person>/<claim>.pdf, and the
       // storage policy confines a student to their own folder). Anything else
       // would let a student have the server read any object in the bucket.
-      if (pdf_path !== `claims/${personId}/${claim_id}.pdf`) {
+      // Staff uploads go to claims/staff/<claim>/<stamp>.pdf: a fresh name each
+      // time, so a replacement never needs the upsert conflict branch.
+      const ownPath = `claims/${personId}/${claim_id}.pdf`
+      const staffPath = new RegExp(`^claims/staff/${claim_id}/\\d+\\.pdf$`)
+      if (staff ? !staffPath.test(pdf_path) : pdf_path !== ownPath) {
         return res.status(403).json({ error: 'That upload does not belong to this claim.' })
       }
       const { data: file, error: dlErr } = await service.storage.from('ingest-pdfs').download(pdf_path)
@@ -217,6 +259,7 @@ export default async function handler(req, res) {
       // Try each open-access copy until one yields real text. A publisher
       // challenge page, a dead mirror, or a landing page that isn't the paper
       // all simply fall through to the next candidate.
+      let wrongPaper = 0
       for (const candidate of found.urls.slice(0, 6)) {
         try {
           const r = await fetch(candidate, { headers: { 'User-Agent': UA }, redirect: 'follow' })
@@ -235,8 +278,15 @@ export default async function handler(req, res) {
                             .replace(/<[^>]+>/g, ' '))
             if (got && got.length >= 2000) note = 'Captured from the article page rather than a PDF.'
           }
+          if (got && got.length >= 2000 && !paperMatches(got, cleanDoi(doi), found.title)) { wrongPaper++; continue }
           if (got && got.length >= 2000) { text = got; sourceUrl = candidate; break }
         } catch { /* next candidate */ }
+      }
+      if (!text && wrongPaper) {
+        return res.status(422).json({
+          error: 'The free copies listed for that DOI are a different paper, so none was kept. Upload the PDF instead.',
+          hint: 'upload',
+        })
       }
     }
 
@@ -261,6 +311,15 @@ export default async function handler(req, res) {
       p_url: sourceUrl,
     })
     if (upErr) return res.status(500).json({ error: upErr.message })
+
+    // A new source makes any earlier comparison stale: it judged the summary
+    // against different text. Clearing the status drops the card back into
+    // "Awaiting source check", and integrate-claim reuses a stored draft only
+    // while the status is 'reviewed', so the next comparison starts fresh.
+    const { error: resetErr } = await service.rpc('record_claim_integration', {
+      p_claim_id: claim_id, p_status: null, p_note: null,
+    })
+    if (resetErr) return res.status(500).json({ error: `Source saved, but the old comparison could not be cleared: ${resetErr.message}` })
 
     return res.status(200).json({
       ok: true, kind, chars: Math.min(text.length, MAX_CHARS), truncated,
