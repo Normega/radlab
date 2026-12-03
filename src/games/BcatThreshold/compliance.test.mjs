@@ -372,5 +372,5 @@ test('every reminder text is an existing instruction text, word for word', () =>
     'As the circle pulses, please breathe normally.',
     'As the circle expands, hold down the [[W]] key. As the circle shrinks, hold down the [[S]] key. Use your left hand.',
   ])
-  assert.equal(complianceLine('vision_hold', keys), 'Hold [[W]] as the circle grows, [[S]] as the circle shrinks')
+  assert.equal(complianceLine('vision_hold', keys), 'Hold [[W]] as the circle expands, [[S]] as the circle shrinks')
 })

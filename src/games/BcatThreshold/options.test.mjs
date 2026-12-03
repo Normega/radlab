@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { ARM_SLOT, armFromAssignments, previewOptions, initialChoice } from './options.js'
 import { instructionPages, richParts, pacerReminder, releaseKeysCue, PRACTICE_FEEDBACK } from './texts.js'
 import { makeConfig } from './config.js'
+import { STEP_SETTINGS } from './stepSettings.js'
 
 test('a study run takes the arm from bcat_arm and fails closed without a valid one', () => {
   assert.equal(ARM_SLOT, 'bcat_arm')
@@ -75,4 +76,37 @@ test('instruction texts: three pages per arm, key caps parsed, the test build wo
   assert.match(pacerReminder('touch', keys), /while the circle grows/)
   assert.match(releaseKeysCue(keys), /\[\[W\]\] and \[\[S\]\]/)
   assert.deepStrictEqual(Object.keys(PRACTICE_FEEDBACK).sort(), ['no_change', 'slowing', 'speeding'])
+})
+
+// Norm, 2026-12-02: the pool study says "expand" and "shrink" for the circle throughout. The pool setting's platform
+// selects it; the plain step (no setting) and every other setting keep "grow and shrink", in every arm.
+test('the circle\'s words: "expand and shrink" in the pool study (both arms), the plain step unchanged in every arm', () => {
+  const keys = makeConfig().keys
+  const pool = STEP_SETTINGS.bcat_threshold_ab_pool
+  assert.equal(pool.platform, 'pool')
+  const all = pages => pages.flatMap(x => x.paragraphs).join(' ')
+  for (const arm of pool.arms) {
+    const pages = instructionPages(arm, 4, keys, pool.platform)
+    assert.equal(pages[0].paragraphs[0], 'In this task you will see a circle expand and shrink 4 times in a row. You will be judging whether things are speeding up, slowing down, or staying the same.')
+    assert.ok(pages[1].paragraphs[0].startsWith('In the task, you will see a circle that “pulses”: it will expand and shrink 4 times in a row.'), arm)
+    assert.match(all(pages), /expand and shrink/)
+    assert.doesNotMatch(all(pages), /grow/i, `${arm}: no "grow" on the pool pages`)
+    assert.doesNotMatch(pacerReminder(arm, keys), /grow/i, `${arm}: no "grow" in the cue`)
+    // only those two sentences differ from the plain pages
+    const plain = instructionPages(arm, 4, keys)
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(pages).replaceAll('expand and shrink', 'grow and shrink')), plain)
+  }
+  assert.equal(pacerReminder('vision_hold', keys), 'Hold [[W]] as the circle expands, [[S]] as the circle shrinks')
+  assert.equal(pacerReminder('breath', keys), 'Hold [[W]] as you breathe in, [[S]] as you breathe out')
+  // the plain step: no platform, or 'prolific', exactly as before, for every arm (breath included)
+  for (const arm of ['vision', 'touch', 'breath', 'vision_hold']) {
+    const plain = instructionPages(arm, 4, keys)
+    assert.deepStrictEqual(instructionPages(arm, 4, keys, 'prolific'), plain)
+    assert.deepStrictEqual(instructionPages(arm, 4, keys, undefined), plain)
+    assert.equal(plain[0].paragraphs[0], 'In this task you will see a circle grow and shrink 4 times in a row. You will be judging whether things are speeding up, slowing down, or staying the same.')
+    assert.ok(plain[1].paragraphs[0].startsWith('In the task, you will see a circle that “pulses”: it will grow and shrink 4 times in a row.'), arm)
+    assert.doesNotMatch(all(plain), /expand and shrink/)
+  }
+  assert.equal(pacerReminder('touch', keys), 'Hold [[W]] while the circle grows, [[S]] while the circle shrinks')
+  assert.throws(() => instructionPages('breath', 4, keys, 'mturk'), /unknown platform/)
 })

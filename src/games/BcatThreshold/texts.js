@@ -52,22 +52,30 @@ function doSentences(arm, keys) {
   }[arm]
 }
 
+// How the welcome page and instruction page 2 name the circle's movement, by the study's recruitment platform (the
+// step setting's `platform`, as endPage below). The pool study says "expand and shrink" throughout, as its instruction
+// sentences and cue do (Norm, 2026-12-02). Every other step keeps the test build's "grow and shrink", word for word.
+const PULSE_WORDS = { prolific: 'grow and shrink', pool: 'expand and shrink' }
+
 /**
  * The three instruction pages of an arm: [{ heading?, paragraphs }].
  * @param {'vision'|'touch'|'breath'|'vision_hold'} arm
  * @param {number} n  pulses per round, lead-in included
  * @param {{ grow: { label }, shrink: { label } }} keys  config.keys
+ * @param {'prolific'|'pool'} [platform]  the step setting's platform; the plain step has none ('prolific')
  */
-export function instructionPages(arm, n, keys) {
+export function instructionPages(arm, n, keys, platform = 'prolific') {
+  const moves = PULSE_WORDS[platform]
+  if (!moves) throw new Error(`instructionPages: unknown platform ${JSON.stringify(platform)}`)
   const welcome = {
     heading: 'Welcome to the Sensory Attention Task',
     paragraphs: [
-      `In this task you will see a circle grow and shrink ${n} times in a row. You will be judging whether things are speeding up, slowing down, or staying the same.`,
+      `In this task you will see a circle ${moves} ${n} times in a row. You will be judging whether things are speeding up, slowing down, or staying the same.`,
     ],
   }
   if (!['vision', 'breath', 'touch', 'vision_hold'].includes(arm)) throw new Error(`instructionPages: unknown arm ${JSON.stringify(arm)}`)
   const doing = doSentences(arm, keys)
-  const pulses = `In the task, you will see a circle that “pulses”: it will grow and shrink ${n} times in a row.`
+  const pulses = `In the task, you will see a circle that “pulses”: it will ${moves} ${n} times in a row.`
   const arms = {
     vision: [
       pulses,
@@ -121,8 +129,9 @@ export const READY = 'That’s the end of the practice. In the task, the changes
 export function pacerReminder(arm, keys) {
   if (arm === 'vision') return 'Just watch the circle.'
   const K = cap(keys.grow.label), Ks = cap(keys.shrink.label)
-  // vision_hold (Stage E, DRAFT, needs Norm): the breath cue with the circle in place of the breath
-  if (arm === 'vision_hold') return `Hold ${K} as the circle grows, ${Ks} as the circle shrinks`
+  // vision_hold (Stage E): the breath cue with the circle in place of the breath; "expands", the pool study's word
+  // (Norm, 2026-12-02; the arm runs only in the pool study)
+  if (arm === 'vision_hold') return `Hold ${K} as the circle expands, ${Ks} as the circle shrinks`
   return arm === 'breath'
     ? `Hold ${K} as you breathe in, ${Ks} as you breathe out`
     : `Hold ${K} while the circle grows, ${Ks} while the circle shrinks`

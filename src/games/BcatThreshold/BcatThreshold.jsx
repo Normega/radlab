@@ -373,7 +373,7 @@ export default function BcatThreshold({
       const framesP = sim ? Promise.resolve(null) : measureFramePeriod().then(p => { framePeriod = p; return p })
       if (!sim) {
         const st = cfg.engine.stimulus
-        const pages = instructionPages(arm, Number(st.n_lead_in_pulses) + Number(st.n_pulses), cfg.keys)
+        const pages = instructionPages(arm, Number(st.n_lead_in_pulses) + Number(st.n_pulses), cfg.keys, stepSetting?.platform)
         for (let i = 0; i < pages.length; i++) {
           await page({ id: `instructions_${i + 1}`, counter: `${i + 1} / ${pages.length}`, ...pages[i] })
         }
