@@ -1,0 +1,255 @@
+/* BCAT threshold task. Scoped to .bt. Site tokens only (src/index.css): ground --bg, cards --bgc, text --tx and
+   --tx2, buttons --pkd (hover --pkdd), the circle --pk. Type 12/14/16/20/28; radius 24 buttons, 12 cards;
+   spacing 4/8/16/24/32/40/48/64. */
+
+.bt {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--tx);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.bt *, .bt *::before, .bt *::after { box-sizing: border-box; }
+
+.bt-wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 16px 64px;
+}
+
+.bt-card {
+  background: var(--bgc);
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  padding: 32px;
+}
+
+.bt-card h2 {
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.25;
+  margin: 0 0 16px;
+}
+
+.bt-card h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 24px 0 8px;
+}
+
+.bt-card p { margin: 0 0 16px; }
+
+.bt-counter {
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tx2);
+  margin: 0 0 8px;
+}
+
+.bt-key {
+  display: inline-block;
+  font-family: 'Space Mono', monospace;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 0 8px;
+  margin: 0 4px;
+  border: 1px solid var(--bds);
+  border-bottom-width: 2px;
+  border-radius: 12px;
+  background: var(--bgc);
+  color: var(--tx);
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+.bt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.bt-hint { font-size: 14px; color: var(--tx2); margin: 0; }
+
+.bt-btn {
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  border: none;
+  border-radius: 24px;
+  padding: 8px 24px;
+  background: var(--pkd);
+  color: var(--bgc);
+  cursor: pointer;
+}
+.bt-btn:hover { background: var(--pkdd); }
+.bt-btn:focus-visible { outline: 2px solid var(--pkd); outline-offset: 4px; }
+.bt-btn.quiet { background: var(--bgc); color: var(--tx); border: 1px solid var(--bds); }
+.bt-btn.quiet:hover { background: var(--bgp); }
+.bt-btn[aria-pressed="true"] { background: var(--pkd); color: var(--bgc); border-color: var(--pkd); }
+
+.bt-err { color: var(--err-tx); }
+
+/* the trial screen: circle, one cue line, the question picture. Nothing else. */
+.bt-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg);
+  overflow: hidden;
+  cursor: none;
+}
+.bt-stage[hidden] { display: none; }
+
+.bt-circle-wrap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.bt-circle {
+  border-radius: 50%;
+  background: var(--pk);
+  will-change: transform;
+}
+
+.bt-cue {
+  position: absolute;
+  top: 48px;
+  left: 16px;
+  right: 16px;
+  margin: 0;
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--tx);
+}
+
+.bt-question {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 5vh + 24px);
+  transform: translateX(-50%);
+  visibility: hidden;
+}
+.bt-answer { text-align: center; color: var(--tx); }
+.bt-answer-q {
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-size: 28px;
+  line-height: 1.25;
+  margin: 0 0 24px;
+}
+.bt-answer-row { display: flex; justify-content: center; gap: 64px; }
+.bt-answer-opt { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 96px; flex: none; font-weight: 600; }
+.bt-answer-icon { display: block; width: 72px; height: 48px; color: var(--pkd); }
+.bt-answer-opt .bt-key { display: flex; align-items: center; height: 32px; padding: 0 16px; margin: 0; }
+.bt-arrow { display: block; width: 16px; height: 16px; }
+/* The panel starts 24px below the still circle (top: 50% + 5vh + 24px), so it has 45vh - 24px. A window on an
+   800 x 500 screen can be about 420px tall once the browser's bars are drawn: there the full panel (about
+   180px) would run off the bottom, so short windows get a compact one (about 130px). */
+@media (max-height: 540px) {
+  .bt-answer-q { font-size: 20px; margin-bottom: 16px; }
+  .bt-answer-opt { gap: 4px; }
+  .bt-answer-icon { width: 48px; height: 32px; }
+  .bt-answer-opt .bt-key { height: 24px; }
+}
+
+/* preview only */
+.bt-choice { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.bt-readout {
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--tx2);
+  background: var(--bgp);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 0 0 16px;
+  white-space: pre-wrap;
+}
+
+/* Part B: the rating screen, in the question's place under the still circle. The stage hides the pointer; the
+   rating needs it. No marker until a value is placed (rating.js). */
+.bt-rating {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 5vh + 24px);
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px));
+  text-align: center;
+  color: var(--tx);
+  cursor: default;
+}
+.bt-rating-q {
+  font-family: 'DM Serif Display', Georgia, serif;
+  font-size: 28px;
+  line-height: 1.25;
+  margin: 0 0 24px;
+}
+.bt-rating-scale { margin: 0 auto; width: 100%; }
+.bt-rating-line {
+  position: relative;
+  height: 48px;
+  margin: 0 16px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.bt-rating-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 12px;
+  background: var(--bds);
+}
+.bt-rating-marker {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: var(--pkd);
+  pointer-events: none;
+}
+.bt-rating-points { display: flex; justify-content: space-between; gap: 8px; margin: 0 16px; user-select: none; }
+.bt-rating-point {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--bds);
+  border-radius: 24px;
+  background: var(--bgc);
+  color: var(--tx);
+  font-family: 'Space Mono', monospace;
+  font-size: 16px;
+  cursor: pointer;
+}
+.bt-rating-point.on { background: var(--pkd); border-color: var(--pkd); color: var(--bgc); }
+.bt-rating-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--tx2);
+}
+.bt-rating-actions { justify-content: center; margin-top: 24px; }
+.bt-btn:disabled, .bt-btn:disabled:hover { background: var(--bds); color: var(--tx2); cursor: default; }
+@media (max-height: 540px) {
+  .bt-rating-q { font-size: 20px; margin-bottom: 16px; }
+  .bt-rating-actions { margin-top: 16px; }
+}

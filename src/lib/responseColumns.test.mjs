@@ -15,7 +15,11 @@
 // These checks pin that idea down on the export side; the trigger side is
 // pinned by 20260910_dedupe_by_step_index.sql.
 
-import { repeatedSubcatsFromSteps, administrationSuffix, vasRepeats, vasCellValue } from './responseColumns.js'
+import { repeatedSubcatsFromSteps, administrationSuffix, vasRepeats, vasCellValue,
+  usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 let pass = 0, fail = 0
 function check(name, cond) {
@@ -150,6 +154,46 @@ check('vasRepeats tolerates a missing set', !vasRepeats(null, 'calm', 'pre_ratin
 check('a declined rating exports as pna', vasCellValue({ value: null, declined: true }) === 'pna')
 check('an ordinary rating exports its value', vasCellValue({ value: 4, declined: false }) === 4)
 check('a row from before the declined column exports its value', vasCellValue({ value: 2 }) === 2)
+
+// ── Questionnaire answer columns: the full-id opt-in (Stage E, 2026-12-01) ──────
+// The default must be exactly what studyExport.js did before the opt-in: the
+// two inline expressions it used are copied here verbatim and compared key by key.
+const oldAnswer = rawKey => { const cleanKey = rawKey.replace(/^item_/, ''); const m = cleanKey.match(/(\d+)$/); return m ? m[1] : cleanKey }
+const oldPosition = item => { const im = item.replace(/^item_/, '').match(/(\d+)$/); return im ? im[1] : item }
+const KEYS = ['sf2b_03', 'sfr_03', 'sfr_attn_disagree', 'item_7', 'item_q', 'gad7_1', 'maia_12', 'phq_10', 'q', 'item_', '3', 'attn_check_2b', 'sfr_11']
+check('default answer columns are unchanged, key by key', KEYS.every(k => questionnaireItemSuffix(k) === oldAnswer(k)))
+check('default position columns are unchanged, key by key', KEYS.every(k => questionnairePositionSuffix(k) === oldPosition(k)))
+check('fullId: false is the default', KEYS.every(k => questionnaireItemSuffix(k, { fullId: false }) === oldAnswer(k)))
+check('the clash the opt-in exists for: by default sf2b_03 and sfr_03 share _03',
+  questionnaireItemSuffix('sf2b_03') === '03' && questionnaireItemSuffix('sfr_03') === '03')
+check('opted in: the full id, item_ dropped',
+  questionnaireItemSuffix('sfr_03', { fullId: true }) === 'sfr_03' && questionnaireItemSuffix('item_7', { fullId: true }) === '7'
+  && questionnaireItemSuffix('sfr_attn_disagree', { fullId: true }) === 'sfr_attn_disagree')
+check('opted in: positions by the full id too', questionnairePositionSuffix('sfr_12', { fullId: true }) === 'sfr_12')
+check('the opt-in is the one key, with the one value',
+  usesFullIdColumns({ export_columns: 'full_id' }) && !usesFullIdColumns({ export_columns: 'number' })
+  && !usesFullIdColumns({}) && !usesFullIdColumns(null) && !usesFullIdColumns(undefined) && !usesFullIdColumns('full_id'))
+// Every questionnaire definition in this repo (seeds and build-script outputs) keeps the default.
+{
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+  const defs = []
+  const walk = d => {
+    for (const name of readdirSync(d)) {
+      if (name === 'node_modules' || name.startsWith('.') || name === 'dist') continue
+      const f = join(d, name)
+      if (statSync(f).isDirectory()) walk(f)
+      else if (name.endsWith('.json')) {
+        let j = null
+        try { j = JSON.parse(readFileSync(f, 'utf8')) } catch { continue }
+        if (j && typeof j === 'object' && !Array.isArray(j) && typeof j.questionnaire_type === 'string') defs.push([f, j])
+      }
+    }
+  }
+  for (const d of ['scripts', 'src', 'supabase', 'public']) { try { walk(join(root, d)) } catch { /* absent */ } }
+  check(`definitions found in the repo (${defs.length})`, defs.length > 0)
+  const opted = defs.filter(([, j]) => usesFullIdColumns(j)).map(([f]) => f)
+  check(`no existing definition opts in (${opted.join(', ') || 'none'})`, opted.length === 0)
+}
 
 console.log(`# response column naming: ${pass}/${pass + fail} checks passed`)
 if (fail) process.exit(1)

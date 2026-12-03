@@ -78,3 +78,42 @@ export function vasRepeats(repeatedSubcats, rawSlug, packageSlug) {
   if (repeatedSubcats.has(`vas_${rawSlug}`)) return true
   return !!packageSlug && repeatedSubcats.has(`vas_pkg_${packageSlug}`)
 }
+
+// ── Questionnaire answer columns: the trailing number, or (opt-in) the full id ──
+//
+// By default a questionnaire's answer column is named by the trailing number of
+// the statement id (`sf2b_03` -> `<prefix>_03`, `item_7` -> `<prefix>_7`), and an
+// id with no trailing number by the id itself. Two ids that end in the same
+// number then share a column, and the second lands in `_03_r2` (exportIntegrity).
+//
+// A form may opt in to columns named by the FULL statement id, by putting
+//   "export_columns": "full_id"
+// in its definition (questionnaires.definition). Only that form changes; every
+// form without the key is named exactly as before (responseColumns.test.mjs). The
+// `item_` prefix is dropped either way. First used by the BCAT pool study's
+// sense foraging candidates form (Stage E, 2026-12-01), whose ids sfr_03, sfr_11
+// and sfr_12 would otherwise clash with sf2b-scale's numbers in a reader's eye.
+export const FULL_ID_COLUMNS = 'full_id'
+
+export function usesFullIdColumns(definition) {
+  return !!definition && typeof definition === 'object' && definition.export_columns === FULL_ID_COLUMNS
+}
+
+// The column suffix for one answer (`<prefix>_<suffix>`): `rawKey` is the key in
+// responses. Default: exactly what studyExport.js did before the opt-in existed.
+export function questionnaireItemSuffix(rawKey, { fullId = false } = {}) {
+  const cleanKey = String(rawKey).replace(/^item_/, '')
+  if (fullId) return cleanKey
+  const m = cleanKey.match(/(\d+)$/)
+  return m ? m[1] : cleanKey
+}
+
+// The suffix of the position column for one item of `_order.positions`
+// (`<prefix>_pos_<suffix>`). Default: exactly as before (an id with no trailing
+// number keeps its `item_` prefix, as it always did there).
+export function questionnairePositionSuffix(item, { fullId = false } = {}) {
+  const clean = String(item).replace(/^item_/, '')
+  if (fullId) return clean
+  const im = clean.match(/(\d+)$/)
+  return im ? im[1] : item
+}

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import AptitudeSuite from '../../games/AptitudeSuite/AptitudeSuite'
 import BreathBelt    from '../../games/BreathBelt/BreathBelt'
 import ColorMax      from '../../games/ColorMax/ColorMax'
@@ -8,8 +9,15 @@ import StillWater    from '../../games/StillWater/StillWater'
 import WordMax       from '../../games/WordMax/WordMax'
 import { usePhysioContext } from './PhysioContext'
 
+// Lazy: the task and its engine load only when a session reaches this step.
+const BcatThreshold = lazy(() => import('../../games/BcatThreshold/BcatThreshold'))
+// The same step with a study's fixed setting (BcatThreshold/stepSettings.js): a game step has no per-step config
+const BcatThresholdAbPool = lazy(() => import('../../games/BcatThreshold/BcatThresholdAbPool'))
+
 const GAME_COMPONENTS = {
   aptitude_suite: AptitudeSuite,
+  bcat_threshold: BcatThreshold,
+  bcat_threshold_ab_pool: BcatThresholdAbPool,
   breath_belt:    BreathBelt,
   color_max:      ColorMax,
   foggy_valleys_1: FoggyValleysFirst,
@@ -38,18 +46,21 @@ export default function GameStepWrapper({ slug, enrollment, scheduleId = null, o
   const physioProps = PHYSIO_AWARE_SLUGS.has(slug) ? { physio: physio ?? null } : {}
 
   return (
-    <GameComponent
-      studyMode
-      userId={enrollment.profile_id ?? enrollment.user_id}
-      studyId={enrollment.studies?.id ?? enrollment.study_id}
-      externalId={enrollment.external_id}
-      scheduleId={scheduleId}
-      onSessionComplete={result => onComplete({ game_slug: slug, ...result })}
-      supabaseClient={supabaseClient}
-      isSimMode={isSimMode}
-      assignments={assignments}
-      {...physioProps}
-    />
+    <Suspense fallback={null}>
+      <GameComponent
+        studyMode
+        userId={enrollment.profile_id ?? enrollment.user_id}
+        studyId={enrollment.studies?.id ?? enrollment.study_id}
+        externalId={enrollment.external_id}
+        enrollmentId={enrollment.id ?? null}
+        scheduleId={scheduleId}
+        onSessionComplete={result => onComplete({ game_slug: slug, ...result })}
+        supabaseClient={supabaseClient}
+        isSimMode={isSimMode}
+        assignments={assignments}
+        {...physioProps}
+      />
+    </Suspense>
   )
 }
 
