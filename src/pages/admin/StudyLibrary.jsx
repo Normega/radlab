@@ -11,7 +11,7 @@ function useStudies() {
       // Every enrolment on the platform, paged: one capped read here showed
       // CHM135 as 416 enrolled out of 1,237 (fetchAllRows.js).
       const [studiesRes, enrollments] = await Promise.all([
-        supabase.from('studies').select('id, name, created_at, delivery_mode').order('created_at', { ascending: false }),
+        supabase.from('studies').select('id, name, created_at, delivery_mode, active, archived_at').order('created_at', { ascending: false }),
         fetchAllRows(() => supabase.from('study_enrollments').select('id, study_id').neq('status', 'withdrawn')),
       ])
       if (studiesRes.error) throw studiesRes.error
@@ -41,6 +41,26 @@ function useDeleteStudy() {
   })
 }
 
+// Archiving only hides a study; it never stops one. Only a study that is already
+// off (active = false) can be archived, and the database enforces it
+// (CHECK studies_archived_must_be_inactive, 20261203_studies_archived_at.sql).
+function useSetArchived() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, archive }) => {
+      const { error } = await supabase
+        .from('studies')
+        .update({ archived_at: archive ? new Date().toISOString() : null })
+        .eq('id', id)
+      if (error) {
+        if (error.code === '23514') throw new Error('Turn the study off (Edit → Active) before archiving it.')
+        throw error
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['studies-list'] }),
+  })
+}
+
 function useDuplicateStudy() {
   const qc = useQueryClient()
   return useMutation({
@@ -58,19 +78,38 @@ export default function StudyLibrary() {
   const { data: studies, isLoading } = useStudies()
   const deleteStudy = useDeleteStudy()
   const duplicateStudy = useDuplicateStudy()
+  const setArchived = useSetArchived()
+  const [showArchived, setShowArchived] = useState(false)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [pendingDuplicate, setPendingDuplicate] = useState(null)
   const [duplicateName, setDuplicateName] = useState('')
+
+  const archivedCount = (studies ?? []).filter(s => s.archived_at).length
+  const visible = (studies ?? []).filter(s => showArchived ? !!s.archived_at : !s.archived_at)
 
   return (
     <div>
       <div style={S.header}>
         <div>
           <h1 style={S.h1}>Studies</h1>
-          <p style={S.sub}>Active research using your protocols.</p>
+          <p style={S.sub}>
+            {showArchived ? 'Archived studies. Unarchive one to bring it back to the list.' : 'Active research using your protocols.'}
+          </p>
         </div>
         <Link to="/admin/studies/new" style={S.btnPrimary}>+ New Study</Link>
       </div>
+
+      {!isLoading && archivedCount > 0 && (
+        <div style={S.viewBar}>
+          <button style={S.viewToggle} onClick={() => setShowArchived(v => !v)}>
+            {showArchived ? '← Back to studies' : `Show archived (${archivedCount})`}
+          </button>
+        </div>
+      )}
+
+      {setArchived.isError && (
+        <p style={S.pageError}>{setArchived.error.message}</p>
+      )}
 
       {isLoading ? (
         <p style={S.muted}>Loading…</p>
@@ -80,24 +119,29 @@ export default function StudyLibrary() {
           <p style={S.emptyHint}>A study enrolls participants into a protocol.</p>
           <Link to="/admin/studies/new" style={S.btnPrimary}>Launch your first one →</Link>
         </div>
+      ) : !visible.length ? (
+        <p style={S.muted}>{showArchived ? 'No archived studies.' : 'Every study is archived.'}</p>
       ) : (
         <div style={S.tableWrap}>
           <table style={S.table}>
             <thead>
               <tr>
-                {['Study', 'Type', 'Participants', 'Created', 'Actions'].map(h => (
+                {['Study', 'Type', 'Status', 'Participants', 'Created', 'Actions'].map(h => (
                   <th key={h} style={S.th}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {studies.map(s => (
+              {visible.map(s => (
                 <tr key={s.id} style={S.tr}>
                   <td style={S.td}>
                     <span style={S.label}>{s.name}</span>
                   </td>
                   <td style={S.td}>
                     <DeliveryBadge mode={s.deliveryMode} />
+                  </td>
+                  <td style={S.td}>
+                    <StatusBadge study={s} />
                   </td>
                   <td style={S.td}>
                     <Chip>{s.participantCount}</Chip>
@@ -112,6 +156,30 @@ export default function StudyLibrary() {
                       >
                         Duplicate
                       </button>
+                      {s.archived_at ? (
+                        <button
+                          style={S.actionBtn}
+                          disabled={setArchived.isPending}
+                          onClick={() => setArchived.mutate({ id: s.id, archive: false })}
+                        >
+                          Unarchive
+                        </button>
+                      ) : s.active ? (
+                        <span
+                          style={S.actionBtnDisabled}
+                          title="This study is still on. Turn it off (Edit → Active) before archiving: archiving hides a study, it does not stop one."
+                        >
+                          Archive
+                        </span>
+                      ) : (
+                        <button
+                          style={S.actionBtn}
+                          disabled={setArchived.isPending}
+                          onClick={() => setArchived.mutate({ id: s.id, archive: true })}
+                        >
+                          Archive
+                        </button>
+                      )}
                       <button onClick={() => setPendingDelete(s)} style={S.deleteBtn}>Delete</button>
                     </div>
                   </td>
@@ -205,6 +273,20 @@ function DeliveryBadge({ mode }) {
   )
 }
 
+function StatusBadge({ study }) {
+  // Tokens only (/brand): on = the brand pink chip, off and archived stay grey.
+  const c = study.archived_at
+    ? { label: 'archived', bg: 'var(--bgp)', color: 'var(--tx3)' }
+    : study.active
+      ? { label: 'on', bg: 'var(--pkb)', color: 'var(--pkd)' }
+      : { label: 'off', bg: 'var(--bgp)', color: 'var(--tx2)' }
+  return (
+    <span style={{ fontFamily: '"Space Mono",monospace', fontSize: 12, background: c.bg, color: c.color, borderRadius: 12, padding: '4px 8px', whiteSpace: 'nowrap' }}>
+      {c.label}
+    </span>
+  )
+}
+
 function Chip({ children }) {
   return <span style={{ fontFamily: '"Space Mono",monospace', fontSize: 12, background: 'var(--pkb)', color: 'var(--pkd)', borderRadius: 6, padding: '2px 7px' }}>{children}</span>
 }
@@ -222,7 +304,6 @@ const S = {
   label: { fontFamily: '"DM Sans",system-ui,sans-serif', fontSize: 14, fontWeight: 600, color: 'var(--tx)' },
   proto: { fontSize: 14, color: 'var(--tx2)', fontFamily: '"DM Sans",system-ui,sans-serif' },
   pct: { fontFamily: '"Space Mono",monospace', fontSize: 12, color: 'var(--tx)' },
-  archivedBadge: { display: 'inline-block', marginLeft: 8, fontFamily: '"Space Mono",monospace', fontSize: 12, background: '#f4f4f5', color: 'var(--tx3)', borderRadius: 6, padding: '2px 6px' },
   inPersonBadge: { display: 'inline-block', marginLeft: 8, fontFamily: '"Space Mono",monospace', fontSize: 12, background: '#fdf2f8', color: 'var(--pkd)', borderRadius: 6, padding: '2px 6px' },
   empty: { textAlign: 'center', padding: '48px 0' },
   emptyText: { fontFamily: '"DM Serif Display",Georgia,serif', fontSize: 28, color: 'var(--tx)', margin: '0 0 8px' },
@@ -234,6 +315,10 @@ const S = {
   td: { padding: '12px 16px', verticalAlign: 'middle' },
   actions: { display: 'flex', gap: 10, alignItems: 'center' },
   actionBtn: { background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'var(--tx2)', padding: 0, textDecoration: 'none', fontFamily: '"DM Sans",system-ui,sans-serif' },
+  actionBtnDisabled: { fontSize: 14, color: 'var(--tx3)', opacity: 0.5, cursor: 'not-allowed', fontFamily: '"DM Sans",system-ui,sans-serif' },
+  viewBar: { display: 'flex', justifyContent: 'flex-end', margin: '0 0 16px' },
+  viewToggle: { background: 'none', border: '1px solid var(--bd)', borderRadius: 24, padding: '4px 16px', fontSize: 12, cursor: 'pointer', color: 'var(--tx2)', fontFamily: '"DM Sans",system-ui,sans-serif' },
+  pageError: { fontSize: 14, color: 'var(--err-tx)', margin: '0 0 16px', fontFamily: '"DM Sans",system-ui,sans-serif' },
   deleteBtn: { background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: '#c0392b', padding: 0, fontFamily: '"DM Sans",system-ui,sans-serif' },
   btnPrimary: { display: 'inline-block', background: 'var(--pkd)', color: '#fff', border: 'none', borderRadius: 9, padding: '9px 18px', fontSize: 14, fontWeight: 600, cursor: 'pointer', textDecoration: 'none', fontFamily: '"DM Sans",system-ui,sans-serif', whiteSpace: 'nowrap' },
   overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },

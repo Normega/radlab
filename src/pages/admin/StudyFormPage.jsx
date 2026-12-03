@@ -42,7 +42,7 @@ function useStudy(id) {
       const { data, error } = await supabase
         .from('studies')
         .select(`
-          id, name, delivery_mode, active,
+          id, name, delivery_mode, active, archived_at,
           allow_restart, reminders_enabled, reminder_interval_days, reminder_max,
           email_subject, email_body, design_graph, assignment_slots
         `)
@@ -493,23 +493,30 @@ export default function StudyFormPage() {
         {/* Active toggle */}
         <div style={S.fieldGroup}>
           <div style={S.toggleRow}>
-            <Toggle on={active} onChange={setActive} />
+            <Toggle on={active} onChange={setActive} disabled={!!existing?.archived_at} />
             <span style={S.toggleLabel}>Active</span>
           </div>
+          {existing?.archived_at && (
+            <p style={S.muted}>
+              This study is archived, so it stays off. Unarchive it on the Studies list before turning it on.
+            </p>
+          )}
         </div>
       </div>
     </div>
   )
 }
 
-function Toggle({ on, onChange }) {
+function Toggle({ on, onChange, disabled = false }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      disabled={disabled}
       style={{
-        width: 38, height: 22, borderRadius: 11, border: 'none', cursor: 'pointer',
+        width: 38, height: 22, borderRadius: 11, border: 'none', cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.5 : 1,
         background: on ? 'var(--pk)' : '#d1d5db',
         position: 'relative', transition: 'background 0.2s', flexShrink: 0,
       }}
