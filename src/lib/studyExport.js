@@ -25,7 +25,7 @@
 
 import { supabase } from './supabase'
 import { repeatedSubcatsFromSteps, administrationSuffix, vasRepeats, vasCellValue,
-  usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
+  repeatedVasScalesFromRows, vasPhaseOf, usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
 import { splitResubmissions, createRepeatNamer, putCell } from './exportIntegrity.js'
 import { instrumentColumns } from './instrumentColumns'
 import { CREDIT_ONLY, partitionCreditOnly, scheduleIdsForEnrollments, dropExcludedRows } from './creditOnlyExport.js'
@@ -880,6 +880,12 @@ function vasWideByProfile(vasRows, scaleSlugById, ctx, tools) {
   })
   noteOmitted(tools, 'vas_responses', omitted, r => r.user_id)
   const stepless = {}
+  // Scales rated at several steps of one session through different packages
+  // (each package used once) are repeated too; counted on this study's rows only.
+  const rawSlugOf = r => scaleSlugById.get(r.scale_id) ?? r.scale_id ?? 'unknown'
+  const repeatedScales = repeatedVasScalesFromRows(
+    scheduledRows.filter(r => r.schedule_id && ctx?.scheduleById?.get(r.schedule_id)),
+    { scaleOf: rawSlugOf, phaseOf: r => vasPhaseOf(r.package_slug) })
 
   for (const r of scheduledRows) {
     const pid = r.user_id
@@ -888,10 +894,9 @@ function vasWideByProfile(vasRows, scaleSlugById, ctx, tools) {
     if (r.schedule_id && !sched) continue          // belongs to another study
     if (!sched) { unscheduled.push(r); continue }  // pre-WP-L1 row, handled below
 
-    const rawSlug = scaleSlugById.get(r.scale_id) ?? r.scale_id ?? 'unknown'
+    const rawSlug = rawSlugOf(r)
     const slug  = normalizeSlug(rawSlug)
-    const pkg   = String(r.package_slug ?? '')
-    const phase = pkg.includes('pre') ? '_pre' : pkg.includes('post') ? '_post' : ''
+    const phase = vasPhaseOf(r.package_slug)
 
     // A scale asked more than once in one session (Sandy Study 3 asks stress at
     // three points of a single sitting) has the SAME day, package and schedule
@@ -899,7 +904,7 @@ function vasWideByProfile(vasRows, scaleSlugById, ctx, tools) {
     // only the last. The step is the within-session coordinate that separates
     // them, and it is a protocol position — every participant's step 19 is the
     // same moment — not an occurrence count that drifts when someone drops out.
-    const repeats = vasRepeats(ctx?.repeatedSubcats, rawSlug, r.package_slug)
+    const repeats = vasRepeats(ctx?.repeatedSubcats, rawSlug, r.package_slug, repeatedScales, phase)
     // Ordinal is only consulted when the step is unknown; counted per
     // participant/scale/day so the fallback markers stay distinct.
     const k = `${pid}\u0000${slug}${phase}\u0000${sched.study_day}`

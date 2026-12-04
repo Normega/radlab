@@ -72,11 +72,43 @@ export function vasCellValue(r) {
 
 // Does this study repeat the scale behind a vas_responses row within a session?
 // A scale reaches a participant either on its own step (`vas_<slug>`) or inside
-// a package step (`vas_pkg_<slug>`), and either can be the repeated one.
-export function vasRepeats(repeatedSubcats, rawSlug, packageSlug) {
+// a package step (`vas_pkg_<slug>`), and either can be the repeated one. It can
+// also be spread over several packages, each used once (Sandy Study 4 asks stress
+// in `s4_ratings` twice but in `s4_ratings_end` once, 2026-12-04): `repeatedScales`
+// (from repeatedVasScalesFromRows) catches that, keyed `<scale>\0<phase>`.
+export function vasRepeats(repeatedSubcats, rawSlug, packageSlug, repeatedScales = null, phase = '') {
+  if (repeatedScales?.has(`${rawSlug}\u0000${phase}`)) return true
   if (!repeatedSubcats) return false
   if (repeatedSubcats.has(`vas_${rawSlug}`)) return true
   return !!packageSlug && repeatedSubcats.has(`vas_pkg_${packageSlug}`)
+}
+
+// Scales this study rates at more than one step of a single session, within one
+// phase (pre / post / none), whatever packages carried them. Without it, a scale
+// asked once in each of two different packages fell back to the session's day
+// name alone, and the two ratings shared one column. Only rows with a recorded
+// step count: a row without one cannot be shown to be a different moment, and
+// counting it would rename a legacy study's columns on a guess. Decided per study,
+// like repeatedSubcatsFromSteps.
+export function repeatedVasScalesFromRows(rows, { scaleOf, phaseOf }) {
+  const steps = new Map()
+  for (const r of rows ?? []) {
+    if (!r?.schedule_id || r.step_index == null) continue
+    const sk = `${scaleOf(r)}\u0000${phaseOf(r)}`
+    const k = `${r.schedule_id}\u0000${sk}`
+    let s = steps.get(k)
+    if (!s) steps.set(k, s = { sk, set: new Set() })
+    s.set.add(r.step_index)
+  }
+  const out = new Set()
+  for (const { sk, set } of steps.values()) if (set.size > 1) out.add(sk)
+  return out
+}
+
+// The phase a package's ratings belong to, read off its slug (WP-L1).
+export const vasPhaseOf = packageSlug => {
+  const pkg = String(packageSlug ?? '')
+  return pkg.includes('pre') ? '_pre' : pkg.includes('post') ? '_post' : ''
 }
 
 // ── Questionnaire answer columns: the trailing number, or (opt-in) the full id ──

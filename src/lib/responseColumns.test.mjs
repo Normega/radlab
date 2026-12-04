@@ -16,7 +16,7 @@
 // pinned by 20260910_dedupe_by_step_index.sql.
 
 import { repeatedSubcatsFromSteps, administrationSuffix, vasRepeats, vasCellValue,
-  usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
+  repeatedVasScalesFromRows, vasPhaseOf, usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -147,6 +147,32 @@ check('a scale inside a repeated package step counts as repeated',
 check('the same scale outside that package does not',
   !vasRepeats(pkgSteps, 'calm', null))
 check('vasRepeats tolerates a missing set', !vasRepeats(null, 'calm', 'pre_ratings'))
+
+// ── A scale spread over several packages, each used once (Sandy Study 4, 2026-12-04) ──
+// Stress is in `s4_ratings` (steps 4, 11) and `s4_ratings_end` (step 26). The end
+// package is used once, so the package rule alone gave its stress no step suffix.
+{
+  const rows = [
+    { schedule_id: 'sch1', scale: 'stress_slider', pkg: 's4_ratings', step_index: 4 },
+    { schedule_id: 'sch1', scale: 'stress_slider', pkg: 's4_ratings_end', step_index: 26 },
+    { schedule_id: 'sch1', scale: 'mood', pkg: 'liliana_pre_ratings', step_index: 2 },
+    { schedule_id: 'sch1', scale: 'mood', pkg: 'liliana_post_ratings', step_index: 9 },
+    { schedule_id: 'sch2', scale: 'sleep', pkg: 'a', step_index: null },
+    { schedule_id: 'sch2', scale: 'sleep', pkg: 'b', step_index: null },
+    { schedule_id: 'sch3', scale: 'focus', pkg: 'a', step_index: 5 },
+    { schedule_id: 'sch3', scale: 'focus', pkg: 'a', step_index: 5 },
+  ]
+  const opts = { scaleOf: r => r.scale, phaseOf: r => vasPhaseOf(r.pkg) }
+  const rep = repeatedVasScalesFromRows(rows, opts)
+  check('a scale at two steps through two packages counts as repeated',
+    vasRepeats(new Set(), 'stress_slider', 's4_ratings_end', rep, ''))
+  check('pre and post are separate phases, so one each is not repeated (Liliana names unchanged)',
+    !rep.has('mood\u0000_pre') && !rep.has('mood\u0000_post'))
+  check('rows without a step never make a scale repeated', !rep.has('sleep\u0000'))
+  check('the same step logged twice is one administration', !rep.has('focus\u0000'))
+  check('vasPhaseOf reads pre / post / none off the package slug',
+    vasPhaseOf('x_pre_y') === '_pre' && vasPhaseOf('post') === '_post' && vasPhaseOf(null) === '')
+}
 
 // ── A declined rating (20261013_rating_prefer_not_to_answer) ─────────────────
 // It has no value, and must export as 'pna' (the questionnaire code), never as
