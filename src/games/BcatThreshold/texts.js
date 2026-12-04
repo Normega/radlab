@@ -181,7 +181,7 @@ export const ANSWER_PICTURE_ALT = 'Did you sense a change? Left arrow: slower. U
 
 // ── Stage C: the break, the practice gate and the time limit (Norm, 2026-11-19) ──
 // The test build had no break page, no practice gate and no time limit. Sources, sentence by sentence:
-//   BREAK                    NEW.
+//   BREAK                    NEW. The pool study's (breakPageFor) adds "the first part" (2026-12-03).
 //   PRACTICE_RETRY           first sentence NEW; then the arm's key instruction, armReminderPage (instruction-page
 //                            sentences, word for word, as the compliance page uses them). The pool study puts one more NEW
 //                            sentence first, PRACTICE_RETRY_WHY (2026-12-03).
@@ -197,6 +197,17 @@ const PRACTICE_RETRY_WHY = 'You did not hold the keys in time with the circle cl
 
 export const BREAK = {
   paragraphs: ['You are halfway through. Take a break if you like, and continue when you are ready.'],
+}
+
+/**
+ * The break page halfway through the adaptive trials. In the pool study the session has a second part after them,
+ * so its page says "the first part" (Norm, 2026-12-03); every other step keeps BREAK word for word.
+ * @param {'prolific'|'pool'} [platform]  the step setting's platform; the plain step has none ('prolific')
+ */
+export function breakPageFor(platform = 'prolific') {
+  if (!PLATFORM_WORDS.includes(platform)) throw new Error(`breakPageFor: unknown platform ${JSON.stringify(platform)}`)
+  if (platform !== 'pool') return BREAK
+  return { paragraphs: ['You are halfway through the first part. Take a break if you like, and continue when you are ready.'] }
 }
 
 /**
@@ -238,7 +249,8 @@ const CLOSE_WINDOW = 'Please just close the browser window to exit.'
 
 /** The page that ends the session early for a result status, in the study's recruitment platform's wording, or null. */
 export function endPage(status, platform = 'prolific') {
-  const page = { practice_failed: PRACTICE_FAILED, timed_out: TIME_LIMIT, engine_changed: ENGINE_CHANGED, interruption_cap: INTERRUPTION_CAP }[status]
+  const page = { practice_failed: PRACTICE_FAILED, timed_out: TIME_LIMIT, engine_changed: ENGINE_CHANGED, interruption_cap: INTERRUPTION_CAP,
+    chain_broken: CHAIN_BROKEN }[status]
   if (!page) return null
   if (platform !== 'pool') return page
   return { paragraphs: page.paragraphs.map(p => (p === RETURN_ON_PROLIFIC ? CLOSE_WINDOW : p)) }
@@ -258,10 +270,11 @@ export const DONE = {
   paragraphs: ['You have finished this part of the study.'],
 }
 
-// Device check (the test build's wording, app.js deviceProblem)
+// Device check (the test build's wording, app.js deviceProblem). small_screen's second sentence is NEW (pre-launch
+// review, 2026-12-03): a laptop whose display scaling or zoom makes the screen read as under 800 x 500 can often fix it.
 export const DEVICE = {
   mobile: 'This study needs a desktop or laptop computer with a physical keyboard. It cannot be done on a phone or tablet.',
-  small_screen: 'This study needs a screen of at least 800 × 500 pixels.',
+  small_screen: 'This study needs a screen of at least 800 × 500 pixels. On a laptop or desktop computer, try zooming out in your browser or lowering the display scaling in your computer’s settings, then reload this page.',
 }
 
 // The pool study's welcome page (Norm, 2026-12-03). NEW. Not a page of this step: SessionEntry shows it before the
@@ -300,6 +313,11 @@ export const SAVE_FAILED = {
  *  sentence NEW; the second is ERRORS.engine's last sentence. */
 export const ENGINE_CHANGED = {
   paragraphs: ['Sorry, this part of the session cannot be continued, because the task was updated after you started it.', 'Please contact the research team.'],
+}
+/** A resume refused because the saved trials have a gap or an overlap (resume.js engineTrialBreak), so the session
+ *  cannot be rebuilt. First sentence NEW, built as ENGINE_CHANGED's; the second is ENGINE_CHANGED's. */
+export const CHAIN_BROKEN = {
+  paragraphs: ['Sorry, this part of the session cannot be continued, because some of your earlier answers were not saved correctly.', 'Please contact the research team.'],
 }
 
 // ── Stage R: Part B, the rating trials (Norm, 2026-11-29). ALL DRAFT, NEW: the wording is not final. ──
@@ -347,4 +365,24 @@ export function blockLine(order, rating) {
   return order === 'rating_first'
     ? `In this block, the question about ${rating.about} comes first.`
     : `In this block, the question “${ANSWER_QUESTION}” comes first.`
+}
+
+/**
+ * The page that opens each Part B block. The pool study (platform 'pool') first says which block it is, "Block 2 of
+ * 6", as its own line (Norm, 2026-12-03: the session's step label had been read as a block counter); every other
+ * step keeps the one line (blockLine) word for word. The Part B practice trials are not a block and have no such page.
+ * @param {{ block: number, order: string }} b  the plan's block (partB.js; block is 1-based)
+ * @param {{ n_blocks: number, rating: object }} partB  config.part_b
+ * @param {'prolific'|'pool'} [platform]  the step setting's platform; the plain step has none ('prolific')
+ */
+export function blockIntroPage(b, partB, platform = 'prolific') {
+  if (!PLATFORM_WORDS.includes(platform)) throw new Error(`blockIntroPage: unknown platform ${JSON.stringify(platform)}`)
+  const n = partB.n_blocks
+  if (platform === 'pool' && !(Number.isInteger(b.block) && b.block >= 1 && b.block <= n)) {
+    throw new Error(`blockIntroPage: block ${JSON.stringify(b.block)} is not one of 1 to ${n}`)
+  }
+  return { paragraphs: [
+    ...(platform === 'pool' ? [`Block ${b.block} of ${n}`] : []),
+    blockLine(b.order, partB.rating),
+  ] }
 }

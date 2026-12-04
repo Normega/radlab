@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { STEP_SETTINGS, STEP_SLUGS, stepSettingFor, describeStepSetting } from './stepSettings.js'
 import { makeConfig, configHash, PART_B_DEFAULTS } from './config.js'
 import { initialChoice, runConfigOptions, partBStartOrder } from './options.js'
-import { endPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, partBIntroPage, blockLine, ratingHint, practiceRetryPage, armReminderPage } from './texts.js'
+import { endPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, CHAIN_BROKEN, BREAK, breakPageFor, partBIntroPage, blockLine, blockIntroPage, ratingHint, practiceRetryPage, armReminderPage } from './texts.js'
 import { createEngineClient } from './engineClient.js'
 import { createSimulatedPresenter } from './simulate.js'
 import { createTrialSequence } from './sequence.js'
@@ -114,13 +114,30 @@ test('the pages that end a session early: the pool closes without "return your s
   assert.equal(endPage('completed', 'pool'), null)
   assert.equal(endPage('practice_failed'), PRACTICE_FAILED)
   assert.equal(endPage('timed_out', 'prolific'), TIME_LIMIT)
-  for (const [status, page] of [['practice_failed', PRACTICE_FAILED], ['timed_out', TIME_LIMIT], ['interruption_cap', INTERRUPTION_CAP], ['engine_changed', ENGINE_CHANGED]]) {
+  for (const [status, page] of [['practice_failed', PRACTICE_FAILED], ['timed_out', TIME_LIMIT], ['interruption_cap', INTERRUPTION_CAP], ['engine_changed', ENGINE_CHANGED], ['chain_broken', CHAIN_BROKEN]]) {
     const pool = endPage(status, 'pool')
     assert.equal(pool.paragraphs[0], page.paragraphs[0])
     assert.ok(pool.paragraphs.every(p => !/Prolific/.test(p)), status)
   }
   assert.deepStrictEqual(endPage('practice_failed', 'pool').paragraphs, ['Sorry, but you cannot continue with the study.', 'Please just close the browser window to exit.'])
   assert.deepStrictEqual(endPage('engine_changed', 'pool').paragraphs, ENGINE_CHANGED.paragraphs)
+})
+
+// Pre-launch review, 2026-12-03: a resume refused for a gap or an overlap in the saved trials (resume.js) has its own page
+test('the broken-chain page, in both steps', () => {
+  const words = ['Sorry, this part of the session cannot be continued, because some of your earlier answers were not saved correctly.', 'Please contact the research team.']
+  assert.deepStrictEqual(endPage('chain_broken').paragraphs, words)
+  assert.deepStrictEqual(endPage('chain_broken', 'pool').paragraphs, words)
+})
+
+// Norm, 2026-12-03: the pool step has a second part, so its break says "the first part"; the plain step keeps BREAK
+test('the break page: the pool says "the first part"; the plain step is unchanged word for word', () => {
+  const plain = ['You are halfway through. Take a break if you like, and continue when you are ready.']
+  assert.deepStrictEqual(BREAK.paragraphs, plain)
+  assert.equal(breakPageFor(), BREAK)
+  assert.equal(breakPageFor('prolific'), BREAK)
+  assert.deepStrictEqual(breakPageFor(POOL.platform).paragraphs, ['You are halfway through the first part. Take a break if you like, and continue when you are ready.'])
+  assert.throws(() => breakPageFor('sona'), /unknown platform/)
 })
 
 // Norm, 2026-12-03: the pool study says why the practice repeats; every other step keeps the page word for word
@@ -139,6 +156,31 @@ test('the practice retry page: the pool first says why; the plain step is unchan
     'As you breathe in, hold down the [[W]] key. As you breathe out, hold down the [[S]] key. Use your left hand.'])
   assert.throws(() => practiceRetryPage('breath', keys, 'sona'), /unknown platform/)
   assert.equal(POOL.platform, 'pool')
+})
+
+// Norm, 2026-12-03: the pool study's block opener says which block it is, the total from the config; every other step
+// keeps its one line word for word
+test('the block opener: the pool first says "Block k of n" (n = part_b.n_blocks); the plain step is unchanged', () => {
+  const pool = makeConfig(runConfigOptions({ mode: 'online', preview: false, choice: { arm: 'breath' }, stepSetting: POOL }))
+  const pb = pool.part_b
+  assert.equal(pb.n_blocks, 6)
+  const plan = buildPartBPlan(pool, 11, 'rating_first')
+  const pages = plan.blocks.map(b => blockIntroPage(b, pb, POOL.platform).paragraphs)
+  assert.deepStrictEqual(pages.map(p => p[0]), ['Block 1 of 6', 'Block 2 of 6', 'Block 3 of 6', 'Block 4 of 6', 'Block 5 of 6', 'Block 6 of 6'])
+  assert.deepStrictEqual(pages.map(p => p.slice(1)), plan.blocks.map(b => [blockLine(b.order, pb.rating)]))
+  assert.deepStrictEqual(pages[1], ['Block 2 of 6', 'In this block, the question “Did you sense a change?” comes first.'])
+  // the total follows the config, not a fixed 6
+  const four = { ...pb, n_blocks: 4 }
+  assert.equal(blockIntroPage({ block: 3, order: 'rating_first' }, four, 'pool').paragraphs[0], 'Block 3 of 4')
+  assert.throws(() => blockIntroPage({ block: 5, order: 'rating_first' }, four, 'pool'), /not one of 1 to 4/)
+  // the plain step and Prolific: the one line, word for word
+  const plain = makeConfig({ partB: true }).part_b
+  for (const order of ['rating_first', 'detection_first']) {
+    assert.deepStrictEqual(blockIntroPage({ block: 2, order }, plain).paragraphs, [blockLine(order, plain.rating)])
+    assert.deepStrictEqual(blockIntroPage({ block: 2, order }, plain, 'prolific').paragraphs, [blockLine(order, plain.rating)])
+  }
+  assert.deepStrictEqual(blockIntroPage({ block: 1, order: 'rating_first' }, plain).paragraphs, ['In this block, the question about how awake you feel comes first.'])
+  assert.throws(() => blockIntroPage({ block: 1, order: 'rating_first' }, plain, 'sona'), /unknown platform/)
 })
 
 // What the step does with each: a simulated session through runSession, as BcatThreshold.jsx sets it up

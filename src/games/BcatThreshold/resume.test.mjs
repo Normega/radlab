@@ -14,7 +14,9 @@ import { createCompliance } from './compliance.js'
 import { makeRunRecord, makeResultRecord } from './records.js'
 import { runSession } from './session.js'
 import { buildTrialPlan } from './trialPlan.js'
-import { planResume, chainElapsedMs, specFromRow } from './resume.js'
+import { planResume, chainElapsedMs, specFromRow, engineTrialBreak, refusedStatus, closingResult } from './resume.js'
+import { ReplayMismatchError } from './engine/replay.js'
+import { toRow, TABLES } from './dbStore.js'
 
 const ARM = 'touch'
 
@@ -210,6 +212,89 @@ test('repeats still owed after a reload are shown at the end, once', async () =>
   const b = await session({ seed, runId: 'run-b', present: participant(cfg, seed), restore: plan })
   assert.deepStrictEqual(b.rows.filter(r => r.phase === 'repeat').map(r => r.repeat_of).sort((x, y) => x - y),
     [plan.pending[0].repeatOf, b.rows.find(r => r.lost_on_reload).trial_index].sort((x, y) => x - y))
+})
+
+// Pre-launch review, 2026-12-03. Trial N's insert was still being retried when the page closed, and N+1's had landed
+// (saveTrial queues each row and retries it in the background; beforeTrial waits only once a row has used up its
+// retries). Replay then met a trial it was never offered, threw, and every reload showed the generic error with no
+// result. planResume now refuses it and the step closes the chain ('chain_broken').
+const restoreOf = (cfg, seed, rows) => makeTaskController(() => 0)({ type: 'restore', cfg: cfg.engine, seed,
+  trials: rows.filter(r => r.sent_to_engine).map(r => savedTrial(r, r.engine_response)), expect: { engine_version: ENGINE_VERSION, config_hash: configHash(cfg.engine) } })
+
+test('a saved main trial missing before a later one: replay would throw; planResume refuses it as a broken chain', async () => {
+  const seed = 71
+  const cfg = makeConfig({ demo: true })
+  const a = await session({ seed, runId: 'run-a', present: participant(cfg, seed, { closeAtMain: 6 }) })
+  const mains = a.rows.filter(r => r.phase === 'main')
+  assert.equal(mains.length, 5)
+  const lost = mains[2]
+  const rows = a.rows.filter(r => r !== lost)
+  // the scenario is real: the engine's restore cannot rebuild this chain
+  assert.throws(() => restoreOf(cfg, seed, rows), ReplayMismatchError)
+  const plan = planResume({ ...saved(cfg, seed, rows), cfg, arm: ARM, nowMs: Date.now() })
+  assert.deepStrictEqual([plan.action, plan.reason], ['refuse', 'trial_gap'])
+  assert.deepStrictEqual(plan.gap, { reason: 'trial_gap', run_id: 'run-a', seq: mains[3].seq, expected_trial_index: lost.trial_index, found_trial_index: mains[3].trial_index })
+  assert.equal(refusedStatus(plan), 'chain_broken')
+  // the closing result: status chain_broken, the whole chain counted, the break kept beside the columns (in `extra`)
+  const res = closingResult({ plan, cfg, status: refusedStatus(plan) })
+  assert.equal(res.status, 'chain_broken')
+  assert.equal(res.n_main, 4)
+  assert.deepStrictEqual(res.resume_refused, plan.gap)
+  const { row, extraKeys } = toRow(TABLES.results, res, { userId: 'u', studyId: 's', scheduleId: 'p' })
+  assert.deepStrictEqual([row.status, extraKeys, row.extra.resume_refused.reason], ['chain_broken', ['resume_refused'], 'trial_gap'])
+  // and the reload after that shows the same end page (a result now exists)
+  const again = planResume({ ...saved(cfg, seed, rows), results: [{ run_id: 'run-a', root_run_id: 'run-a', status: 'chain_broken' }], cfg, arm: ARM, nowMs: Date.now() })
+  assert.deepStrictEqual([again.action, again.status], ['ended', 'chain_broken'])
+})
+
+test('a broken chain is refused before the time limit is applied (whose closing replays too)', async () => {
+  const seed = 72
+  const cfg = makeConfig({ demo: true })
+  const a = await session({ seed, runId: 'run-a', present: participant(cfg, seed, { closeAtMain: 5 }) })
+  const rows = a.rows.filter(r => r !== a.rows.filter(x => x.phase === 'main')[1])
+  const plan = planResume({ ...saved(cfg, seed, rows), cfg, arm: ARM, nowMs: Date.now() + 24 * 3600000 })
+  assert.deepStrictEqual([plan.action, plan.reason], ['refuse', 'trial_gap'])
+})
+
+test('not a broken chain: the last main row missing (the lost trial), or a practice row missing', async () => {
+  const seed = 73
+  const cfg = makeConfig({ demo: true })
+  const a = await session({ seed, runId: 'run-a', present: participant(cfg, seed, { closeAtMain: 5 }) })
+  const mains = a.rows.filter(r => r.phase === 'main')
+  const noLast = a.rows.filter(r => r !== mains[mains.length - 1])
+  assert.equal(engineTrialBreak(noLast), null)
+  assert.equal(planResume({ ...saved(cfg, seed, noLast), cfg, arm: ARM, nowMs: Date.now() }).action, 'resume')
+  restoreOf(cfg, seed, noLast)   // and replay agrees
+  const noPractice = a.rows.filter(r => r !== a.rows.find(x => x.phase === 'practice'))
+  assert.equal(engineTrialBreak(noPractice), null)
+  assert.equal(planResume({ ...saved(cfg, seed, noPractice), cfg, arm: ARM, nowMs: Date.now() }).action, 'resume')
+  assert.equal(engineTrialBreak(a.rows), null, 'an untouched chain')
+})
+
+test('an engine trial saved twice across a resume (a second tab, or a save that landed after the reload read): refused as an overlap', async () => {
+  const seed = 74
+  const cfg = makeConfig({ demo: true })
+  const a = await session({ seed, runId: 'run-a', present: participant(cfg, seed, { closeAtMain: 4 }) })
+  const plan = planResume({ ...saved(cfg, seed, a.rows), cfg, arm: ARM, nowMs: Date.now() })
+  const b = await session({ seed, runId: 'run-b', present: participant(cfg, seed), restore: plan, cancelAfter: r => r.phase === 'main' && !r.lost_on_reload })
+  const first = b.rows.find(r => r.lost_on_reload)
+  // run-a gains, after run-b read it, a main row for the trial run-b then recorded as lost
+  const late = { ...first, run_id: 'run-a', seq: a.rows.length + 1, lost_on_reload: false, interrupted: false, response: 'same', engine_response: 'same' }
+  const s0 = saved(cfg, seed, [...a.rows, late])
+  const runB = { ...s0.runs[0], id: 'run-b', resumed_from: 'run-a', resume_index: 1, received_at: '2026-11-19T10:05:00Z' }
+  const two = { runs: [s0.runs[0], runB], results: [], trialsByRun: { 'run-a': [...a.rows, late], 'run-b': b.rows } }
+  assert.throws(() => restoreOf(cfg, seed, [...a.rows, late, ...b.rows]), ReplayMismatchError)
+  const p2 = planResume({ ...two, cfg, arm: ARM, nowMs: Date.now() })
+  assert.deepStrictEqual([p2.action, p2.reason, p2.gap.run_id, p2.gap.found_trial_index], ['refuse', 'trial_overlap', 'run-b', first.trial_index])
+  assert.equal(refusedStatus(p2), 'chain_broken')
+  // without the late row the same two runs resume
+  assert.equal(planResume({ ...two, trialsByRun: { 'run-a': a.rows, 'run-b': b.rows }, cfg, arm: ARM, nowMs: Date.now() }).action, 'resume')
+})
+
+test('refusedStatus: an engine change or a run mismatch still closes as engine_changed', () => {
+  assert.equal(refusedStatus({ reason: 'engine_changed' }), 'engine_changed')
+  assert.equal(refusedStatus({ reason: 'run_mismatch' }), 'engine_changed')
+  assert.equal(refusedStatus({ reason: 'trial_overlap' }), 'chain_broken')
 })
 
 test('specFromRow rebuilds a trial the timeline can draw', () => {

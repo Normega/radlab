@@ -61,6 +61,7 @@ redeploy.** Current consumers —
 | `processAdherenceWithdrawal.ts` | `check_schedule`, `auto-enroll` |
 | `labDate.ts` | `check_schedule`, `auto-enroll`, `create_anonymous_participant`, `open-join` |
 | `issueLink.ts` | `check_schedule`, `auto-enroll`, `send_message`, `open-join` |
+| `singleShotEntry.ts`, `externalIdGuard.ts` | `auto-enroll` |
 | `emailTemplate.ts`, `participantEmail.ts` | `check_schedule`, `auto-enroll`, `send_message` |
 | `unsubscribeToken.ts` | `send_message` |
 | `rippleUnsubscribeToken.ts` | `ripple_reminder` |
