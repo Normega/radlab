@@ -31,6 +31,7 @@ import { lazySlotsOf, upfrontSlotsOf } from '../lib/lazySlots'
 import { expandAssignments } from '../lib/assignmentSlots'
 import SupportResources from '../components/study/SupportResources'
 import { supportResourcesFor } from '../lib/supportResources'
+import { hidesSessionStepLabel } from '../components/tasks/taskRegistry'
 
 // Dedicated client for participant sessions — never touches the shared lab/public client.
 function makeParticipantClient() {
@@ -891,9 +892,13 @@ export default function SessionEntry() {
         <div style={{ height: 4, background: '#e9d5e4', flexShrink: 0 }}>
           <div style={{ height: '100%', background: 'var(--pk)', width: `${progressPct}%`, transition: 'width 0.4s ease' }} />
         </div>
-        <p style={{ fontFamily: '"Space Mono",monospace', fontSize: 12, color: 'var(--tx3)', textAlign: 'center', padding: '8px 24px 0', margin: 0, flexShrink: 0 }}>
-          Step {currentIndex + 1} of {totalSteps}
-        </p>
+        {/* Not above a task that counts its own parts (taskRegistry hidesSessionStepLabel: the BCAT
+            threshold task, where "Step 1 of 6" stayed up for the whole task and read as its block counter) */}
+        {!hidesSessionStepLabel(node) && (
+          <p style={{ fontFamily: '"Space Mono",monospace', fontSize: 12, color: 'var(--tx3)', textAlign: 'center', padding: '8px 24px 0', margin: 0, flexShrink: 0 }}>
+            Step {currentIndex + 1} of {totalSteps}
+          </p>
+        )}
         <div data-scroll-root style={{ flex: 1, overflowY: 'auto' }}>
           {/* key: adjacent steps of the same category (e.g. two questionnaires)
               must not share a component instance — stale per-step state hangs

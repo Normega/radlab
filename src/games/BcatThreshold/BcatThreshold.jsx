@@ -24,7 +24,7 @@ import {
   richParts, instructionPages, CONTINUE_HINT, CONTINUE, PRACTICE_INTRO, PRACTICE_FEEDBACK, READY, pacerReminder, ANSWER_QUESTION, ANSWER_LABELS,
   releaseKeysCue, complianceLine, armReminderPage, ANSWER_PICTURE_ALT, DONE, DEVICE, ERRORS, FULLSCREEN,
   BREAK, practiceRetryPage, endPage, RESTORING, SAVING, SAVE_FAILED,
-  RATING_CONFIRM, ratingHint, partBIntroPage, blockLine,
+  RATING_CONFIRM, ratingHint, partBIntroPage, blockIntroPage,
 } from './texts.js'
 
 // BCAT threshold task (Stages B and C): the participant-facing screens of the adaptive breathing-pace threshold
@@ -415,7 +415,8 @@ export default function BcatThreshold({
             await page({ id: 'part_b_intro', ...partBIntroPage(cfg.part_b.rating, { counterbalanced: cfg.part_b.rating_order === 'counterbalanced', practice: partBPlan.practice.length > 0 }) })
             await toTrialScreen()
           },
-          blockIntro: async b => { await page({ id: 'block_intro', block: b.block, order: b.order, paragraphs: [blockLine(b.order, cfg.part_b.rating)] }); await toTrialScreen() },
+          // b is the plan's block (session.js), so after a reload mid-Part-B the number shown is the true one
+          blockIntro: async b => { await page({ id: 'block_intro', block: b.block, order: b.order, ...blockIntroPage(b, cfg.part_b, stepSetting?.platform) }); await toTrialScreen() },
         } : {}),
       }
       const outcome = await runSession({

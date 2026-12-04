@@ -348,3 +348,23 @@ export function blockLine(order, rating) {
     ? `In this block, the question about ${rating.about} comes first.`
     : `In this block, the question “${ANSWER_QUESTION}” comes first.`
 }
+
+/**
+ * The page that opens each Part B block. The pool study (platform 'pool') first says which block it is, "Block 2 of
+ * 6", as its own line (Norm, 2026-12-03: the session's step label had been read as a block counter); every other
+ * step keeps the one line (blockLine) word for word. The Part B practice trials are not a block and have no such page.
+ * @param {{ block: number, order: string }} b  the plan's block (partB.js; block is 1-based)
+ * @param {{ n_blocks: number, rating: object }} partB  config.part_b
+ * @param {'prolific'|'pool'} [platform]  the step setting's platform; the plain step has none ('prolific')
+ */
+export function blockIntroPage(b, partB, platform = 'prolific') {
+  if (!PLATFORM_WORDS.includes(platform)) throw new Error(`blockIntroPage: unknown platform ${JSON.stringify(platform)}`)
+  const n = partB.n_blocks
+  if (platform === 'pool' && !(Number.isInteger(b.block) && b.block >= 1 && b.block <= n)) {
+    throw new Error(`blockIntroPage: block ${JSON.stringify(b.block)} is not one of 1 to ${n}`)
+  }
+  return { paragraphs: [
+    ...(platform === 'pool' ? [`Block ${b.block} of ${n}`] : []),
+    blockLine(b.order, partB.rating),
+  ] }
+}

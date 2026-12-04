@@ -698,6 +698,18 @@
   margin-bottom: 24px;
 }
 
+/* RichText renders the instructions' paragraphs straight into the card, with no
+   wrapping div (react-markdown 10), so the rule above never applies and the base
+   reset leaves them at margin 0: no gap between paragraphs, and the Begin button
+   against the last line (sf2b-retest-intro, 2026-12-03). Spacing only. */
+.cs-instructions__card > :is(p, ul, ol, blockquote) + :is(p, ul, ol, blockquote) {
+  margin-top: 16px;
+}
+
+.cs-instructions__card > .cs-primary-button {
+  margin-top: 24px;
+}
+
 .cs-preview-complete {
   min-height: 60vh;
   display: flex;

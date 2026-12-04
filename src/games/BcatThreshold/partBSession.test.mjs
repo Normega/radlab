@@ -18,6 +18,7 @@ import { buildTrialPlan } from './trialPlan.js'
 import { buildPartBPlan } from './partB.js'
 import { planResume, closingResult } from './resume.js'
 import { toRow, TABLES } from './dbStore.js'
+import { blockIntroPage } from './texts.js'
 
 const B32 = { n_blocks: 4, n_no_change: 8, n_threshold_per_direction: 6, n_large_per_direction: 6 }
 
@@ -78,6 +79,7 @@ async function run({ arm = 'touch', seed = 21, cfgOpts = {}, start = 'rating_fir
   let cancelled = false
   const saveTrial = r => { rows.push(r); if (cancelAfter && cancelAfter(r)) cancelled = true; return store.saveTrial(r) }
   const pagesSeen = []
+  const blockPages = []   // the block opener as the pool study's step shows it (texts.js blockIntroPage)
   let shift = 0
   const clock = () => pres.now() + shift
   const outcome = await runSession({ cfg, arm, seed, engine, present: pres, sequence, saveTrial, runId, compliance: createCompliance({ cfg, arm }), plannedTrials, clock,
@@ -85,13 +87,13 @@ async function run({ arm = 'touch', seed = 21, cfgOpts = {}, start = 'rating_fir
     pages: {
       breakPage: async () => { pagesSeen.push('break') },
       partBIntro: async () => { pagesSeen.push('part_b'); if (clockShift) shift += clockShift.intro || 0 },
-      blockIntro: async b => { pagesSeen.push(`block${b.block}:${b.order}`) },
+      blockIntro: async b => { pagesSeen.push(`block${b.block}:${b.order}`); blockPages.push(blockIntroPage(b, cfg.part_b, 'pool').paragraphs) },
     },
     partB: { plan } })
   const readout = outcome.cancelled ? null : outcome.status === 'completed' ? (await engine.call({ type: 'readout' })).readout : outcome.engineStarted ? (await engine.call({ type: 'abort' })).readout : null
   if (!outcome.cancelled) await store.saveResult(makeResultRecord({ runId, trials: rows, readout, status: outcome.status, session: outcome, partB: { startOrder: plan.start_order } }))
   engine.terminate()
-  return { cfg, plan, outcome, rows, readout, calls, pagesSeen, snap: store.snapshot(runId) }
+  return { cfg, plan, outcome, rows, readout, calls, pagesSeen, blockPages, snap: store.snapshot(runId) }
 }
 
 const mainsB = rows => rows.filter(r => r.part === 'B' && r.phase === 'main')
@@ -294,6 +296,27 @@ for (const k of [1, 4, 6]) {
     const res = makeResultRecord({ runId: 'run-b', trials: chain, readout: b.readout, session: b.outcome, partB: { startOrder: start } })
     assert.deepStrictEqual(res.part_a_readout, ref.snap.result.part_a_readout)
     assert.equal(res.n_part_b_main, ref.plan.items.length)
+  })
+}
+
+// Norm, 2026-12-03: the pool study's block opener numbers the block. After a reload mid-Part-B the opener of the block
+// the participant was in comes back with that block's true number (the plan's), not "Block 1".
+for (const k of [3, 5]) {
+  test(`a reload during Part B main trial ${k}: the block opener shown again carries the true block number`, async () => {
+    const seed = 80 + k, start = 'rating_first'
+    const cfg = makeConfig({ demo: true, partB: true })
+    const a = await run({ seed, start, present: participant(cfg, seed, { closeAtMainB: k }) })
+    assert.equal(a.outcome.cancelled, true)
+    const inBlock = a.plan.items[k - 1].block
+    assert.equal(inBlock, k <= a.plan.blocks[0].n ? 1 : 2, 'the demo plan: the block of the lost item')
+    const plan = planResume({ ...savedChain(cfg, seed, a.rows, start), cfg, arm: 'touch', nowMs: Date.now(), startOrder: start })
+    const b = await run({ seed, start, present: participant(cfg, seed), restore: plan, runId: 'run-b' })
+    assert.equal(b.outcome.status, 'completed')
+    const n = cfg.part_b.n_blocks
+    const expected = a.plan.blocks.filter(x => x.block >= inBlock)
+    assert.deepStrictEqual(b.blockPages.map(p => p[0]), expected.map(x => `Block ${x.block} of ${n}`))
+    assert.deepStrictEqual(b.pagesSeen, expected.map(x => `block${x.block}:${x.order}`))
+    assert.equal(b.rows.find(r => r.block_intro).block_intro.block, inBlock, 'the recorded opener is the same block')
   })
 }
 
