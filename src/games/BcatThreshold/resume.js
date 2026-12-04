@@ -7,11 +7,23 @@
 //   nothing saved            'fresh': a new run.
 //   a result exists          'complete' when its status is 'completed' (the step completes at once, nothing is
 //                            shown); otherwise 'ended' with that status (practice_failed, timed_out,
-//                            engine_changed): the same end page again, the step does not complete.
+//                            engine_changed, interruption_cap, chain_broken): the same end page again, the step
+//                            does not complete.
 //   engine changed           'refuse': the tip run's engine_version or config_hash is not this code's. The old run
 //                            is never continued; the step records a result 'engine_changed' on it and shows a page
 //                            saying the session cannot be continued (fail closed). A changed arm or mode refuses
 //                            the same way ('run_mismatch').
+//   broken chain             'refuse' too ('trial_gap' or 'trial_overlap'): the chain's engine trials, in chain order,
+//                            are not trial_index 1, 2, 3 ... with none missing and none twice (engineTrialBreak).
+//                            Replay could never rebuild that engine (taskController.js restore throws
+//                            ReplayMismatchError on the first saved trial it was not offered), so every reload
+//                            showed the generic error and no result was ever written (pre-launch review,
+//                            2026-12-03). A gap: a main trial's insert was still being retried when the page
+//                            closed, and a later one had landed. An overlap: a second tab, or an insert that
+//                            landed after the reload had read the chain, added an engine trial to a run that had
+//                            already been resumed. The step records a result 'chain_broken' (resume_refused, in
+//                            `extra`, says which and where) and shows its page. Checked before the time limit,
+//                            whose closing also replays.
 //   past the time limit      'timed_out': elapsed time, from the first saved trial of the chain (the first practice
 //                            trial), is at or past cfg.session.max_total_ms. The step records a result 'timed_out'
 //                            (with the readout of what exists) and shows the time-limit page. Elapsed is the larger
@@ -133,6 +145,8 @@ export function planResume({ runs, results, trialsByRun, cfg, arm, nowMs, startO
   if (tip.arm !== arm || tip.mode !== cfg.mode || !Number.isInteger(Number(tip.seed))) return { action: 'refuse', reason: 'run_mismatch', tip, chain, rows }
   if (configHash((tip.config && tip.config.part_b) ?? null) !== configHash(cfg.part_b ?? null)) return { action: 'refuse', reason: 'engine_changed', tip, chain, rows }
   if (cfg.part_b && cfg.part_b.rating_order === 'counterbalanced' && (tip.part_b_start_order ?? null) !== startOrder) return { action: 'refuse', reason: 'run_mismatch', tip, chain, rows }
+  const broken = engineTrialBreak(rows)
+  if (broken) return { action: 'refuse', reason: broken.reason, gap: broken, tip, chain, rows }
   const practiceCompleted = !cfg.practice.enabled || rows.some(r => r.phase === 'practice' && r.practice_completed === true) || rows.some(r => r.phase === 'main')
   const engineTrials = rows.filter(r => r.sent_to_engine).map(r => savedTrial(r, r.engine_response))
   const elapsedMs = chainElapsedMs(rows, nowMs)
@@ -156,6 +170,34 @@ export function planResume({ runs, results, trialsByRun, cfg, arm, nowMs, startO
   }
 }
 
+/**
+ * Where a chain's engine trials stop being 1, 2, 3 ... (the header's "broken chain"), or null. The engine numbers
+ * every trial it offers, Part A and Part B alike (adaptive.js: one trial_index counter), every main row is sent to it
+ * and no other row is (the trials table's CHECK), and a resume's lost trial is the next number. So in an unbroken
+ * chain the main rows, in chain order, are exactly 1 .. n. A main row missing at the very end is not a break: the
+ * engine offers that trial again on restore (the lost trial). Missing practice or repeat rows do not stop replay and
+ * are not looked at.
+ * @returns {null | { reason: 'trial_gap'|'trial_overlap', run_id, seq, expected_trial_index, found_trial_index }}
+ */
+export function engineTrialBreak(rows) {
+  let expect = 1
+  for (const r of rows || []) {
+    if (!r.sent_to_engine) continue
+    const found = Number(r.trial_index)
+    if (found !== expect) {
+      return { reason: found > expect ? 'trial_gap' : 'trial_overlap', run_id: r.run_id ?? null, seq: r.seq ?? null,
+        expected_trial_index: expect, found_trial_index: Number.isFinite(found) ? found : null }
+    }
+    expect += 1
+  }
+  return null
+}
+
+/** The result status that closes a refused resume: 'chain_broken' for a broken chain, else 'engine_changed'. */
+export function refusedStatus(plan) {
+  return plan && (plan.reason === 'trial_gap' || plan.reason === 'trial_overlap') ? 'chain_broken' : 'engine_changed'
+}
+
 /** Where Part B stands in a chain's rows (see the header). */
 export function partBState(rows) {
   const mainsB = rows.filter(r => r.part === 'B' && r.phase === 'main')
@@ -169,17 +211,19 @@ export function partBState(rows) {
 
 /**
  * The result that closes a saved chain the step will not continue: a refused resume (status 'engine_changed', for
- * both refuse reasons, 'engine_changed' and 'run_mismatch') or one past the time limit ('timed_out', with the engine's
- * abort readout of what exists). It closes the tip run and counts the whole chain's rows. In a Part B run, Part A's
+ * the refuse reasons 'engine_changed' and 'run_mismatch'; 'chain_broken' for 'trial_gap' and 'trial_overlap', with
+ * `resume_refused`, the break engineTrialBreak found, which the store keeps in `extra`) or one past the time limit
+ * ('timed_out', with the engine's abort readout of what exists). It closes the tip run and counts the whole chain's rows. In a Part B run, Part A's
  * readout, once Part A has ended, comes from the saved rows (the main row that ended Part A carries it), so the result
  * has it whichever way the chain is closed (migration check 2026-11-29, point 1: the refused branch used to leave it
  * NULL, and the ten generated Part A columns with it).
- * @param {{ plan: object, cfg: object, status: 'engine_changed'|'timed_out', readout?: object|null, engineMode?: string|null }} o
+ * @param {{ plan: object, cfg: object, status: 'engine_changed'|'chain_broken'|'timed_out', readout?: object|null, engineMode?: string|null }} o
  */
 export function closingResult({ plan, cfg, status, readout = null, engineMode = null }) {
-  return makeResultRecord({
+  const result = makeResultRecord({
     runId: plan.tip.id, trials: plan.rows || [], readout, status, engineMode, nRuns: plan.chain.length,
     session: { elapsedMs: plan.elapsedMs ?? null, timeLimitMs: cfg.session.max_total_ms },
     ...(cfg.part_b ? { partB: { startOrder: plan.tip.part_b_start_order ?? null, partAReadout: partBState(plan.rows || []).partAReadout } } : {}),
   })
+  return status === 'chain_broken' ? { ...result, resume_refused: plan.gap ? { ...plan.gap } : { reason: plan.reason ?? null } } : result
 }

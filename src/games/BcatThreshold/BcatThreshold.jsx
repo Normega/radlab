@@ -5,7 +5,7 @@ import { makeConfig, tryMakeConfig } from './config.js'
 import { buildTrialPlan } from './trialPlan.js'
 import { createEngineClient } from './engineClient.js'
 import { pickStore, StoreError } from './dbStore.js'
-import { loadSession, planResume, closingResult } from './resume.js'
+import { loadSession, planResume, closingResult, refusedStatus } from './resume.js'
 import { supabase } from '../../lib/supabase'
 import { createTrialSequence } from './sequence.js'
 import { createCompliance } from './compliance.js'
@@ -23,7 +23,7 @@ import { isDemoMode } from '../../lib/demoMode'
 import {
   richParts, instructionPages, CONTINUE_HINT, CONTINUE, PRACTICE_INTRO, PRACTICE_FEEDBACK, READY, pacerReminder, ANSWER_QUESTION, ANSWER_LABELS,
   releaseKeysCue, complianceLine, armReminderPage, ANSWER_PICTURE_ALT, DONE, DEVICE, ERRORS, FULLSCREEN,
-  BREAK, practiceRetryPage, endPage, RESTORING, SAVING, SAVE_FAILED,
+  breakPageFor, practiceRetryPage, endPage, RESTORING, SAVING, SAVE_FAILED,
   RATING_CONFIRM, ratingHint, partBIntroPage, blockIntroPage,
 } from './texts.js'
 
@@ -332,11 +332,13 @@ export default function BcatThreshold({
         }
         if (plan.action === 'ended') { show({ kind: 'done', status: plan.status, arm }); return }
         if (plan.action === 'refuse') {
-          console.error('bcat threshold: the saved run cannot be continued:', plan.reason)
+          console.error('bcat threshold: the saved run cannot be continued:', plan.reason, plan.gap ?? '')
           store.adoptSavedRun(plan.tip.id)
-          // closingResult (resume.js): with Part A's saved readout when Part A had ended
-          await store.saveResult(closingResult({ plan, cfg, status: 'engine_changed' }))
-          await ended('engine_changed')
+          // closingResult (resume.js): with Part A's saved readout when Part A had ended. 'engine_changed', or
+          // 'chain_broken' when the saved engine trials have a gap or an overlap (replay could never rebuild them)
+          const status = refusedStatus(plan)
+          await store.saveResult(closingResult({ plan, cfg, status }))
+          await ended(status)
           return
         }
         if (plan.practiceCompleted && (plan.action === 'resume' || plan.engineTrials.length)) {
@@ -409,7 +411,7 @@ export default function BcatThreshold({
         practiceRetry: () => page({ id: 'practice_retry', ...practiceRetryPage(arm, cfg.keys, stepSetting?.platform) }),
         ready: () => page({ id: 'ready', paragraphs: [READY] }),
         beforeMain: toTrialScreen,
-        breakPage: async () => { await page({ id: 'break', ...BREAK }); await toTrialScreen() },
+        breakPage: async () => { await page({ id: 'break', ...breakPageFor(stepSetting?.platform) }); await toTrialScreen() },
         ...(cfg.part_b ? {
           partBIntro: async () => {
             await page({ id: 'part_b_intro', ...partBIntroPage(cfg.part_b.rating, { counterbalanced: cfg.part_b.rating_order === 'counterbalanced', practice: partBPlan.practice.length > 0 }) })

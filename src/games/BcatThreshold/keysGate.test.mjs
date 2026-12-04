@@ -6,6 +6,7 @@ import { armUsesPacerKeys, pacerKeysHeld, mustWaitForRelease } from './keysGate.
 import { createKeyTracker } from './keyLog.js'
 import { deviceProblem, readDeviceEnv } from './device.js'
 import { makeConfig } from './config.js'
+import { DEVICE } from './texts.js'
 
 const keys = makeConfig().keys
 const W = { key: 'w', code: 'KeyW' }, S = { key: 's', code: 'KeyS' }
@@ -67,6 +68,33 @@ test('device check: desktops pass; phones, tablets and small screens are refused
   assert.equal(deviceProblem({ ...desktop, screenW: 799 }), 'small_screen')
   assert.equal(deviceProblem({ ...desktop, screenH: 499 }), 'small_screen')
   assert.equal(deviceProblem({ ...desktop, screenW: 800, screenH: 500 }), null)
+})
+
+// Pre-launch review, 2026-12-03: touch-only means no fine pointer at all; tablets stay refused by user agent or touch points
+test('device check: a touch-screen laptop passes; phones and tablets stay refused whatever pointer they have', () => {
+  const touchLaptop = { ...desktop, hasTouch: true, maxTouchPoints: 10, finePointer: true }
+  assert.equal(deviceProblem(touchLaptop), null, 'touch screen and a trackpad: not a tablet')
+  assert.equal(deviceProblem({ ...desktop, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/130', hasTouch: true, maxTouchPoints: 5, finePointer: false }), 'mobile',
+    'a phone or tablet asking for the desktop site, with no fine pointer')
+  assert.equal(deviceProblem({ ...desktop, userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-X710) Chrome/130', hasTouch: true, maxTouchPoints: 5, finePointer: true }), 'mobile',
+    'an Android tablet with a trackpad attached')
+  assert.equal(deviceProblem({ ...desktop, userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) Mobile/15E148', hasTouch: true, maxTouchPoints: 5, finePointer: true }), 'mobile')
+  assert.equal(deviceProblem({ ...desktop, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605', hasTouch: true, maxTouchPoints: 5, finePointer: true }), 'mobile',
+    'an iPad that reports a Mac, with a trackpad attached')
+  assert.equal(deviceProblem({ ...desktop, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148', hasTouch: true, maxTouchPoints: 5, finePointer: false }), 'mobile')
+})
+
+test('readDeviceEnv: any fine pointer counts, not only the primary one', () => {
+  const win = answers => ({ navigator: { userAgent: 'UA', maxTouchPoints: 10 }, screen: { width: 1280, height: 800 }, ontouchstart: null,
+    matchMedia: q => ({ matches: !!answers[q] }) })
+  assert.equal(readDeviceEnv(win({ '(any-pointer: fine)': true, '(pointer: fine)': false })).finePointer, true, 'touch screen primary, trackpad present')
+  assert.equal(readDeviceEnv(win({ '(pointer: fine)': true })).finePointer, true, 'a browser without any-pointer')
+  const phone = readDeviceEnv(win({}))
+  assert.deepStrictEqual([phone.finePointer, phone.hasTouch], [false, true])
+})
+
+test('the small-screen message says what to try', () => {
+  assert.equal(DEVICE.small_screen, 'This study needs a screen of at least 800 × 500 pixels. On a laptop or desktop computer, try zooming out in your browser or lowering the display scaling in your computer’s settings, then reload this page.')
 })
 
 test('readDeviceEnv reads what deviceProblem needs from a window', () => {

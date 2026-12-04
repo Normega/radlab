@@ -51,23 +51,27 @@ for (const name of readdirSync(fnDir, { withFileTypes: true })) {
   const issue = src.indexOf('issueLink(')
   check('send_message asks the gate before issueLink', gate !== -1 && issue !== -1 && gate < issue)
 }
-// 1c. auto-enroll's multi-session path (20261123_sf2b_retest_session.sql, the
-//     Sense Foraging 2b retest) hands back a session link without emailing it,
-//     so the /s/ scan above cannot see it. It asks the gate before issueLink,
-//     like send_message, and fails closed if the check errors.
+// 1c. auto-enroll's single-shot path (_shared/singleShotEntry.ts: every study
+//     with no design_graph, one session or several; first written for the Sense
+//     Foraging 2b retest, 20261123_sf2b_retest_session.sql, and since 2026-12-03
+//     the path of one-session studies too) hands back a session link without
+//     emailing it, so the /s/ scan above cannot see it. It asks the gate before
+//     issueLink, like send_message, and fails closed if the check errors. And
+//     auto-enroll mints no link of its own outside it (the old one-session path
+//     inserted participant_links directly, with no gate).
 {
-  const src = read('supabase/functions/auto-enroll/index.ts')
-  const start = src.indexOf('if ((allSessions ?? []).length > 1)')
-  const block = start === -1 ? '' : src.slice(start, src.indexOf('// 6b. Legacy single-shot path', start))
+  const block = read('supabase/functions/_shared/singleShotEntry.ts')
   const gate = block.indexOf("rpc('schedule_row_block_reason'")
   const issue = block.indexOf('issueLink(')
-  check('auto-enroll has its multi-session path', start !== -1 && block.length > 0)
-  check('auto-enroll multi-session path asks the gate before issueLink', gate !== -1 && issue !== -1 && gate < issue,
+  check('auto-enroll single-shot path asks the gate before issueLink', gate !== -1 && issue !== -1 && gate < issue,
     `gate at ${gate}, issueLink at ${issue}`)
-  check('auto-enroll multi-session path fails closed on a gate error',
-    /if \(gateErr\) \{[\s\S]{0,200}return json\(/.test(block))
-  check('auto-enroll multi-session path refuses on a block reason before any link',
-    /if \(blockReason\) \{[\s\S]{0,800}return json\(/.test(block) && block.indexOf('if (blockReason)') < issue)
+  check('auto-enroll single-shot path fails closed on a gate error',
+    /if \(gateErr\) \{[\s\S]{0,200}return fail\(/.test(block))
+  check('auto-enroll single-shot path refuses on a block reason before any link',
+    /if \(blockReason\) \{[\s\S]{0,800}return fail\(/.test(block) && block.indexOf('if (blockReason)') < issue)
+  const src = read('supabase/functions/auto-enroll/index.ts')
+  check('auto-enroll uses the single-shot path', src.includes('enterSingleShotStudy(admin'))
+  check('auto-enroll inserts no participant_links row itself', !/from\('participant_links'\)\s*\.insert\(/.test(src))
 }
 // 1d. create_anonymous_participant (the RA's "Generate link") hands the token back instead of
 //     emailing it, so the /s/ scan cannot see it either. It asks before it inserts the link.

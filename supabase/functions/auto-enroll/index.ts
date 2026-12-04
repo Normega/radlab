@@ -18,9 +18,10 @@ import { baselineTimeOfDay, materializeSchedule } from '../_shared/materializeSc
 import type { Graph } from '../_shared/materializeSchedule.ts'
 import { processAdherenceWithdrawal } from '../_shared/processAdherenceWithdrawal.ts'
 import { todayInLabTz } from '../_shared/labDate.ts'
-import { isPlaceholderExternalId } from '../_shared/externalIdGuard.ts'
+import { isPlaceholderExternalId, normalizeExternalId } from '../_shared/externalIdGuard.ts'
 import { surrogateFor } from '../_shared/externalIdentity.ts'
 import { issueLink } from '../_shared/issueLink.ts'
+import { enterSingleShotStudy } from '../_shared/singleShotEntry.ts'
 import { getOrCreateUnsubscribeToken } from '../_shared/unsubscribeToken.ts'
 import { resolveParticipantEmail } from '../_shared/participantEmail.ts'
 import { renderExclusionWithdrawEmail } from '../_shared/exclusionWithdrawEmail.ts'
@@ -177,8 +178,10 @@ Deno.serve(async (req) => {
     const { study_id, external_id: platformId, source, prolific_study_id, prolific_session_id, action, test } =
       await req.json()
     // Reassigned to a surrogate for separate-identity studies (1a), so that
-    // nothing below can write the platform id anywhere.
-    let external_id: string = platformId
+    // nothing below can write the platform id anywhere. Trimmed first
+    // (_shared/externalIdGuard.ts), before any lookup or insert: `id=12345%20`
+    // is the same participant as `id=12345`. Case is left as it arrives.
+    let external_id: string = normalizeExternalId(platformId)
 
     if (!study_id || !external_id || !source) {
       return json({ error: 'Missing required fields: study_id, external_id, source.' }, 400)
@@ -628,150 +631,17 @@ Deno.serve(async (req) => {
       return json({ token: link.token })
     }
 
-    // 6a. A single-shot study with more than one session (Sense Foraging 2b's
-    // retest, 20261123_sf2b_retest_session.sql). A returning participant gets
-    // the FIRST session they have not completed, never a completed one again
-    // (the single-session path below re-runs a completer's whole session, which
-    // happened once in Study 2a). The row is asked the hard gate before any link
-    // exists (CLAUDE.md "Hard gates"): someone without a completed entry session
-    // meets enrollment_full once baseline_cap is reached, someone unconsented
-    // meets no_consent on a later session. Fails closed. Single-session studies
-    // (all others today, Sandy Study 3 among them) skip this block.
-    const { data: allSessions, error: allSessionsErr } = await admin
-      .from('study_sessions')
-      .select('id, send_time, link_expires_hours, order_index')
-      .eq('study_id', study_id)
-      .order('order_index', { ascending: true })
-    if (allSessionsErr) return json({ error: 'Failed to look up this study. Please try again.' }, 500)
-
-    if ((allSessions ?? []).length > 1) {
-      const { data: ownRows, error: ownErr } = await admin
-        .from('participant_schedule')
-        .select('id, study_session_id, status, completed_at, created_at')
-        .eq('participant_id', participantId)
-        .eq('study_id', study_id)
-        .order('created_at', { ascending: false })
-      if (ownErr) return json({ error: 'Failed to look up your sessions. Please try again.' }, 500)
-
-      const rows = ownRows ?? []
-      const done = new Set(rows.filter((r) => r.status === 'completed' || r.completed_at).map((r) => r.study_session_id))
-      const target = allSessions!.find((s) => !done.has(s.id))
-      if (!target) {
-        return json({ error: 'You have already completed this study — thank you for taking part!' }, 409)
-      }
-
-      // Re-entry reuses the open row for that session: one person's follow-up is
-      // one schedule row, so one export label and one seeded item order.
-      let row = rows.find((r) => r.study_session_id === target.id && !r.completed_at) ?? null
-      let created = false
-      if (!row) {
-        const { data: ins, error: insErr } = await admin
-          .from('participant_schedule')
-          .insert({
-            participant_id:   participantId,
-            study_id,
-            study_session_id: target.id,
-            scheduled_date:   today,
-            send_time:        target.send_time ?? '09:00',
-            status:           'unlocked',
-          })
-          .select('id, study_session_id, status, completed_at, created_at')
-          .single()
-        if (insErr || !ins) return json({ error: 'Failed to create session schedule.' }, 500)
-        row = ins
-        created = true
-      }
-
-      const { data: blockReason, error: gateErr } = await admin
-        .rpc('schedule_row_block_reason', { p_schedule_id: row.id })
-      if (gateErr) {
-        console.error('auto-enroll: gate check failed:', gateErr.message)
-        return json({ error: 'Something went wrong. Please try again in a few minutes.' }, 500)
-      }
-      if (blockReason) {
-        // Only a row made by this refused request is closed; a row that already
-        // existed is the participant's history and keeps its status.
-        if (created) await admin.from('participant_schedule').update({ status: 'blocked' }).eq('id', row.id)
-        console.log(`auto-enroll: study ${study_id} session ${target.id} refused: ${blockReason}`)
-        return json({
-          error: blockReason === 'enrollment_full'
-            ? 'Recruitment for this study is now complete. Thanks for your interest!'
-            : 'This study is not available to you at the moment. Please contact the research team if you have any questions.',
-        }, 409)
-      }
-
-      if (row.status !== 'unlocked') {
-        await admin.from('participant_schedule').update({ status: 'unlocked' }).eq('id', row.id)
-      }
-      const link = await issueLink(admin, {
-        scheduleId:       row.id,
-        participantId,
-        studyId:          study_id,
-        linkExpiresHours: target.link_expires_hours ?? 48,
-      })
-      return json({ token: link.token })
-    }
-
-    // 6b. Legacy single-shot path (in_person / online_single): one session,
-    // schedule row created immediately.
-    const { data: session, error: sessionErr } = await admin
-      .from('study_sessions')
-      .select('id, send_time, link_expires_hours')
-      .eq('study_id', study_id)
-      .order('order_index', { ascending: true })
-      .limit(1)
-      .single()
-
-    if (sessionErr || !session) {
-      return json({ error: 'No sessions are configured for this study yet.' }, 500)
-    }
-
-    const { data: sched, error: schedErr } = await admin
-      .from('participant_schedule')
-      .insert({
-        participant_id:   participantId,
-        study_id,
-        study_session_id: session.id,
-        scheduled_date:   today,
-        // NOT NULL on participant_schedule. A study session with no send_time
-        // used to fail every join here, after the enrollment was created
-        // (found on the Sense Foraging draft, 2026-10-09). A single-shot session
-        // is never sent, so the value is nominal.
-        send_time:        session.send_time ?? '09:00',
-        status:           'unlocked',
-      })
-      .select('id')
-      .single()
-
-    if (schedErr) {
-      return json({ error: 'Failed to create session schedule.' }, 500)
-    }
-
-    const expiresAt = new Date()
-    expiresAt.setHours(expiresAt.getHours() + (session.link_expires_hours ?? 48))
-
-    const { data: link, error: linkErr } = await admin
-      .from('participant_links')
-      .insert({
-        schedule_id:    sched.id,
-        participant_id: participantId,
-        study_id,
-        expires_at:     expiresAt.toISOString(),
-        status:         'active',
-      })
-      .select('id, token')
-      .single()
-
-    if (linkErr) {
-      return json({ error: 'Failed to create session link.' }, 500)
-    }
-
-    await admin
-      .from('participant_schedule')
-      .update({ link_id: link.id })
-      .eq('id', sched.id)
-
-    return json({ token: link.token })
+    // 6a. Single-shot studies (no design_graph: in_person / online_single),
+    // one session or several (_shared/singleShotEntry.ts). A returning
+    // participant gets the first session they have not completed, reusing its
+    // open schedule row, and a completer is told so (409) instead of being given
+    // the session again. The row is asked the hard gate before any link exists
+    // (CLAUDE.md "Hard gates"). Until 2026-12-03 a one-session study took a
+    // separate path that inserted a new row and link on every re-entry without
+    // a live link, so a completer, or anyone whose link had lapsed, sat the
+    // whole session a second time.
+    const entry = await enterSingleShotStudy(admin, { participantId, studyId: study_id, today })
+    return json(entry.body, entry.status)
 
   } catch (err) {
     console.error('auto-enroll unhandled error:', err)

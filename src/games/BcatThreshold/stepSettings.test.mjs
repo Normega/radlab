@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { STEP_SETTINGS, STEP_SLUGS, stepSettingFor, describeStepSetting } from './stepSettings.js'
 import { makeConfig, configHash, PART_B_DEFAULTS } from './config.js'
 import { initialChoice, runConfigOptions, partBStartOrder } from './options.js'
-import { endPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, partBIntroPage, blockLine, blockIntroPage, ratingHint, practiceRetryPage, armReminderPage } from './texts.js'
+import { endPage, PRACTICE_FAILED, TIME_LIMIT, INTERRUPTION_CAP, ENGINE_CHANGED, CHAIN_BROKEN, BREAK, breakPageFor, partBIntroPage, blockLine, blockIntroPage, ratingHint, practiceRetryPage, armReminderPage } from './texts.js'
 import { createEngineClient } from './engineClient.js'
 import { createSimulatedPresenter } from './simulate.js'
 import { createTrialSequence } from './sequence.js'
@@ -114,13 +114,30 @@ test('the pages that end a session early: the pool closes without "return your s
   assert.equal(endPage('completed', 'pool'), null)
   assert.equal(endPage('practice_failed'), PRACTICE_FAILED)
   assert.equal(endPage('timed_out', 'prolific'), TIME_LIMIT)
-  for (const [status, page] of [['practice_failed', PRACTICE_FAILED], ['timed_out', TIME_LIMIT], ['interruption_cap', INTERRUPTION_CAP], ['engine_changed', ENGINE_CHANGED]]) {
+  for (const [status, page] of [['practice_failed', PRACTICE_FAILED], ['timed_out', TIME_LIMIT], ['interruption_cap', INTERRUPTION_CAP], ['engine_changed', ENGINE_CHANGED], ['chain_broken', CHAIN_BROKEN]]) {
     const pool = endPage(status, 'pool')
     assert.equal(pool.paragraphs[0], page.paragraphs[0])
     assert.ok(pool.paragraphs.every(p => !/Prolific/.test(p)), status)
   }
   assert.deepStrictEqual(endPage('practice_failed', 'pool').paragraphs, ['Sorry, but you cannot continue with the study.', 'Please just close the browser window to exit.'])
   assert.deepStrictEqual(endPage('engine_changed', 'pool').paragraphs, ENGINE_CHANGED.paragraphs)
+})
+
+// Pre-launch review, 2026-12-03: a resume refused for a gap or an overlap in the saved trials (resume.js) has its own page
+test('the broken-chain page, in both steps', () => {
+  const words = ['Sorry, this part of the session cannot be continued, because some of your earlier answers were not saved correctly.', 'Please contact the research team.']
+  assert.deepStrictEqual(endPage('chain_broken').paragraphs, words)
+  assert.deepStrictEqual(endPage('chain_broken', 'pool').paragraphs, words)
+})
+
+// Norm, 2026-12-03: the pool step has a second part, so its break says "the first part"; the plain step keeps BREAK
+test('the break page: the pool says "the first part"; the plain step is unchanged word for word', () => {
+  const plain = ['You are halfway through. Take a break if you like, and continue when you are ready.']
+  assert.deepStrictEqual(BREAK.paragraphs, plain)
+  assert.equal(breakPageFor(), BREAK)
+  assert.equal(breakPageFor('prolific'), BREAK)
+  assert.deepStrictEqual(breakPageFor(POOL.platform).paragraphs, ['You are halfway through the first part. Take a break if you like, and continue when you are ready.'])
+  assert.throws(() => breakPageFor('sona'), /unknown platform/)
 })
 
 // Norm, 2026-12-03: the pool study says why the practice repeats; every other step keeps the page word for word

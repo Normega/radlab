@@ -19,6 +19,18 @@
 const PLACEHOLDER_CHARS = /[%{}<>]/
 const PLACEHOLDER_NAMES = /^(survey_code|prolific_pid)$/i
 
+/**
+ * The external id as auto-enroll keys on it: leading and trailing whitespace
+ * removed, nothing else changed (not case, not inner characters). A SONA link
+ * that carries `id=12345%20`, or an id pasted with a stray space, is the same
+ * participant as `id=12345`; untrimmed, it was a second enrollment, a second
+ * account and a second session (pre-launch review of the BCAT pool study,
+ * 2026-12-03). Anything missing becomes '' (refused as a missing field).
+ */
+export function normalizeExternalId(externalId: unknown): string {
+  return externalId === null || externalId === undefined ? '' : String(externalId).trim()
+}
+
 export function isPlaceholderExternalId(externalId: unknown): boolean {
   const id = String(externalId ?? '').trim()
   return PLACEHOLDER_CHARS.test(id) || PLACEHOLDER_NAMES.test(id)

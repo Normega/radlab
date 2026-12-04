@@ -44,8 +44,10 @@
 //                  `moving_window_n`. Result: `moving_window`, `coverage_moving_avg_min`, `exclusion_flag_coverage`,
 //                  `ws_press_moving_share_max`, `moving_n_full_windows`.
 // Result `status`: 'completed', 'timed_out', 'practice_failed', 'engine_changed' (a resume refused because the
-// engine version or config hash changed: the old run is not continued), or 'interruption_cap' (more interrupted
-// main trials than cfg.session.max_withheld: sequence.js).
+// engine version or config hash changed: the old run is not continued), 'interruption_cap' (more interrupted
+// main trials than cfg.session.max_withheld: sequence.js), or 'chain_broken' (a resume refused because the saved
+// engine trials skip or repeat a trial_index, so replay cannot rebuild the engine: resume.js engineTrialBreak; the
+// closing result also carries `resume_refused`, which the store keeps in `extra`).
 //
 // Clocks (review item 8). Trial times are on performance.now()'s clock: `timing.t_start_ms` counts from the run's
 // `run_start_perf_ms`; `perf_time_origin_ms` (performance.timeOrigin) turns any of them into the participant's
@@ -321,7 +323,7 @@ export function hiddenTime(focusEvents, endMs) {
   return total
 }
 
-export const RESULT_STATUSES = Object.freeze(['completed', 'timed_out', 'practice_failed', 'engine_changed', 'interruption_cap'])
+export const RESULT_STATUSES = Object.freeze(['completed', 'timed_out', 'practice_failed', 'engine_changed', 'interruption_cap', 'chain_broken'])
 
 /**
  * The end of a run: the engine's readout and counts of what was shown (compliance counts over every row).
