@@ -62,6 +62,7 @@ const EXTRA_PICTURES = 120
 
 const fmtMin = m => m < 1 ? `${Math.round(m * 60)} seconds` : `${m} minute${m === 1 ? '' : 's'}`
 const fmtClock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+const secondsLeft = ms => { const s = Math.max(1, Math.ceil(ms / 1000)); return `${s} second${s === 1 ? '' : 's'} left` }
 const fmtS = ms => ms == null ? '–' : (ms / 1000).toFixed(1) + ' s'
 const fogName = t => t === 'thick' ? 'Heavy fog' : 'Light mist'
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null
@@ -383,9 +384,9 @@ function Intro({ cfg, setCfg, studyMode, showRules, onStart, check }) {
         {showRules && (
           <div className="fv-prose">
             <p>You will see pairs of pictures that are almost the same. Click anywhere the two pictures differ. You can click on either picture. Some differences are easy to see, and some are very small, such as a colour that is only slightly different.</p>
-            <p>Each new pair arrives covered in fog, which clears after a while. There are two valleys. In one the fog is thin and clears in a few seconds. In the other it is thick and takes much longer. Even within a valley, some pictures clear faster than others.</p>
+            <p>Each new pair arrives covered in fog, which clears after a while. <b>There are two valleys.</b> In one the fog is <b>thin</b> and clears in a few seconds. In the other it is <b>thick</b> and takes much longer. Even within a valley, some pictures clear faster than others.</p>
             <p>You have <b>{fmtMin(cfg.minutes)}</b> in each valley. Every difference you find is worth one point. Some pictures have fewer differences and some have more, and you will not be told how many.</p>
-            {!cfg.clock && <p>There is no clock on the screen.{cfg.warn > 0 ? ` A notice will tell you when ${cfg.warn} seconds are left.` : ''}</p>}
+            {!cfg.clock && <p><b>There is no clock on the screen.{cfg.warn > 0 ? ` A notice will tell you when ${cfg.warn} seconds are left.` : ''}</b></p>}
             <p>You can move on to a new picture at any time by pressing <b>Next picture</b>. The new picture has to clear before you can search it.</p>
             {cfg.pictureQuestions && <p>After each picture you will answer two short questions about it, and then see what you found and what you missed. The clock stops while you do.</p>}
             <p>{freeText(cfg)}</p>
@@ -559,6 +560,9 @@ function Valley({ cfg, type, valleyNumber, totalValleys, startScore, drawScene, 
         el.current.bar.style.width = (100 * left / (block.end - block.t0)).toFixed(2) + '%'
       }
       if (cfg.warn > 0 && !block.warned && left <= cfg.warn * 1000) { block.warned = true; block.warnedAtMs = Math.round(t - block.t0); setWarned(true) }
+      // Once shown, the notice counts down (Sandy, 2026-12-04): a fixed "30 seconds left" still
+      // showed after the picture questions, when a few seconds remained, so the end came abruptly.
+      if (block.warned && el.current.warn) el.current.warn.textContent = secondsLeft(left)
       const pic = g.pic
       if (pic && pic.tClearAbs === null) {
         const f = 1 - (t - pic.tDealAbs) / pic.fogMs
@@ -600,7 +604,7 @@ function Valley({ cfg, type, valleyNumber, totalValleys, startScore, drawScene, 
               <span ref={n => { el.current.clock = n }} className="fv-num">{fmtClock(cfg.minutes * 60000)}</span>
             </>
           )}
-          {warned && <span className="fv-warn" role="status">{cfg.warn} seconds left</span>}
+          {warned && <span className="fv-warn fv-num" role="status" ref={n => { el.current.warn = n }}>{secondsLeft(cfg.warn * 1000)}</span>}
         </div>
         <div className="fv-hud-score">
           <span>Points <b className="fv-num">{score}</b></span>
