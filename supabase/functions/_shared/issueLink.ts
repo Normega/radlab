@@ -15,6 +15,14 @@ export interface IssueLinkArgs {
   // already scheduled (check_schedule's hold re-send) -- the one case where a
   // participant legitimately has two sessions open at once.
   parallel?: boolean
+  // Spare the live links (active and unexpired) of THIS schedule row instead of
+  // superseding them. Only auto-enroll's single-shot entry sets it, for two tabs
+  // opening the join link at the same moment: the other request may have issued
+  // this row's link a moment ago and already handed it to its tab, and
+  // superseding it would leave that tab on the "link expired" page. The caller
+  // then keeps the oldest live link of the row (singleShotEntry.ts). Links of
+  // other rows, and this row's links past expires_at, are superseded as usual.
+  keepRowLinks?: boolean
 }
 
 /**
@@ -24,7 +32,7 @@ export interface IssueLinkArgs {
  */
 export async function issueLink(
   db: SupabaseClient,
-  { scheduleId, participantId, studyId, linkExpiresHours, parallel = false }: IssueLinkArgs,
+  { scheduleId, participantId, studyId, linkExpiresHours, parallel = false, keepRowLinks = false }: IssueLinkArgs,
 ): Promise<{ id: string; token: string }> {
   // 'expired', not 'revoked'. When this fires, the link it closes is the
   // previous session's, still inside its window and unused — the participant
@@ -40,18 +48,30 @@ export async function issueLink(
   // 2+ studies) but 1 participant is already enrolled in two.
   //
   // Parallel links are left alone either way (see IssueLinkArgs.parallel).
-  if (!parallel) {
+  const superseded = { status: 'expired', ended_reason: 'superseded', ended_at: new Date().toISOString() }
+  if (!parallel && !keepRowLinks) {
     await db
       .from('participant_links')
-      .update({
-        status: 'expired',
-        ended_reason: 'superseded',
-        ended_at: new Date().toISOString(),
-      })
+      .update(superseded)
       .eq('participant_id', participantId)
       .eq('study_id', studyId)
       .eq('status', 'active')
       .eq('parallel', false)
+  } else if (!parallel) {
+    // keepRowLinks (see IssueLinkArgs): the same links as above, less this
+    // row's live ones.
+    const { data: live } = await db
+      .from('participant_links')
+      .select('id, schedule_id, expires_at')
+      .eq('participant_id', participantId)
+      .eq('study_id', studyId)
+      .eq('status', 'active')
+      .eq('parallel', false)
+    const now = Date.now()
+    const stale = (live ?? [])
+      .filter((l: { schedule_id: string; expires_at: string }) => l.schedule_id !== scheduleId || Date.parse(l.expires_at) < now)
+      .map((l: { id: string }) => l.id)
+    if (stale.length) await db.from('participant_links').update(superseded).in('id', stale)
   }
 
   const expiresAt = new Date()

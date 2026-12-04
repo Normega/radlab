@@ -6,14 +6,15 @@
 // Run: node --experimental-strip-types --test supabase/functions/_shared/singleShotEntry.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { enterSingleShotStudy, ENTRY_MESSAGES } from './singleShotEntry.ts'
+import { enterSingleShotStudy, ENTRY_MESSAGES, ALREADY_COMPLETED } from './singleShotEntry.ts'
 
 // ─── An in-memory supabase-js stand-in that honours the filters used ────────
-// eq / is / order / single / maybeSingle on select, update and delete; insert
-// with .select().single(); rpc('schedule_row_block_reason'). `onInsert` runs
-// after a participant_schedule insert lands and before the caller sees it: a
-// concurrent request inserting in that gap.
-function makeDb({ sessions, schedule = [], links = [], gate = null, gateError = null, onInsert = null }) {
+// eq / is / in / gte / order / single / maybeSingle on select, update and delete;
+// insert with .select().single(); rpc('schedule_row_block_reason'). `onInsert`
+// runs after a participant_schedule insert lands and before the caller sees it: a
+// concurrent request inserting in that gap. `onLinkInsert` does the same for a
+// participant_links insert.
+function makeDb({ sessions, schedule = [], links = [], gate = null, gateError = null, onInsert = null, onLinkInsert = null }) {
   const tables = {
     study_sessions: sessions.map((s) => ({ ...s })),
     participant_schedule: schedule.map((r) => ({ link_id: null, completed_at: null, ...r })),
@@ -32,6 +33,8 @@ function makeDb({ sessions, schedule = [], links = [], gate = null, gateError = 
         select: () => b,
         eq: (c, v) => { filters.push((r) => r[c] === v); return b },
         is: (c, v) => { filters.push((r) => (r[c] ?? null) === v); return b },
+        in: (c, vs) => { filters.push((r) => vs.includes(r[c])); return b },
+        gte: (c, v) => { filters.push((r) => String(r[c] ?? '') >= v); return b },
         order: (c, o = {}) => { orders.push([c, o.ascending !== false]); return b },
         single: () => { one = true; return b },
         maybeSingle: () => { one = true; return b },
@@ -48,6 +51,7 @@ function makeDb({ sessions, schedule = [], links = [], gate = null, gateError = 
           if (table === 'participant_links') row.token = `tok-${tables[table].length + 1}`
           tables[table].push(row)
           if (table === 'participant_schedule' && onInsert) onInsert(db, row, stamp)
+          if (table === 'participant_links' && onLinkInsert) onLinkInsert(db, row, stamp)
           return { data: one ? row : [row], error: null }
         }
         if (op === 'update') { for (const r of match()) Object.assign(r, payload); return { data: null, error: null } }
@@ -97,7 +101,8 @@ test('completed: 409 "already completed", no row, no link (was: a whole new sess
     links: [link({ id: 'l1', schedule_id: 'r1', status: 'used' })],
   })
   const r = await enter(db)
-  assert.deepEqual(r, { status: 409, body: { error: ENTRY_MESSAGES.completed } })
+  assert.deepEqual(r, { status: 409, body: { error: ENTRY_MESSAGES.completed, code: ALREADY_COMPLETED } })
+  assert.equal(ALREADY_COMPLETED, 'already_completed')
   assert.equal(db.tables.participant_schedule.length, 1)
   assert.equal(db.tables.participant_links.length, 1)
   assert.deepEqual(db.gateAsked, [])
@@ -219,4 +224,83 @@ test('several sessions (the Sense Foraging 2b retest): the first one not complet
     row({ id: 'r2', study_session_id: 'ss-2', status: 'completed', completed_at: '2026-12-02T10:00:00Z' }),
   ] })
   assert.equal((await enter(both)).status, 409)
+})
+
+// ─── Two tabs, one link (2026-12-03, live testing) ──────────────────────────
+// Until then both requests issued a link for the one row and the later one
+// superseded the earlier, so one tab landed on "link expired".
+const FUTURE = '2099-01-01T00:00:00.000Z'
+
+test('two joins at once, the other request already issued the row\'s link: this one hands back the same token, no new link', async () => {
+  const db = makeDb({
+    sessions: ONE,
+    schedule: [row({ id: 'r1', status: 'unlocked', link_id: 'l1' })],
+    links: [link({ id: 'l1', schedule_id: 'r1', status: 'active', token: 'tok-other', expires_at: FUTURE, created_at: '2026-12-03T10:00:00.000000+00:00' })],
+  })
+  const r = await enter(db)
+  assert.deepEqual(r, { status: 200, body: { token: 'tok-other' } })
+  assert.equal(db.tables.participant_links.length, 1, 'no second link')
+  assert.equal(db.tables.participant_links[0].status, 'active', 'the other tab\'s link is not superseded')
+  assert.equal(db.tables.participant_schedule.length, 1)
+})
+
+test('two joins at once, the other request issued its link while this one was issuing: both keep the older link', async () => {
+  // the other request's link lands just before this one's insert completes (an older created_at)
+  const db = makeDb({
+    sessions: ONE,
+    onLinkInsert: (d, mine) => {
+      if (mine.id === 'other-link') return
+      d.tables.participant_links.push({ ...mine, id: 'other-link', token: 'tok-other', created_at: '2026-12-03T09:59:59.000000+00:00' })
+    },
+  })
+  const r = await enter(db)
+  assert.deepEqual(r, { status: 200, body: { token: 'tok-other' } })
+  assert.deepEqual(active(db).map((l) => l.id), ['other-link'], 'one live link: the older one')
+  const mine = db.tables.participant_links.find((l) => l.id !== 'other-link')
+  assert.deepEqual([mine.status, mine.ended_reason], ['expired', 'superseded'])
+  assert.equal(db.tables.participant_schedule[0].link_id, 'other-link')
+})
+
+test('two joins at once, this request\'s link is the older: it keeps it, and the other link is not superseded by this one', async () => {
+  const db = makeDb({
+    sessions: ONE,
+    onLinkInsert: (d, mine, stamp) => {
+      if (mine.id === 'other-link') return
+      d.tables.participant_links.push({ ...mine, id: 'other-link', token: 'tok-other', created_at: stamp() })
+    },
+  })
+  const r = await enter(db)
+  const mine = db.tables.participant_links.find((l) => l.id !== 'other-link')
+  assert.deepEqual(r, { status: 200, body: { token: mine.token } })
+  assert.equal(mine.status, 'active')
+  // the other request, on its own read-back, finds this older link and expires its own (tested above)
+})
+
+test('two joins at once from a standing start, run concurrently: one row, one live link, the same token for both', async () => {
+  const db = makeDb({ sessions: ONE })
+  const [a, b] = await Promise.all([enter(db), enter(db)])
+  assert.equal(a.status, 200)
+  assert.equal(b.status, 200)
+  assert.equal(a.body.token, b.body.token, 'both tabs get the same session link')
+  assert.equal(db.tables.participant_schedule.length, 1, 'one schedule row')
+  assert.deepEqual(active(db).map((l) => l.token), [a.body.token], 'one live link')
+  assert.equal(db.tables.participant_schedule[0].link_id, active(db)[0].id)
+})
+
+test('a link of another row, or this row\'s link past its expiry, is still superseded (one live link per study)', async () => {
+  const db = makeDb({
+    sessions: ONE,
+    schedule: [row({ id: 'r1', status: 'unlocked', link_id: 'l1' })],
+    links: [
+      link({ id: 'l1', schedule_id: 'r1', status: 'active', expires_at: '2026-12-01T09:00:00.000Z' }),
+      link({ id: 'l0', schedule_id: 'r0', status: 'active', expires_at: FUTURE }),
+    ],
+  })
+  const r = await enter(db)
+  assert.equal(r.status, 200)
+  for (const id of ['l1', 'l0']) {
+    const l = db.tables.participant_links.find((x) => x.id === id)
+    assert.deepEqual([l.status, l.ended_reason], ['expired', 'superseded'], id)
+  }
+  assert.deepEqual(active(db).map((l) => l.schedule_id), ['r1'])
 })

@@ -27,7 +27,7 @@
 //
 //   arms      the arms this study may run. An assigned arm outside the list fails closed, as no arm does.
 //   platform  'pool' or 'prolific': which sentence the pages that end the session early close with (texts.js
-//             endPage). The pool has no "return your submission".
+//             endPage). The pool has no "return your submission", and says the credit is still given.
 
 // The pool study's rating (Norm, 2026-12-01): Bond and Lader's (1974) alert-drowsy line in place of the "awake" wording
 // (DESIGN_2026-11-30 D2). ONE place for the question and the two ends. The ends are listed LEFT FIRST: the left end is

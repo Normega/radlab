@@ -8,6 +8,7 @@
 // for `test=1` on the link). A study with separate_external_identity never
 // stores external_id outside external_identities (see _shared/externalIdentity.ts).
 // Returns:   { token } | { error } | { error, exclusion: { can_email } } (409, see findExclusionConflict)
+//            | { error, code: 'already_completed' } (409: every session done; the join page shows a thank-you)
 //
 // With action: 'send_exclusion_withdraw_link' and the same three fields, emails
 // the withdrawal link for the study that blocked the join instead.
@@ -21,7 +22,8 @@ import { todayInLabTz } from '../_shared/labDate.ts'
 import { isPlaceholderExternalId, normalizeExternalId } from '../_shared/externalIdGuard.ts'
 import { surrogateFor } from '../_shared/externalIdentity.ts'
 import { issueLink } from '../_shared/issueLink.ts'
-import { enterSingleShotStudy } from '../_shared/singleShotEntry.ts'
+import { enterSingleShotStudy, ALREADY_COMPLETED } from '../_shared/singleShotEntry.ts'
+import { accountForJoin, enrollForJoin } from '../_shared/joinRace.ts'
 import { getOrCreateUnsubscribeToken } from '../_shared/unsubscribeToken.ts'
 import { resolveParticipantEmail } from '../_shared/participantEmail.ts'
 import { renderExclusionWithdrawEmail } from '../_shared/exclusionWithdrawEmail.ts'
@@ -411,38 +413,16 @@ Deno.serve(async (req) => {
       }
 
       // 3. Create (or find) the auth account for this external participant.
+      //    Any createUser failure looks the address up, so a tab that joined at
+      //    the same moment and lost the insert ("Database error creating new
+      //    user") carries on as the account the other tab made
+      //    (_shared/joinRace.ts). Never the database's own message.
       const safeId = external_id.toLowerCase().replace(/[^a-z0-9]/g, '-')
       const email  = `ext-${source}-${safeId}@participants.radlab.zone`
 
-      const { data: created, error: createErr } = await admin.auth.admin.createUser({
-        email,
-        password:      crypto.randomUUID(),
-        email_confirm: true,
-        user_metadata: { display_name: `${source.toUpperCase()} ${external_id}` },
-      })
-
-      if (createErr) {
-        if (
-          createErr.message?.includes('already been registered') ||
-          (createErr as { code?: string }).code === 'email_exists'
-        ) {
-          // Look up the existing user by email — directly. listUsers() returns
-          // one page (50 of ~850 accounts), so a participant already holding an
-          // account from another study was "not found" and got a 500. See
-          // 20260911_participant_auth_lookup.sql.
-          const { data: foundId, error: lookupErr } = await admin.rpc('auth_user_id_for_email', { p_email: email })
-          if (lookupErr) {
-            console.error('existing account lookup failed:', lookupErr.message)
-            return json({ error: 'Failed to look up participant account.' }, 500)
-          }
-          if (!foundId) return json({ error: createErr.message }, 500)
-          participantId = foundId as string
-        } else {
-          return json({ error: createErr.message }, 500)
-        }
-      } else {
-        participantId = created.user.id
-      }
+      const account = await accountForJoin(admin, { email, displayName: `${source.toUpperCase()} ${external_id}` })
+      if ('error' in account) return json({ error: account.error }, 500)
+      participantId = account.id
 
       // 4. Update the auto-created profile row (inserted by DB trigger on auth.users).
       await admin
@@ -457,18 +437,21 @@ Deno.serve(async (req) => {
       // so it re-identifies; a separate-identity study does not keep it.
       if (prolific_session_id && !study.separate_external_identity) meta.prolific_session_id = prolific_session_id
 
-      const { error: enrollErr } = await admin.from('study_enrollments').insert({
-        study_id,
-        profile_id:      participantId,
-        external_id,
-        external_source: source,
-        external_meta:   meta,
-        ...(test === true ? { is_test: true } : {}),
+      //    A concurrent request for the same person that enrolled first makes
+      //    this insert fail on the unique index; the enrollment it made is then
+      //    used, so there is one (_shared/joinRace.ts).
+      const enrolled = await enrollForJoin(admin, {
+        participantId,
+        enrollment: {
+          study_id,
+          profile_id:      participantId,
+          external_id,
+          external_source: source,
+          external_meta:   meta,
+          ...(test === true ? { is_test: true } : {}),
+        },
       })
-
-      if (enrollErr) {
-        return json({ error: 'Enrollment failed. Please contact the study team.' }, 500)
-      }
+      if (!enrolled.ok) return json({ error: enrolled.error }, enrolled.status)
     }
 
     // Lab-local, not UTC: an 8 PM+ Toronto enrollment must still anchor the
@@ -511,7 +494,7 @@ Deno.serve(async (req) => {
       }
 
       if (result.completedStudy) {
-        return json({ error: 'You have already completed this study — thank you for participating!' }, 409)
+        return json({ error: 'You have already completed this study — thank you for participating!', code: ALREADY_COMPLETED }, 409)
       }
 
       if (result.inserted === 0) {

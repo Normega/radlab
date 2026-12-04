@@ -35,17 +35,31 @@
 // only, study_day NOT NULL), and adding one is a migration. So after its insert
 // each request reads the open rows for that session back and keeps the OLDEST
 // (created_at, then id): every racer converges on the same row, and a request
-// that lost removes its own row, which nothing references yet. Both then issue a
-// link for that one row; issueLink supersedes the earlier one, so the slower tab
-// shows the soft "link expired" page and the other runs the session.
+// that lost removes its own row, which nothing references yet.
+//
+// The link converges the same way (2026-12-03, after two tabs in live testing).
+// Until then both requests issued a link for the one row and issueLink
+// superseded the earlier one, so one tab landed on the soft "link expired" page.
+// Now a request first reuses a live link the other has already issued for the
+// row; otherwise it issues one without superseding the row's live links
+// (issueLink keepRowLinks), reads the row's live links back and keeps the OLDEST,
+// expiring its own if that is not it. Both tabs get the same token. (Two tabs
+// on one token is what a participant gets by opening their link twice.) The
+// account and the enrollment of a NEW participant converge before this, in
+// auto-enroll (_shared/joinRace.ts).
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { issueLink } from './issueLink.ts'
 
 export interface EntryResult {
   status: number
-  body: { token: string } | { error: string }
+  body: { token: string } | { error: string; code?: string }
 }
+
+/** Machine-readable code on the "already completed" refusal (2026-12-03): the join
+ *  page shows a thank-you for it instead of its error view. `error` stays, so an
+ *  older cached page still shows the sentence. */
+export const ALREADY_COMPLETED = 'already_completed'
 
 interface ScheduleRow {
   id: string
@@ -99,7 +113,7 @@ export async function enterSingleShotStudy(
   const rows = (ownRows ?? []) as ScheduleRow[]
   const done = new Set(rows.filter((r) => r.status === 'completed' || r.completed_at).map((r) => r.study_session_id))
   const target = allSessions.find((s) => !done.has(s.id))
-  if (!target) return fail(409, ENTRY_MESSAGES.completed)
+  if (!target) return { status: 409, body: { error: ENTRY_MESSAGES.completed, code: ALREADY_COMPLETED } }
 
   let row: ScheduleRow | null = rows.find((r) => r.study_session_id === target.id && !r.completed_at) ?? null
   let created = false
@@ -168,11 +182,56 @@ export async function enterSingleShotStudy(
   if (row.status !== 'unlocked') {
     await admin.from('participant_schedule').update({ status: 'unlocked' }).eq('id', row.id)
   }
+
+  // A live link for this row can only be the other request's (index.ts hands a
+  // live link back before step 6): it is this session's link too.
+  const already = await liveRowLinks(admin, participantId, studyId, row.id)
+  if (already && already.length) return { status: 200, body: { token: oldestLink(already).token } }
+
   const link = await issueLink(admin, {
     scheduleId:       row.id,
     participantId,
     studyId,
     linkExpiresHours: target.link_expires_hours ?? 48,
+    keepRowLinks:     true,
   })
+
+  // The link race guard (see the header). A failed read keeps this request's own link.
+  const live = await liveRowLinks(admin, participantId, studyId, row.id)
+  const keep = live && live.length ? oldestLink(live) : null
+  if (keep && keep.id !== link.id) {
+    await admin.from('participant_links')
+      .update({ status: 'expired', ended_reason: 'superseded', ended_at: new Date().toISOString() })
+      .eq('id', link.id)
+    await admin.from('participant_schedule').update({ link_id: keep.id }).eq('id', row.id)
+    console.warn(`auto-enroll: study ${studyId} session ${target.id}: concurrent join, kept the older link`)
+    return { status: 200, body: { token: keep.token } }
+  }
   return { status: 200, body: { token: link.token } }
+}
+
+interface LinkRow { id: string; token: string; created_at: string | null }
+
+/** The row's active, unexpired, non-parallel links, or null if the read failed. */
+async function liveRowLinks(admin: SupabaseClient, participantId: string, studyId: string, scheduleId: string): Promise<LinkRow[] | null> {
+  const { data, error } = await admin
+    .from('participant_links')
+    .select('id, token, created_at')
+    .eq('participant_id', participantId)
+    .eq('study_id', studyId)
+    .eq('schedule_id', scheduleId)
+    .eq('status', 'active')
+    .eq('parallel', false)
+    .gte('expires_at', new Date().toISOString())
+  if (error) {
+    console.error('auto-enroll: live link read failed:', error.message)
+    return null
+  }
+  return (data ?? []) as LinkRow[]
+}
+
+/** Oldest first: created_at, then id. The link every racer keeps. */
+function oldestLink(links: LinkRow[]): LinkRow {
+  return links.slice().sort((a, b) =>
+    String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')) || a.id.localeCompare(b.id))[0]
 }
