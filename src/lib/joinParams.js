@@ -31,3 +31,23 @@ export function joinRequest(params) {
   if (params.get('test') === '1') body.test = true
   return body
 }
+
+// What the join page shows for auto-enroll's answer. `code: 'already_completed'`
+// (since 2026-12-03) is a finished participant clicking the join link again: a
+// thank-you, not an error. The page and the function deploy separately, so an
+// answer without the code (the older function) falls through to the error view
+// with its `error` text, as before, and the newer function still sends `error`
+// and status 409 for an older cached page.
+export const ALREADY_COMPLETED = 'already_completed'
+export const COMPLETED_VIEW = Object.freeze({
+  heading: 'Study complete',
+  message: 'You have already completed this study. Thank you for taking part!',
+})
+
+export function joinOutcome(ok, data) {
+  const d = data ?? {}
+  if (d.exclusion) return { kind: 'exclusion', message: d.error }
+  if (d.code === ALREADY_COMPLETED) return { kind: 'completed' }
+  if (!ok || d.error || !d.token) return { kind: 'error', message: d.error ?? 'Enrollment failed. Please contact the study team.' }
+  return { kind: 'token', token: d.token }
+}

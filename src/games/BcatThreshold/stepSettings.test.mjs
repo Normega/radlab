@@ -119,15 +119,40 @@ test('the pages that end a session early: the pool closes without "return your s
     assert.equal(pool.paragraphs[0], page.paragraphs[0])
     assert.ok(pool.paragraphs.every(p => !/Prolific/.test(p)), status)
   }
-  assert.deepStrictEqual(endPage('practice_failed', 'pool').paragraphs, ['Sorry, but you cannot continue with the study.', 'Please just close the browser window to exit.'])
-  assert.deepStrictEqual(endPage('engine_changed', 'pool').paragraphs, ENGINE_CHANGED.paragraphs)
+})
+
+// Norm, 2026-12-03 (live testing): every pool page that ends the session early says the credit is still given, in its
+// own paragraph before the closing line. The Prolific pages promise nothing and stay word for word; so does the done page.
+test('the pages that end a session early: the pool adds "You will still receive your credit." before the closing line', () => {
+  const credit = 'You will still receive your credit.'
+  assert.deepStrictEqual(endPage('practice_failed', 'pool').paragraphs, ['Sorry, but you cannot continue with the study.', credit, 'Please just close the browser window to exit.'])
+  assert.deepStrictEqual(endPage('timed_out', 'pool').paragraphs, ['The time limit for this task has been reached, so the task has ended.', credit, 'Please just close the browser window to exit.'])
+  assert.deepStrictEqual(endPage('interruption_cap', 'pool').paragraphs, ['Sorry, this part of the session has stopped, because it was interrupted too many times.', credit, 'Please just close the browser window to exit.'])
+  assert.deepStrictEqual(endPage('engine_changed', 'pool').paragraphs, ['Sorry, this part of the session cannot be continued, because the task was updated after you started it.', credit, 'Please contact the research team.'])
+  assert.deepStrictEqual(endPage('chain_broken', 'pool').paragraphs, ['Sorry, this part of the session cannot be continued, because some of your earlier answers were not saved correctly.', credit, 'Please contact the research team.'])
+  const prolific = 'Please just close the browser window to exit and return your submission on Prolific.'
+  for (const [status, page, words] of [
+    ['practice_failed', PRACTICE_FAILED, ['Sorry, but you cannot continue with the study.', prolific]],
+    ['timed_out', TIME_LIMIT, ['The time limit for this task has been reached, so the task has ended.', prolific]],
+    ['interruption_cap', INTERRUPTION_CAP, ['Sorry, this part of the session has stopped, because it was interrupted too many times.', prolific]],
+    ['engine_changed', ENGINE_CHANGED, ['Sorry, this part of the session cannot be continued, because the task was updated after you started it.', 'Please contact the research team.']],
+    ['chain_broken', CHAIN_BROKEN, ['Sorry, this part of the session cannot be continued, because some of your earlier answers were not saved correctly.', 'Please contact the research team.']],
+  ]) {
+    for (const platform of [undefined, 'prolific']) {
+      assert.equal(endPage(status, platform), page, `${status} ${platform}`)
+      assert.deepStrictEqual(endPage(status, platform).paragraphs, words, `${status} ${platform}: word for word`)
+      assert.ok(!endPage(status, platform).paragraphs.some(p => /credit/i.test(p)), `${status} ${platform}: no credit promised`)
+    }
+  }
+  assert.equal(endPage('completed'), null)
+  assert.equal(endPage('completed', 'pool'), null)
 })
 
 // Pre-launch review, 2026-12-03: a resume refused for a gap or an overlap in the saved trials (resume.js) has its own page
 test('the broken-chain page, in both steps', () => {
   const words = ['Sorry, this part of the session cannot be continued, because some of your earlier answers were not saved correctly.', 'Please contact the research team.']
   assert.deepStrictEqual(endPage('chain_broken').paragraphs, words)
-  assert.deepStrictEqual(endPage('chain_broken', 'pool').paragraphs, words)
+  assert.deepStrictEqual(endPage('chain_broken', 'pool').paragraphs, [words[0], 'You will still receive your credit.', words[1]])
 })
 
 // Norm, 2026-12-03: the pool step has a second part, so its break says "the first part"; the plain step keeps BREAK
