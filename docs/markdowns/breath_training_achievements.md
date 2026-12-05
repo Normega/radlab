@@ -1,6 +1,6 @@
-# Windward: achievements (proposal, draft 4, 2026-12-03)
+# Windward: achievements (proposal, draft 6, 2026-12-05)
 
-*A plan, not a build. It sits beside `breath_training_5phase_plan.md` (the W decisions) and `breath_training_passages.md`. **[Norm]** marks his spec of 2026-11-19, **[Norm 11-23]** his rulings on draft 1, **[Norm 11-26]** his rulings on draft 2 (2026-11-24 to 11-26), **[Norm 12-03]** his rulings on draft 3, and **[proposed]** a suggestion for him to accept or change. Draft 3's open questions D3-1 to D3-12 are all answered; section 10 lists what is open now. A web summary of this design is at radlab.zone/prototypes/windward-design/.*
+*A plan, not a build. It sits beside `breath_training_5phase_plan.md` (the W decisions) and `breath_training_passages.md`. **[Norm]** marks his spec of 2026-11-19, **[Norm 11-23]** his rulings on draft 1, **[Norm 11-26]** his rulings on draft 2 (2026-11-24 to 11-26), **[Norm 12-03]** his rulings on draft 3, **[Norm 12-05]** his rulings on draft 5, and **[proposed]** a suggestion for him to accept or change. Draft 5's open questions (D4-1, D4-2, D5-1 to D5-10) are all answered. Draft 6 applies them: section 6a is now practice over days and ranks for practice, with a daily cap, opt-in reminders and a profile menu. Section 10 lists what is open now (D6-1 to D6-6). A web summary of this design is at radlab.zone/prototypes/windward-design/.*
 
 ## 1. The model
 
@@ -164,7 +164,7 @@ After each kite the spars the rule compares are marked, as stitches mark a side 
 - **Two bordered buttons:** **open level 3** and **stay in level 2**. "Open" is the suggested one, and "stay" is drawn grayer (D3-4).
 - **Go on.** The new level's how-to card shows, then its first round. Rounds in the new level count toward the same session.
 - **Stay.** The session continues on optional rows or repeats. The mentor does not ask again in that session. **Open level 3** stays as a button on the list, and the next session's navigator preselects the new level.
-- **"I'm ready for the next level of my training" [Norm 12-03].** Norm: "There should always be a button after a session saying 'I'm ready for the next level of my training'." In draft 4 it is on the end-of-session screen of every session whose next level is open but not yet started, so a person who chose stay always has the way on in front of them. Whether it also shows before the core set is earned, and what it does then, is open (D4-1).
+- **"I'm ready for the next level of my training" [Norm 12-03].** Norm: "There should always be a button after a session saying 'I'm ready for the next level of my training'." It is on the end-of-session screen of every session [Norm 12-05, D4-1]. Before the core set is earned it opens nothing: it shows the core achievements still to earn. Once they are earned it opens the next level, so a person who chose stay always has the way on in front of them. In research with fixed progression it is not shown.
 - **Ending early.** "finish for today" is on the same screen, as it is between all rounds. An exit says what it does (Kitewright D65).
 - **A session is at most six rounds, whatever levels they are in.** If the offer comes after the sixth round, the session ends and the navigator carries the choice to the next one.
 - **Level 1 has the same offer,** on whichever of its six core rows is earned last.
@@ -235,24 +235,155 @@ No mock-up was drawn; `build.mjs` generates the set, so a new sheet belongs in i
 
 - **Where it lives.** It is the screen between rounds in every level: after the round recap (W7) in levels 3–5, and after the sixth kite in levels 1–2. It also opens from a **kite list** button beside the level title, between kites only. It never opens mid-kite.
 - **The header** reads "LEVEL 3 OF 5" where the mock-ups read "PHASE 3 OF 5" **[Norm 11-26: "level"]**. Moving between levels belongs to the navigator (section 4). In open play a **levels** button on the list opens it between rounds.
-- **Rows run in the participant's suggested order,** core rows above optional ones. Core rows carry a knot mark, under the line "earn these to open level 2". No colour carries meaning (Kitewright's rule): state is shown by ink, shape and position.
-- **One row per achievement:** a silhouette of the kite's shape, its name, the skill in one line, its size and a state: **locked** (Changing wind until its three plans are earned), **available** or **earned** (stamped, with the date and the size).
+- **Rows run in the participant's suggested order,** core rows above optional ones. Core rows carry a knot mark, under the line "earn these to open level 2". No colour carries meaning on its own (Kitewright's rule): state is shown by ink, shape and position. The rank badges have colour, and always carry the rank's name too [Norm 12-05, section 6a].
+- **One row per achievement:** a silhouette of the kite's shape, its name, the skill in one line, its size and a state: **locked** (Changing wind until its three plans are earned), **available** or **earned** (stamped, with the date and the size). Every row also shows its count of successful rounds, 0 until earned, and from the first earning a rank badge (section 6a).
 - **The five marks belong to the round, not the row.** They sit on a chip under the level title during the round and on the round's end screen. Each mark is one kite, oldest on the left. A kite that succeeded is a filled kite, one that did not is an outline, and a place not yet flown is a dot. The sixth kite pushes the first off the left. The achievement is earned when four marks are filled. The card says it once: "four of five in one round".
 - **Every round starts with five dots.** The list shows no marks from earlier rounds and no count of attempts.
 - **Choosing.** The next row in the suggested order is preselected and marked "next". Selecting any row opens its card: the shape, the rule in words, the three sizes with the person's own marked, and for levels 2–5 the plan's four numbers. Two bordered buttons: **fly this one** and **back to the list**.
 - **A mark lands** with the kite in levels 1–2 and at the reveal in levels 3–5. In level 5 a fitted kite's mark shows a small "held" ring until the questions are answered.
-- **Earning** stamps the row and flies the kite on the hill line, as Kitewright's stamp does. There are no totals, no streak, no leaderboard and no "so close" line after a miss.
+- **Earning** stamps the row and flies the kite on the hill line, as Kitewright's stamp does. There is no streak, no run of days, no leaderboard and no "so close" line after a miss [Norm 12-05, D5-6]. The counts shown are the round's five marks, the day strip, and each row's count of successful rounds with its rank (section 6a). Norm: "we aren't really rewarding streaks, we are rewarding number of practices."
+
+## 6a. Practice over days, and ranks for practice [Norm 12-05]
+
+**Norm's request (12-03):** "can we also introduce the idea of streaks or depth of practice". **His answer on 12-05:** "aim towards having ranks for more completion of practices, not so much pushing for streaks." Depth is "continuing a practice after it is successfully passed", and "we aren't really rewarding streaks, we are rewarding number of practices."
+
+Decided on 12-05 (D5-1 to D5-10, D4-1 and D4-2) unless marked **[proposed]**. What is still open is in section 10 (D6-1 to D6-6).
+
+### What stays as it is
+
+- **"No streaks" [Norm 11-23] stands.** That ruling was about consecutive successful kites inside an achievement's earning window. An achievement is still earned by 4 of the last 5 kites in one round, and a miss still takes one place in the window.
+- **Nothing here rewards days in a row.** The game counts practice, never an unbroken run. A day away costs nothing.
+- **Nothing changes what counts as a successful kite, a round or an earning.** Ranks and the day strip are counts laid over the existing rules.
+- **"Depth" means depth of practice only.** The game measures no breath depth (section 2), so the word "deep" is never shown beside a breath.
+
+### Ranks: the count of completions for each skill [Norm 12-05, D5-3]
+
+- **A completion is a successful round:** a round in which the selected achievement's rule is met, 4 of the last 5 kites, at any size. Norm (D5-5): "make it clear what the number of successful rounds are for each skill."
+- **The first completion is the earning,** as now. It stamps the row and opens what it opens. Every later successful round on that row adds one.
+- **A round adds at most one,** to the one achievement it was flown for (Q10: only the selected achievement counts).
+- **Nothing is taken away.** A round that does not succeed adds nothing and removes nothing. Earned stays permanent (section 3).
+- **The rule never tightens with rank.** A Veteran's round is scored exactly as a Novice's: the same thresholds, the same `tolFor`, any of the three sizes, and "smaller kite" always free (D46). Rank pays for more practice, never for a longer, faster, bigger or more exact breath.
+
+**The ranks [Norm 12-05]**
+
+| Rank | Total completions | Completions to the next rank | What it shows |
+|---|---|---|---|
+| Novice | 1 | +2 | first success; the shape is understood |
+| Apprentice | 3 | +7 | the first success was not a fluke |
+| Adept | 10 | +15 | consistent, repeatable |
+| Expert | 25 | +25 | reliable under normal conditions |
+| Veteran | 50 | +50 | between solid practice and mastery |
+| Master | 100 | +900 | deep familiarity |
+| Grandmaster | 1,000 | — | long-term practice for the dedicated |
+
+- **Every achievement row has its own rank,** in every level: "easy to build into every specific breath skill" (Norm). Level 3's tall top and level 2's tall top are separate rows with separate counts, as they are separate achievements.
+- **Two meanings of "rank" in this document.** Section 2's ranks are the order of difficulty, numbered, and never shown to the player as ranks. These are practice ranks, always named (novice to grandmaster), never numbered. On screen only the practice ranks use the word.
+- **Calm and Energy cells take no ranks [D5-10].** A quicker cell is never repeated by the game (section 8a), and a count would pay for the repeat. Their rounds still mark a practice day.
+- **Your own kite [proposed, D6-5].** It is a level 1 row, so it takes a count and a rank like any row. Its rule is a clean kite, so its count shows attendance, not a skill kept, and the analysis leaves it out of any measure of practice on patterned breaths.
+
+**How it shows [Norm 12-05, D5-4, D5-5]**
+- **On every row, the count, plainly:** the number of successful rounds, beside the stamp. An unearned row shows 0, so a gap in a long table is easy to see. Norm: "makes it easy to see where gaps are in a long table."
+- **A badge in the rank's colour** beside the count, with the rank's name written on it. Norm (D5-4): "total count with different badge colors for the mastery ranks." The name is always written, so the rank never depends on colour alone (Kitewright D61, D64, and colour-blind players). The palette is open (D6-2).
+- **The card says it once:** "each successful round adds one. ranks: novice 1, apprentice 3, adept 10, expert 25, veteran 50, master 100, grandmaster 1,000."
+- **The next rank is written as a fact,** on the row's card only: "7 more for adept". Never on the round's end screen, never during a round, and never as a line after a round that did not succeed.
+- **A new rank is shown at the round recap,** with the stamp's sound and no extra screen: "tall top: adept". There is no "level up" animation that delays the next round.
+- **The achievements table in the profile menu** lists every row across the levels with its count and badge (see below).
+
+**Ranks gate and steer nothing [D5-5]**
+- **A level opens on the first completion of each core row,** as now. The offer, the navigator and "I'm ready for the next level of my training" (D4-1) never read a rank.
+- **The suggestion stays on unearned rows.** While any row in the open level is unearned, the list never preselects an earned one. When every row is earned, nothing is preselected, and more practice on any row is the player's own choice.
+
+### The day strip [D5-1, D5-2]
+
+- **The last seven days.** Seven marks, oldest on the left, today on the right, with the caption "kites flown on 3 of the last 7 days". With nothing flown it reads "the last 7 days".
+- **A practice day is one round of any kind:** finished, or ended by stop, by "dizzy or short of air" or by a cap, in any level, own kite and Calm and Energy included. Stopping never costs the day, and a day needs no patterned breathing.
+- **A day is marked once.** A second round or a second session adds nothing to the strip.
+- **The day is the person's local date,** from the server's clock and the time zone the browser reports, turning over at 04:00 local.
+- **How it is drawn.** A day with practice is a filled kite; a day without is a dot, the same dot the round chip uses for a place not yet flown, never the outline that marks a kite that did not succeed.
+- **No target, no reset, no run.** A day leaves the strip seven days after it was flown. There is no "longest", no lifetime total of days, and seven of seven earns nothing.
+- **Where it shows.** On the level navigator at the start of a session, on the end-of-session screen and in the profile menu. Never during a round.
+- **Never shown:** "streak", "don't break", "keep it going", "in a row", "you're on", and Kitewright's banned words, "again", "keep going", "almost" and "miss" among them. The mentor says nothing about a gap or a return.
+
+### A cap for the day [Norm 12-05, D5-9]
+
+- **Six rounds a day,** counted across sessions and levels. A study may set a lower number.
+- **After the sixth round only own-kite rounds are offered** until the day turns over, as Kitewright offers only loose kites after 12 minutes.
+- **Rounds after the cap add no completion [proposed, D6-1].** They are logged and they still show the kite, but no row's count moves, own kite included. Otherwise the own-kite count would be the one count with no daily limit.
+- **The mentor says so, once, when the cap is reached.** Norm: "diligent training is good, but one must also make time for exploration, no more achievement seeking today!" Proposed line, in the game's lower case (D6-4): "diligent training is good. make time for exploration too: no more achievements today. your own kite is still here."
+- **The existing caps stand:** 180 s of patterned breathing a round and 12 minutes a page load (Kitewright D59), and six rounds a session (W18). The daily cap holds a day to at most 36 patterned kites, about 7 minutes of patterned breathing at full size.
+
+### Support and reminders: the profile menu [Norm 12-05, D5-8]
+
+Norm: "let's plan an interface that asks the user what level of support they want, defaulting to no reminders, but offering a frequency of week, every other day, or daily check in reminders as an opt in, asked during onboarding and editable on the profile menu (we should have a profile menu with achievements and other settings)."
+
+**The question at onboarding**
+- **Asked once, after the first own-kite round [proposed, D6-6]** (the game's first screen is a kite, not a form). "would you like a reminder to practise?"
+- **Four bordered buttons:** **no reminders** (preselected), **once a week**, **every other day**, **every day**. No reminders is the default and the suggested button; the others are drawn grayer (the lab's formal-buttons rule).
+- **A line under them:** "you can change this any time in your profile."
+- **Choosing a reminder asks for nothing new** if the person already has an account email. Where to send it, and what a player without an account gets, is open (D6-3).
+
+**The reminder itself [proposed]**
+- **One short message, at the frequency chosen,** at a time of day the person picks with the frequency (default: the time of their first session).
+- **It states the practice, not the absence.** "your kites are ready when you are." Never a count of days, never the strip, never "you haven't flown", "don't lose", "come back" or a missed-day line. The lab rule on miss copy (non-punitive) holds.
+- **It is sent whether or not they practised,** at the chosen frequency. It never adapts to a gap, so it never reads as a reproach.
+- **Every message has a one-click "stop these reminders"** and a link to the profile setting.
+- **It carries no rank, no count and no promise of an outcome** (section 7).
+
+**The profile menu**
+- **Opens from a profile button** on the level navigator and the list, between rounds only.
+- **Achievements:** every row in every level, grouped by level, each with its count of successful rounds and rank badge. Unearned rows show 0. Calm and Energy cells show flown, earned or set aside, with no count. The day strip sits at the top.
+- **Reminders:** the same four buttons as at onboarding, and the time of day.
+- **Other settings [proposed]:** the passage voice where W20 lets the person pick it, and a note of their size (preselected each round from the own-kite round; changing the size stays on the row's card, D3-2).
+- **In research mode** the menu shows only what the study allows (see below).
+
+### Time and dose
+
+- **A rank is a count of rounds, so it is a count of breathing.** At *p* = 0.85 a round succeeds 88% of the time (section 3), and a round is about 1.5 to 3 minutes (section 5).
+
+| Rank, on one row | Successful rounds after the first | Rounds, about | Play time | At the daily cap |
+|---|---|---|---|---|
+| Apprentice | 2 | 2 | 3–7 min | 1 day |
+| Adept | 9 | 10 | 15–31 min | 2 days |
+| Expert | 24 | 27 | 41–82 min | 5 days |
+| Veteran | 49 | 56 | 1.4–2.8 h | 10 days |
+| Master | 99 | 112 | 2.8–5.6 h | 19 days |
+| Grandmaster | 999 | 1,133 | 28–57 h | 189 days |
+
+- **Across all 22 core rows:** Apprentice on every core row is about 50 more rounds (8 capped days); Adept about 224 rounds (37 days); Master about 2,470 rounds (more than a year of capped days). Unlocking all five levels takes 53 to 77 minutes (section 5).
+- **Grandmaster on one row** takes at least 167 capped days even if every round goes to that row. On every row it is out of reach. That is the intent of the top rank (Norm: "long-term prestige").
+- **The dose is bounded by the day, not by the rank.** Ranks reward more rounds, which section 7's "no achievement rewards more" ruled out as written; Norm's 12-05 ruling makes ranks the exception. What keeps it safe is the daily cap, the per-round and per-load caps, the free "smaller kite" and the dizzy exit, none of which ranks touch.
+
+### Research mode [D5-7]
+
+- **A study setting, off by default:** `show_strip` and `show_ranks`, each on or off for the study, or assigned per participant as a condition. Open play has both on. Showing them changes dose and adherence, so in a study it is a manipulation the study has to choose.
+- **Logging is always on,** shown or hidden. Practice days and every successful round are facts about what the person did.
+- **The reminder question is not asked in research [proposed, D6-3].** A study's own schedule and its existing emails, sent through `send_message` and the hard gates, are the only reminders. A Windward reminder that carried a session link would be a new path that delivers a session, which must ask `schedule_row_block_reason` first (CLAUDE.md, hard gates); not having one avoids the question.
+- **Mastery-paced progression limits counts.** Earlier levels cannot be re-entered (section 4), so a row's count grows only while its level is current. A study that wants to measure practice on earlier rows uses fixed progression.
+- **Ranks add a stake to the confidence rating.** In levels 3 to 5 a round on an earned row carried no stake (section 8). With ranks shown, it does. The row's count at the start of the round is logged with every rating.
+- **Who practises more is self-selected** in open play and under mastery pacing. Only a scheduled session gives an unselected measure.
+
+### Logging additions
+
+- **No stored counter.** Counts, ranks and the strip are worked out from rows that already exist (rounds, kites, earnings), by a rule with a version number. Nothing is kept in a field that is updated.
+- **Per session, one row, inserted once:** the server time at the start; the time zone as the browser reported it; the local date the rule gave; the rule's version; `show_strip` and `show_ranks` as they were; the strip exactly as shown, or that it was hidden; the rounds already flown that day.
+- **Per successful round, one row, inserted once and never updated (data rule 5).** Section 8's "one row per achievement earned" becomes one row for **every** successful round, the first and each later one. No uniqueness on participant and achievement, and no upsert. Each row adds: the local date; the row's count before and after; the rank before and after; the size; whether it was past the daily cap (and so added nothing).
+- **Per round and per rating:** the selected row's count and rank at the start of the round, and whether they were shown.
+- **Reminder settings:** one row per change, inserted once (the frequency, the time, where it was changed: onboarding or profile). Each reminder sent is logged by whatever sends it.
+- **`schedule_id` on every new row (data rule 1),** `ON DELETE SET NULL`.
+- **On the platform** a new table gets RLS, explicit grants (`SELECT, INSERT` only, to `authenticated` and `service_role`) and the two append-only triggers.
+- **Export names come from recorded facts (data rule 3).** A successful round is named by its study day or local date, never "tenth" by order of arrival.
+- **The prototype stores nothing on a server.** Counts and the strip live in the one localStorage key Kitewright allows (D13) and are lost with it. The prototype sends no reminders.
 
 ## 7. Safety
 
-- **No achievement rewards more.** Nothing is earned by a ratio past 1.5×, a hold past 4 s, a breath past 9 s per part, a faster breath or a bigger one. The card for the two "longer" kites says "half again as long is enough".
+- **No achievement rewards more.** Nothing is earned by a ratio past 1.5×, a hold past 4 s, a breath past 9 s per part, a faster breath or a bigger one. The card for the two "longer" kites says "half again as long is enough". Ranks (section 6a) count more successful rounds, by Norm's ruling of 12-05; they never reward a bigger, longer or faster breath.
 - **The whole breath is sized to the person [Norm 11-26].** Three sizes, a preselect from the person's own breathing, and "smaller kite" always on screen at no cost (section 3a).
 - **Kites outside the clean-kite limits earn nothing,** so breath-holding and quick breathing are a route to nothing. Kitewright's prompts stay: "breathe out whenever you're ready" at 2 s past a pause, and "slower is fine. smaller is fine too." after two fast kites.
 - **A fresh window each round removes a reason to push on.** Nothing from an earlier round can be lost. Inside a round, once two kites after the first have missed with nothing yet earned, the round can no longer earn, and the chip shows it plainly, so nobody strains for a result that cannot change. "Dizzy or short of air" and stop stay on screen at all times, a stopped kite is not a miss, and no line of copy comments on a miss.
 - **The order goes easy to hard.** Long pauses come after the plain breaths in every level, and the empty-lung hold (left wing) is optional.
 - **Less required slow breathing than draft 2.** The minimum is 24 kites a level, not 36, at 5 to 8.8 breaths a minute by size. Mild over-breathing appears at 6 a minute (Marchant 2025, in the Kitewright evidence review). The "small breaths are fine. it's the timing." line carries over to every level.
 - **The square sail is core,** so its holds are required to move on: 3 s at full size, 2.5 s and 2 s at the smaller ones. Every size counts equally **[Norm 11-26]**.
-- **Session caps stand:** six rounds a session (W18), across levels, and Kitewright's caps on patterned breathing per round and per load.
+- **Session caps stand:** six rounds a session (W18), across levels, and Kitewright's caps on patterned breathing per round and per load. **Six rounds a day [Norm 12-05, D5-9]:** after that only own-kite rounds until the day turns over.
 - **Copy register.** A name and its line say what the breath is, never what it does. In the five levels no achievement mentions calm, stress, energy or focus, and Kitewright's "what we know" cards are not carried over. The Calm and Energy levels are the one exception, on Norm's request, and section 8a gives their copy rules.
 - **The Calm and Energy levels have their own safety rules** (section 8a), including one open conflict with Kitewright's D6 and D25.
 
@@ -274,6 +405,7 @@ No mock-up was drawn; `build.mjs` generates the set, so a new sheet belongs in i
 - **Per kite, added to W2's record:** level, session, round, the round's place in the session, kite number; achievement id, its rank, and whether it was the suggested row; the rule or plan, the size, the scaled targets and a version number for the thresholds; the four durations and every raw press (W15); scored or unscored, and why; success, and which condition failed; the result of **every** level 1 relation, whatever was selected; the window before and after the kite (up to five outcomes, all from this round) and whether the round could still earn; rating, passage and question fields as already planned; any stop or dizzy press.
 - **Per offer:** when it was shown, the level it opened, the button pressed (open, stay or finish for today) and the time taken.
 - **Per achievement earned:** one row, inserted once and never updated (data rule 5), naming the round and the kites in the window. On the platform every table carries `schedule_id` (data rule 1).
+- **Practice days and later-day earnings [proposed]:** section 6a lists the additions. If it is accepted, the line above becomes one row for every round that earns.
 
 ## 8a. Calm and Energy: two discovery levels [Norm 12-03]
 
@@ -342,7 +474,7 @@ Norm approved this design on 12-03 (D3-6 to D3-12), with one change: the rating 
 
 - **One 0–100 line per item, with "prefer not to answer" [Norm 12-03, D3-9].** A visual analogue line, as Bond and Lader (1974) used: words at the two ends only, no numbers or ticks, no handle until the person taps the line, and a separate "prefer not to answer" button.
   - **Energy: drowsy to alert [Norm 12-03].** Norm: alert–drowsy "has precedent and a meaningful midpoint" (Bond, A., & Lader, M., 1974, *British Journal of Medical Psychology*, 47, 211–218: sixteen 100 mm lines, one of them alert–drowsy).
-  - **Calm: tense to calm,** as drafted, until D4-2 is answered. Bond and Lader's lines include tense–relaxed and calm–excited.
+  - **Calm: tense to relaxed [Norm 12-05, D4-2],** also a Bond and Lader (1974) line, chosen for the same reason as alert–drowsy.
   - Above the line: "right now i feel". The low end is on the left, so a higher value is calmer or more alert.
 - **Asked twice a round.** Once just before the first begin, and once straight after the sixth kite's out-breath, before any recap.
 - **The first rating is that round's own baseline.** Feeling drifts over a sitting, so each round is compared with itself.
@@ -430,6 +562,13 @@ Three conflicts from earlier drafts are gone: the count is W13's own; there is n
 - **Kitewright D6 and D25 (no fast round, for good).** Settled for the Calm and Energy quicker cells by a bounded exception [Norm 12-03, D3-6]: never quicker than 15 breaths a minute, and nothing rewards speed. `kitewright_design.md` is unchanged; the exception lives here.
 - **Two rating formats in one game.** Confidence keeps its six buttons (levels 3–5) and the discovery levels use a 0–100 line [Norm 12-03]. Each format fits its own question; the analysis never compares the two scales directly.
 - **Section 7's copy rule and Kitewright's "it never claims energy effects".** The two discovery levels name calm and energy on Norm's request. They make no claim about either.
+- **Norm's "No streaks" (11-23) and section 6a.** No conflict: nothing counts days in a row. The strip counts days in the last seven, and ranks count successful rounds.
+- **Section 6's old "no totals" and Kitewright §5 ("no streaks … the only counts shown are 'k of s'").** Settled by Norm on 12-05 (D5-6): each row's count and rank are shown. `kitewright_design.md` is unchanged; the exception lives here, as with D6 and D25.
+- **Section 7 ("no achievement rewards more") and ranks.** Ranks reward more successful rounds, by Norm's ruling (D5-3), never a longer, faster, bigger or more exact breath. The dose is bounded by six rounds a day (D5-9) and the existing caps.
+- **Kitewright's "no colour carries meaning" (D61, D64) and the rank badges.** Settled by Norm on 12-05 (D5-4). The rank's name is always written on the badge, so colour is never the only cue.
+- **The lab rule on participant email (ride existing touchpoints, add no new class of email).** Norm's ruling of 12-05 (D5-8) adds reminders the person opts in to, off by default. Recommended scope: open play only (D6-3). The copy stays non-punitive.
+- **Section 4 (mastery-paced research: earlier levels cannot be re-entered) and ranks.** A row's count grows only while its level is current. Left as is; a study that wants practice on earlier rows uses fixed progression.
+- **Ranks may pull practice towards the easiest rows.** A count rises fastest on the row with the highest success rate. Nothing steers against it (D5-5); the pilot looks at it.
 - **Mock-up 1's line "none is the right one"** no longer fits level 1 once a rule is selected. It stays true of the first round, and of the discovery levels.
 
 W3, P1-1 and P1-2 are answered, not contradicted: level 1 ends on its core set, and it has a catalogue.
@@ -483,21 +622,51 @@ Numbers are draft 3's question numbers.
 11. **D3-11. Names and copy** as drafted: Calm, Energy, quicker, your pace, slower. No evidence card in the pilot.
 12. **D3-12. One expectation question,** in research mode only.
 
+## Decided (Norm, 2026-12-05)
+
+Numbers are draft 5's question numbers. Norm's direction: "aim towards having ranks for more completion of practices, not so much pushing for streaks."
+
+1. **D4-1. "I'm ready for the next level of my training" shows after every session, and the gate is kept.** Before the core set is earned it opens nothing and shows the core achievements still to earn; after, it opens the next level. Not shown in research with fixed progression.
+2. **D4-2. The calm line is tense – relaxed,** a Bond and Lader (1974) line.
+3. **D5-1. Practice over days is the last-seven-days strip,** with no target, no reset and no lifetime total of days.
+4. **D5-2. A practice day is one round of any kind,** marked once per local date, turning over at 04:00.
+5. **D5-3. Depth is ranks for the number of successful rounds on each achievement:** Novice 1, Apprentice 3, Adept 10, Expert 25, Veteran 50, Master 100, Grandmaster 1,000. Norm: depth is "continuing a practice after it is successfully passed … easy to build into every specific breath skill." This replaces draft 5's "ties" (days earned on, up to three).
+6. **D5-4. Each row shows its total count with a badge in the rank's colour.**
+7. **D5-5. Ranks gate and steer nothing.** Norm: "just make it clear what the number of successful rounds are for each skill, makes it easy to see where gaps are in a long table."
+8. **D5-6. Section 6 is reworded.** Norm: "we aren't really rewarding streaks, we are rewarding number of practices." Section 6 now reads "no streak, no run of days, no leaderboard"; the counts shown are the round's marks, the day strip and each row's count and rank. `kitewright_design.md` stays unchanged; the exception lives here.
+9. **D5-7. In research the strip and the ranks are a study setting, off by default.**
+10. **D5-8. Reminders are opt-in, chosen by the person.** Asked at onboarding and editable in a new profile menu: no reminders (the default), once a week, every other day, or every day. The profile menu also holds the achievements table and other settings.
+11. **D5-9. Six rounds a day,** after which only own-kite rounds are offered. The mentor says so: "diligent training is good, but one must also make time for exploration, no more achievement seeking today!"
+12. **D5-10. Calm and Energy cells take no ranks.**
+
 ## 10. Open questions for Norm
 
-New ids. D3-1 to D3-12 are closed (12-03). Open items in the other two documents (the voice for people whose onboarding answer is not woman or man, the passage reserve, neutral passages that tip, valence order within a round, and the phase questions P2-1, P2-2, P3-1, P3-3, P4-3, P5-2 and P5-3) are listed with these on the web summary.
+New ids. D3-1 to D3-12 (12-03) and D4-1, D4-2, D5-1 to D5-10 (12-05) are closed. D6-1 to D6-6 are new in draft 6, all from section 6a. Open items in the other two documents (the voice for people whose onboarding answer is not woman or man, the passage reserve, neutral passages that tip, valence order within a round, and the phase questions P2-1, P2-2, P3-1, P3-3, P4-3, P5-2 and P5-3) are listed with these on the web summary.
 
-1. **D4-1. How far does "always" go for "I'm ready for the next level of my training"?**
-   - **(a) Only once the next level is open** (draft 4 as written). Before that the button is not shown.
-   - **(b) After every session.** Before the core set is earned it opens nothing: it shows the core achievements still to earn. Once they are earned, it opens the next level. **Recommended:** it keeps Norm's "always" and his own rule that core achievements unlock the next level (2026-11-19).
-   - **(c) After every session, and it opens the next level whenever pressed.** Readiness is the person's own call, and the core set becomes a suggestion. Logged, so analysis can separate the two routes. This removes the mastery gate.
-   - In research with fixed progression the button is not shown, because the schedule sets the level.
-2. **D4-2. The calm line's end words.**
-   - **(a) tense – relaxed,** a Bond and Lader (1974) line, for the same reason as alert–drowsy: precedent and a meaningful midpoint. **Recommended.**
-   - **(b) tense – calm,** as drafted. It matches the level's name and has no published precedent as a pair.
-   - **(c) excited – calm,** also a Bond and Lader line. It overlaps with the energy line, because "excited" is arousal.
+1. **D6-1. Do rounds after the daily cap add to a count?**
+   - **(a) No.** They are logged and show the kite, but no row's count moves, own kite included. **Recommended:** "no more achievement seeking today" means the count stops too, and it keeps the own-kite count from being the one count with no daily limit.
+   - **(b) Own-kite rounds still count** toward the own-kite row.
+2. **D6-2. The badge colours.**
+   - **(a) One hue family per rank, light to deep,** from the site's tokens, with the rank's name always written on the badge. **Recommended:** the name carries the rank for colour-blind players, so the colour is a second cue, as Kitewright's no-colour-alone rule asks.
+   - **(b) The conventional medal run** (bronze, silver, gold, then platinum and beyond). Familiar, but it reads as a competition, and four of the seven ranks have no medal.
+   - The palette is drawn when the list mock-up is added to `build.mjs`.
+3. **D6-3. Reminders: channel, accounts and research.**
+   - **(a) Email only, in open play only, and only for a player with an account email.** A player without an account is not asked. In research the question is not asked: the study's own schedule and emails, through `send_message` and the hard gates, are the reminders. **Recommended:** no new path delivers a study session, and nobody is asked for an email just to be reminded.
+   - **(b) Also in research,** as a study setting. Every reminder that links to a session would have to ask `schedule_row_block_reason` first, and it is a second, participant-chosen dose of reminders on top of the study's.
+   - **(c) Browser notifications as well as email.** It needs the game installed or kept open as a web app, and a permission prompt.
+4. **D6-4. The mentor's line at the daily cap.**
+   - **(a) "diligent training is good. make time for exploration too: no more achievements today. your own kite is still here."** In the game's lower case, with the own-kite round named so the player knows what is left. **Recommended.**
+   - **(b) Norm's words as given:** "diligent training is good, but one must also make time for exploration, no more achievement seeking today!"
+5. **D6-5. Does your own kite take a count and a rank?**
+   - **(a) Yes, like any row.** Its count shows attendance, and the analysis leaves it out of practice on patterned breaths. **Recommended:** it keeps the level 1 table complete and gives a reason to fly the plain kite.
+   - **(b) No.** It shows earned or not, as Calm and Energy cells do.
+6. **D6-6. When the reminder question is asked.**
+   - **(a) After the first own-kite round,** so the game opens on a kite, not a form. **Recommended.**
+   - **(b) Before the first round,** with the rest of onboarding.
 
 **For the pilot to check, not to decide:**
 - whether six kites move a rating at all (section 8a)
 - the shape check's margin at the quickest cell, about 0.4 s (section 8a)
 - how often the three-round suggestion fires (section 5)
+- how many successful rounds people fly on earned rows, which rows, and whether ranks pull practice towards the easiest rows (section 6a)
+- how many people opt in to reminders, at which frequency, and how many stop them
