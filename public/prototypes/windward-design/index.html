@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Windward design</title>
-<!-- Summary of the Windward design as of 2026-12-05. Sources: docs/markdowns/breath_training_achievements.md (draft 6),
+<!-- Summary of the Windward design as of 2026-12-05. Sources: docs/markdowns/breath_training_achievements.md (draft 7),
      breath_training_5phase_plan.md (W1–W20) and breath_training_passages.md. Update this page when those change.
      Tokens mirror public/prototypes/index.html and windward-passages/. -->
 <link rel="icon" type="image/svg+xml" href="/RADlab_Logo.svg">
@@ -52,6 +52,11 @@
   .rec{font-size:14px;color:var(--tx2);margin:0}
   .log{font-size:14px}.log li{margin-bottom:8px}
   .log .tag{margin-right:8px}
+  /* Practice-rank badges: one hue, light to deep (D6-2); proposed steps, D7-3 */
+  .badge{display:inline-block;font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.06em;text-transform:lowercase;padding:2px 12px;border-radius:24px;white-space:nowrap;color:var(--tx)}
+  .b1{background:#ffe7ef;box-shadow:inset 0 0 0 1px #f2a3c1}.b2{background:#fcc6da}.b3{background:#f2a3c1}.b4{background:#e47aa6}
+  .b5{background:#bc467c;color:#fff}.b6{background:#93285c;color:#fff}.b7{background:#60183b;color:#fff}
+  .badges{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
   @media (max-width:640px){.ladder,.branch{grid-template-columns:1fr}.br{grid-column:1}.toc{columns:1}}
 </style>
 </head>
@@ -59,7 +64,7 @@
 <div class="wrap">
   <p class="eyebrow">RADlab · Windward · design state</p>
   <h1>Windward: where the design stands</h1>
-  <p class="sub">As of 5 December 2026 (achievements draft 6). A summary for review, not a build: nothing here is playable yet. The full plans are in the repo: <code>docs/markdowns/breath_training_achievements.md</code>, <code>breath_training_5phase_plan.md</code> and <code>breath_training_passages.md</code>. <a class="home" href="/prototypes/">← prototypes</a></p>
+  <p class="sub">As of 5 December 2026 (achievements draft 7). A summary for review, not a build: nothing here is playable yet. The full plans are in the repo: <code>docs/markdowns/breath_training_achievements.md</code>, <code>breath_training_5phase_plan.md</code> and <code>breath_training_passages.md</code>. <a class="home" href="/prototypes/">← prototypes</a></p>
 
   <div class="card">
     <p><b>What Windward is.</b> A breath-training game built on Kitewright. The player holds one button while breathing in and lets go to breathe out, and each breath draws a kite: four timed parts (rest, in, pause, out) become its four spars. Nothing else is measured: no depth, no airflow. Five levels take the player from free breathing, through following a paced plan, to following it with the kite hidden, then while spoken passages play, then while listening to them.</p>
@@ -156,7 +161,7 @@
     <li><b>Each session opens with a level navigator:</b> the five levels and the Calm and Energy branch, each complete, open, or locked with the reason in words.</li>
     <li><b>A new level can start mid-session.</b> When the last core achievement is earned, the mentor offers <i>open level 3</i> (suggested) or <i>stay in level 2</i> after the round recap, with <i>finish for today</i> alongside. The mentor asks once a session.</li>
     <li><b>"I'm ready for the next level of my training"</b> is on every end-of-session screen. Before the core achievements are earned it opens nothing and shows which are left; after, it opens the next level. Not shown in research with fixed progression.</li>
-    <li><b>Six rounds a day,</b> across sessions and levels. After that only own-kite rounds, and the mentor says so: diligent training is good, but make time for exploration too, so no more achievements today.</li>
+    <li><b>Six rounds a day,</b> across sessions and levels. After that only own-kite rounds, and the mentor says so: "Nicely done! That's enough striving for today my friend, focused achievements are good! Yet they must be balanced with open exploration, sensation, and play. Remain here if you like, but use your remaining time to explore- there will be time for more achievements tomorrow."</li>
     <li><b>Two modes.</b> In <i>open play</i> the navigator navigates and earlier levels can be flown again. In <i>research</i> the study sets a progression: <i>mastery-paced</i> (the default; the offer appears, the navigator only describes) or <i>fixed</i> (the schedule sets each session's level, with no offer). Scoring is the same in both.</li>
     <li><b>The cost:</b> a quick learner may have only 24 rated kites in a level, so the per-person confidence-accuracy estimate pools levels 3–5.</li>
   </ul>
@@ -164,22 +169,24 @@
   <h2 id="practice">Practice: ranks and days</h2>
   <p>Windward rewards how much someone practises a skill, never days in a row. Every successful round on an achievement adds one to its count, and the count earns a rank. A day away costs nothing.</p>
   <div class="scroll"><table>
-    <tr><th>Rank</th><th>Successful rounds</th><th>To the next rank</th><th>What it shows</th></tr>
-    <tr><td>Novice</td><td class="n">1</td><td class="n">+2</td><td>first success; the shape is understood</td></tr>
-    <tr><td>Apprentice</td><td class="n">3</td><td class="n">+7</td><td>the first success was not a fluke</td></tr>
-    <tr><td>Adept</td><td class="n">10</td><td class="n">+15</td><td>consistent, repeatable</td></tr>
-    <tr><td>Expert</td><td class="n">25</td><td class="n">+25</td><td>reliable under normal conditions</td></tr>
-    <tr><td>Veteran</td><td class="n">50</td><td class="n">+50</td><td>between solid practice and mastery</td></tr>
-    <tr><td>Master</td><td class="n">100</td><td class="n">+900</td><td>deep familiarity</td></tr>
-    <tr><td>Grandmaster</td><td class="n">1,000</td><td class="n">—</td><td>long-term practice for the dedicated</td></tr>
+    <tr><th>Badge</th><th>Successful rounds</th><th>To the next rank</th><th>What it shows</th></tr>
+    <tr><td><span class="badge b1">novice</span></td><td class="n">1</td><td class="n">+2</td><td>first success; the shape is understood</td></tr>
+    <tr><td><span class="badge b2">apprentice</span></td><td class="n">3</td><td class="n">+7</td><td>the first success was not a fluke</td></tr>
+    <tr><td><span class="badge b3">adept</span></td><td class="n">10</td><td class="n">+15</td><td>consistent, repeatable</td></tr>
+    <tr><td><span class="badge b4">expert</span></td><td class="n">25</td><td class="n">+25</td><td>reliable under normal conditions</td></tr>
+    <tr><td><span class="badge b5">veteran</span></td><td class="n">50</td><td class="n">+50</td><td>between solid practice and mastery</td></tr>
+    <tr><td><span class="badge b6">master</span></td><td class="n">100</td><td class="n">+900</td><td>deep familiarity</td></tr>
+    <tr><td><span class="badge b7">grandmaster</span></td><td class="n">1,000</td><td class="n">—</td><td>long-term practice for the dedicated</td></tr>
   </table></div>
   <ul>
-    <li><b>Every achievement in every level has its own count and rank.</b> Calm and Energy breaths take none, because the game never repeats a quicker breath.</li>
+    <li><b>Every achievement in every level has its own count and rank.</b> Calm and Energy breaths take none, because the game never repeats a quicker breath. Rounds after the daily cap count toward nothing, exploration included: "the point here is to play, not achieve more."</li>
     <li><b>The rule never tightens.</b> A veteran's round is scored exactly as a novice's, at any size, with "smaller kite" always free. Rank pays for more practice, never a longer, faster or bigger breath.</li>
-    <li><b>On the list, each row shows its count, 0 until earned,</b> so gaps are easy to see in a long table, and a badge in its rank's colour with the rank's name written on it.</li>
+    <li><b>On the list, each row shows its count, 0 until earned,</b> so gaps are easy to see in a long table, and a badge in its rank's colour with the rank's name written on it. The colours are one hue, light to deep, each step clearly darker than the last (proposed; the badges above are the proposal).</li>
+    <li><b>Free kites take exploration ranks:</b> every own-kite round completed counts, in any level, with the same thresholds, from <span class="badge b1">exploration novice</span> to <span class="badge b7">exploration grandmaster</span>. No shape is asked for, so nothing is judged but that the round was flown.</li>
     <li><b>Ranks gate and steer nothing.</b> Levels still open on the first earning of each core achievement, and the list keeps suggesting unearned rows first.</li>
     <li><b>The last seven days:</b> a strip of seven marks on the navigator and end screen, "kites flown on 3 of the last 7 days". One round of any kind marks a day. No target, no reset, no run of days, and the word "streak" never appears.</li>
-    <li><b>Reminders are opt-in.</b> At onboarding: no reminders (the default), once a week, every other day, or every day, changeable any time. A reminder says the kites are ready, never that a day was missed, and every one has a one-click stop.</li>
+    <li><b>The mentor's first meeting.</b> The first own-kite round is flown alone. Then the teacher arrives, having watched, says something true of that round ("your breath took about 9 seconds, and your out-breath was the longest part"), recognises a feel for the wind, offers to train, fits the kites to the person's breath, and begins onboarding.</li>
+    <li><b>Reminders are opt-in, by email.</b> Asked in that meeting: no reminders (the default), once a week, every other day, or every day, changeable any time in the profile. Sent through the lab's existing Resend route, in open play only, to players with an account email; in research the study's own schedule is the reminder. A reminder says the kites are ready, never that a day was missed, and every one has a stop link.</li>
     <li><b>A profile menu</b> holds the achievements table for every level (counts and ranks), the day strip, the reminder setting and other settings.</li>
     <li><b>In research</b> the strip and the ranks are a study setting, off by default, because showing them changes how much people practise. Everything is logged either way.</li>
   </ul>
@@ -244,64 +251,44 @@
   <p>Each has a recommendation. Nothing below has been decided.</p>
 
   <div class="q">
-    <span class="id">D6-1</span>
-    <h3>Do rounds after the daily cap add to a count?</h3>
+    <span class="id">D7-1</span>
+    <h3>What completes a free-kite round for the exploration count?</h3>
     <ol type="a">
-      <li>No. They are logged, but no count moves, own kite included.</li>
-      <li>Own-kite rounds still count toward the own-kite row.</li>
+      <li>Six kites flown. A round ended by stop, dizzy or a cap neither counts nor costs.</li>
+      <li>Each clean kite counts one. Ranks would come six times faster than anywhere else.</li>
     </ol>
-    <p class="rec">Recommended: (a). "No more achievement seeking today" means the count stops too.</p>
+    <p class="rec">Recommended: (a), the same unit as every other count.</p>
   </div>
 
   <div class="q">
-    <span class="id">D6-2</span>
-    <h3>The badge colours</h3>
+    <span class="id">D7-2</span>
+    <h3>The mentor's first meeting</h3>
     <ol type="a">
-      <li>One hue family, light to deep, from the site's colours, with the rank's name always on the badge.</li>
-      <li>The medal run: bronze, silver, gold, then platinum and beyond.</li>
+      <li>Four beats: "i was watching you fly." A fact from their round. "you already have a feel for the wind. i can teach you to shape it." [begin training] "i'll cut your kites to your breath." Then the reminder question and level 1's list.</li>
+      <li>Shorter: the recognition and the reminder question only; the size fitting stays silent.</li>
     </ol>
-    <p class="rec">Recommended: (a). The written name carries the rank for colour-blind players; medals read as a competition, and four of seven ranks have none.</p>
+    <p class="rec">Recommended: (a). The fitting shows the person that their kites came from their own breathing.</p>
   </div>
 
   <div class="q">
-    <span class="id">D6-3</span>
-    <h3>Reminders: channel, accounts and research</h3>
+    <span class="id">D7-3</span>
+    <h3>The badge palette</h3>
+    <div class="badges"><span class="badge b1">novice</span><span class="badge b2">apprentice</span><span class="badge b3">adept</span><span class="badge b4">expert</span><span class="badge b5">veteran</span><span class="badge b6">master</span><span class="badge b7">grandmaster</span></div>
     <ol type="a">
-      <li>Email, in open play only, and only for a player with an account email. In research the study's own schedule and emails are the reminders.</li>
-      <li>Also in research, as a study setting. Any reminder that links to a session must pass the platform's hard gates.</li>
-      <li>Browser notifications as well as email.</li>
+      <li>As shown: seven steps of the site's pink, light to deep.</li>
+      <li>Another hue, such as the sky blue of the game's art, in the same seven steps.</li>
     </ol>
-    <p class="rec">Recommended: (a). No new path delivers a study session, and nobody is asked for an email just to be reminded.</p>
+    <p class="rec">Recommended: (a). The pilot checks that the steps are told apart at a glance on a phone.</p>
   </div>
 
   <div class="q">
-    <span class="id">D6-4</span>
-    <h3>The mentor's line at the daily cap</h3>
+    <span class="id">D7-4</span>
+    <h3>The cap line's capitals</h3>
     <ol type="a">
-      <li>"diligent training is good. make time for exploration too: no more achievements today. your own kite is still here."</li>
-      <li>"diligent training is good, but one must also make time for exploration, no more achievement seeking today!"</li>
+      <li>Exactly as written, capitals and exclamations included.</li>
+      <li>The same words in the game's lower case, as every other mentor line: "nicely done! that's enough striving for today, my friend. …"</li>
     </ol>
-    <p class="rec">Recommended: (a), in the game's lower case, naming what is still open.</p>
-  </div>
-
-  <div class="q">
-    <span class="id">D6-5</span>
-    <h3>Does your own kite take a count and a rank?</h3>
-    <ol type="a">
-      <li>Yes, like any row. Its count shows attendance and is left out of analyses of patterned practice.</li>
-      <li>No. It shows earned or not.</li>
-    </ol>
-    <p class="rec">Recommended: (a).</p>
-  </div>
-
-  <div class="q">
-    <span class="id">D6-6</span>
-    <h3>When is the reminder question asked?</h3>
-    <ol type="a">
-      <li>After the first own-kite round, so the game opens on a kite, not a form.</li>
-      <li>Before the first round, with the rest of onboarding.</li>
-    </ol>
-    <p class="rec">Recommended: (a).</p>
+    <p class="rec">Recommended: (b), one voice for the mentor throughout.</p>
   </div>
 
   <div class="q">
@@ -349,6 +336,7 @@
       <li>The level 1 thresholds, which move only on pilot data.</li>
       <li>How many successful rounds people fly on earned achievements, and whether ranks pull practice towards the easiest ones.</li>
       <li>How many people opt in to reminders, at which frequency, and how many stop them.</li>
+      <li>Whether the badge steps are told apart at a glance on a phone.</li>
     </ul>
   </div>
 
@@ -363,7 +351,8 @@
     <li><span class="tag done">Nov 24–26</span>The count runs within a round; the ranks, core sets, order lists and level 1 thresholds; level 5 needs the question right; a new level can open mid-session with the mentor's offer; a navigator at every session; breath length fitted to the person; Calm and Energy proposed.</li>
     <li><span class="tag done">Dec 3</span>Three sizes; the two modes; Calm and Energy approved with a bounded exception for quicker breaths, six kites a breath, a 0–100 rating line (drowsy–alert for energy), and an expectation question in research mode; the "ready for the next level" button.</li>
     <li><span class="tag done">Dec 5</span>Practice ranks for every achievement (novice 1 to grandmaster 1,000 successful rounds) with coloured badges; a last-seven-days strip, no streaks; six rounds a day; opt-in reminders and a profile menu; strip and ranks a study setting in research; the "ready" button after every session with the gate kept; the calm line tense–relaxed.</li>
-    <li><span class="tag open">Open</span>D6-1 to D6-6, and the passage and level questions above.</li>
+    <li><span class="tag done">Dec 5</span>Rounds after the daily cap count toward nothing; badges one hue, light to deep; email reminders on the existing Resend route; the mentor's cap line in Norm's words; exploration ranks for free kites; the mentor meets the student after the first own-kite round and begins onboarding.</li>
+    <li><span class="tag open">Open</span>D7-1 to D7-4, and the passage and level questions above.</li>
   </ul>
 </div>
 </body>
