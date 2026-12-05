@@ -1,6 +1,6 @@
-# Windward: achievements (proposal, draft 6, 2026-12-05)
+# Windward: achievements (proposal, draft 7, 2026-12-05)
 
-*A plan, not a build. It sits beside `breath_training_5phase_plan.md` (the W decisions) and `breath_training_passages.md`. **[Norm]** marks his spec of 2026-11-19, **[Norm 11-23]** his rulings on draft 1, **[Norm 11-26]** his rulings on draft 2 (2026-11-24 to 11-26), **[Norm 12-03]** his rulings on draft 3, **[Norm 12-05]** his rulings on draft 5, and **[proposed]** a suggestion for him to accept or change. Draft 5's open questions (D4-1, D4-2, D5-1 to D5-10) are all answered. Draft 6 applies them: section 6a is now practice over days and ranks for practice, with a daily cap, opt-in reminders and a profile menu. Section 10 lists what is open now (D6-1 to D6-6). A web summary of this design is at radlab.zone/prototypes/windward-design/.*
+*A plan, not a build. It sits beside `breath_training_5phase_plan.md` (the W decisions) and `breath_training_passages.md`. **[Norm]** marks his spec of 2026-11-19, **[Norm 11-23]** his rulings on draft 1, **[Norm 11-26]** his rulings on draft 2 (2026-11-24 to 11-26), **[Norm 12-03]** his rulings on draft 3, **[Norm 12-05]** his rulings on draft 5, and **[proposed]** a suggestion for him to accept or change. Draft 5's open questions (D4-1, D4-2, D5-1 to D5-10) and draft 6's (D6-1 to D6-6) are all answered. Section 6a is practice over days and ranks for practice, with exploration ranks for free kites, a daily cap, the mentor's first meeting, opt-in email reminders and a profile menu. Section 10 lists what is open now (D7-1 to D7-4). A web summary of this design is at radlab.zone/prototypes/windward-design/.*
 
 ## 1. The model
 
@@ -247,7 +247,7 @@ No mock-up was drawn; `build.mjs` generates the set, so a new sheet belongs in i
 
 **Norm's request (12-03):** "can we also introduce the idea of streaks or depth of practice". **His answer on 12-05:** "aim towards having ranks for more completion of practices, not so much pushing for streaks." Depth is "continuing a practice after it is successfully passed", and "we aren't really rewarding streaks, we are rewarding number of practices."
 
-Decided on 12-05 (D5-1 to D5-10, D4-1 and D4-2) unless marked **[proposed]**. What is still open is in section 10 (D6-1 to D6-6).
+Decided on 12-05 (D4-1, D4-2, D5-1 to D5-10, D6-1 to D6-6) unless marked **[proposed]**. What is still open is in section 10 (D7-1 to D7-4).
 
 ### What stays as it is
 
@@ -279,11 +279,27 @@ Decided on 12-05 (D5-1 to D5-10, D4-1 and D4-2) unless marked **[proposed]**. Wh
 - **Every achievement row has its own rank,** in every level: "easy to build into every specific breath skill" (Norm). Level 3's tall top and level 2's tall top are separate rows with separate counts, as they are separate achievements.
 - **Two meanings of "rank" in this document.** Section 2's ranks are the order of difficulty, numbered, and never shown to the player as ranks. These are practice ranks, always named (novice to grandmaster), never numbered. On screen only the practice ranks use the word.
 - **Calm and Energy cells take no ranks [D5-10].** A quicker cell is never repeated by the game (section 8a), and a count would pay for the repeat. Their rounds still mark a practice day.
-- **Your own kite [proposed, D6-5].** It is a level 1 row, so it takes a count and a rank like any row. Its rule is a clean kite, so its count shows attendance, not a skill kept, and the analysis leaves it out of any measure of practice on patterned breaths.
+- **Free kites take exploration ranks [Norm 12-05, D6-5].** Norm: "if we aren't storing a particular kite then achievements for 'freestyle' kites should just be based on number completed, but yes, why not become an 'exploration master' and so forth."
+  - **The count is own-kite rounds completed,** in any level: the first own-kite round, the fresh one that opens each Calm and Energy session, and any the person chooses. No shape is asked for, so nothing is judged but that the round was flown.
+  - **A round is completed when its six kites are flown [proposed, D7-1].** A round ended by stop, dizzy or a cap neither counts nor costs, as everywhere.
+  - **The same thresholds, with the word "exploration":** exploration novice (1), exploration apprentice (3), exploration adept (10), exploration expert (25), exploration veteran (50), exploration master (100), exploration grandmaster (1,000).
+  - **It sits at the top of the achievements table** in the profile menu, apart from the levels, because free kites belong to no level.
+  - **Analysis keeps it apart** from practice on patterned breaths: it counts play, not a skill.
 
 **How it shows [Norm 12-05, D5-4, D5-5]**
 - **On every row, the count, plainly:** the number of successful rounds, beside the stamp. An unearned row shows 0, so a gap in a long table is easy to see. Norm: "makes it easy to see where gaps are in a long table."
-- **A badge in the rank's colour** beside the count, with the rank's name written on it. Norm (D5-4): "total count with different badge colors for the mastery ranks." The name is always written, so the rank never depends on colour alone (Kitewright D61, D64, and colour-blind players). The palette is open (D6-2).
+- **A badge in the rank's colour** beside the count, with the rank's name written on it. Norm (D5-4): "total count with different badge colors for the mastery ranks." The name is always written, so the rank never depends on colour alone (Kitewright D61, D64, and colour-blind players).
+- **One hue, light to deep [Norm 12-05, D6-2],** "as long as there are clear differences". Proposed steps, in the site's pink, about 0.1 apart in OKLCH lightness (0.95 to 0.34), so each rank is clearly darker than the one before. Shown on the design page for Norm to judge (D7-3).
+
+| Rank | Badge | Text on it |
+|---|---|---|
+| novice | `#ffe7ef`, with a `#f2a3c1` outline so it shows on the pale ground | dark |
+| apprentice | `#fcc6da` | dark |
+| adept | `#f2a3c1` | dark |
+| expert | `#e47aa6` | dark (contrast 6.2) |
+| veteran | `#bc467c` | white (4.9) |
+| master | `#93285c` | white |
+| grandmaster | `#60183b` | white |
 - **The card says it once:** "each successful round adds one. ranks: novice 1, apprentice 3, adept 10, expert 25, veteran 50, master 100, grandmaster 1,000."
 - **The next rank is written as a fact,** on the row's card only: "7 more for adept". Never on the round's end screen, never during a round, and never as a line after a round that did not succeed.
 - **A new rank is shown at the round recap,** with the stamp's sound and no extra screen: "tall top: adept". There is no "level up" animation that delays the next round.
@@ -308,25 +324,45 @@ Decided on 12-05 (D5-1 to D5-10, D4-1 and D4-2) unless marked **[proposed]**. Wh
 
 - **Six rounds a day,** counted across sessions and levels. A study may set a lower number.
 - **After the sixth round only own-kite rounds are offered** until the day turns over, as Kitewright offers only loose kites after 12 minutes.
-- **Rounds after the cap add no completion [proposed, D6-1].** They are logged and they still show the kite, but no row's count moves, own kite included. Otherwise the own-kite count would be the one count with no daily limit.
-- **The mentor says so, once, when the cap is reached.** Norm: "diligent training is good, but one must also make time for exploration, no more achievement seeking today!" Proposed line, in the game's lower case (D6-4): "diligent training is good. make time for exploration too: no more achievements today. your own kite is still here."
+- **Rounds after the cap add nothing to any count [Norm 12-05, D6-1],** exploration included. A person who breathes a square sail in an own-kite round after the cap is playing, and nothing counts it. Norm: "the point here is to play, not achieve more." The rounds are logged and the kite is still drawn.
+- **The mentor says so, once, when the cap is reached [Norm 12-05, D6-4]:** "Nicely done! That's enough striving for today my friend, focused achievements are good! Yet they must be balanced with open exploration, sensation, and play. Remain here if you like, but use your remaining time to explore- there will be time for more achievements tomorrow." Norm's wording; whether it is set in the game's lower case is D7-4.
+- **"Remaining time" is the page load's.** Kitewright's 12 minutes of patterned breathing a load still applies; own-kite rounds after the cap are free breathing.
 - **The existing caps stand:** 180 s of patterned breathing a round and 12 minutes a page load (Kitewright D59), and six rounds a session (W18). The daily cap holds a day to at most 36 patterned kites, about 7 minutes of patterned breathing at full size.
 
 ### Support and reminders: the profile menu [Norm 12-05, D5-8]
 
 Norm: "let's plan an interface that asks the user what level of support they want, defaulting to no reminders, but offering a frequency of week, every other day, or daily check in reminders as an opt in, asked during onboarding and editable on the profile menu (we should have a profile menu with achievements and other settings)."
 
-**The question at onboarding**
-- **Asked once, after the first own-kite round [proposed, D6-6]** (the game's first screen is a kite, not a form). "would you like a reminder to practise?"
-- **Four bordered buttons:** **no reminders** (preselected), **once a week**, **every other day**, **every day**. No reminders is the default and the suggested button; the others are drawn grayer (the lab's formal-buttons rule).
-- **A line under them:** "you can change this any time in your profile."
-- **Choosing a reminder asks for nothing new** if the person already has an account email. Where to send it, and what a player without an account gets, is open (D6-3).
+**The mentor's first meeting [Norm 12-05, D6-6]**
 
-**The reminder itself [proposed]**
+Norm: "after the first own-kite round perhaps we can have the guru/teacher encounter the student and begin the onboarding process, recognizing their potential from seeing them do that round."
+
+- **The first round is flown alone.** The game opens on the hill and a kite, with only the breathe button explained. Nobody is there yet.
+- **After its six kites the mentor arrives** for the first time, having watched. Everything they say about the round is true of it, worked out from the six kites: the length of a whole breath, which part was longest, whether the kites were alike.
+- **Proposed scene (D7-2), in four short beats:**
+  1. "i was watching you fly."
+  2. A fact from the round: "your breath took about 9 seconds, and your out-breath was the longest part." (median breath, longest part)
+  3. The recognition: "you already have a feel for the wind. i can teach you to shape it." One bordered button: **begin training**.
+  4. The fitting: "i'll cut your kites to your breath." The size preselect (section 3a) is shown here as the mentor's doing, so the person sees it came from their own round.
+- **Then the reminder question,** still in the mentor's voice: "would you like me to send you a reminder to practise?" Four bordered buttons: **no reminders** (preselected and suggested), **once a week**, **every other day**, **every day**. The others are drawn grayer (the lab's formal-buttons rule). Under them: "you can change this any time in your profile."
+- **Then level 1's list,** with the mentor's one line on what core achievements are.
+- **Copy rules hold.** The recognition is about the person's breath as it was, never a promise of what training will do (section 7). Nothing in the scene evaluates the round as good or bad.
+- **In research** the scene is the same except the reminder question, which is not asked (below). Platform onboarding (consent, demographics) comes before the game and is unchanged.
+
+**The reminder itself**
 - **One short message, at the frequency chosen,** at a time of day the person picks with the frequency (default: the time of their first session).
 - **It states the practice, not the absence.** "your kites are ready when you are." Never a count of days, never the strip, never "you haven't flown", "don't lose", "come back" or a missed-day line. The lab rule on miss copy (non-punitive) holds.
 - **It is sent whether or not they practised,** at the chosen frequency. It never adapts to a gap, so it never reads as a reproach.
-- **Every message has a one-click "stop these reminders"** and a link to the profile setting.
+- **Every message has a "stop these reminders" link** and a link to the profile setting. The stop page has one button and writes only when it is pressed: UofT Safe Links opens every emailed URL, so nothing may write on load (as `/buddy/:token`, website.md §29f). A `List-Unsubscribe` header with one-click POST (RFC 8058) is the mail client's own stop button.
+
+**How reminders are sent [Norm 12-05, D6-3]**
+
+Norm: "yes email reminders, we already have the infrastructure on radlab.zone and senseforaging.com." The radlab.zone route, from website.md §11 (email) and §29f (Accountability Buddy, the nearest precedent):
+- **Email only, in open play only, to a player signed in with an account email.** A player without an account is not asked. No browser notifications.
+- **Research route, not course mail:** an Edge Function sends through Resend on the Supabase `RESEND_API_KEY`, from the allowlisted `research@mail.radlab.zone` (a new From address would need a UofT IT allowlist request first), with a `replyTo` that reaches a person.
+- **Scheduling as the buddy does it:** an hourly `pg_cron` job calls the function, which works out each person's local time itself and sends in their chosen hour. A claim row with a unique index (one per person per reminder period) stops two runs from both sending; a send is marked sent only after Resend returns success.
+- **No study session is delivered,** so the hard gates are not involved: the email links to the game, not to a `participant_schedule` row. It must never carry a session link.
+- **Not `profiles.reminder_frequency`.** That column is a dead setting from an old Dashboard control (website.md §12b) with other values (none/weekly/biweekly/monthly). Windward's setting is its own append-only row per change (logging, below).
 - **It carries no rank, no count and no promise of an outcome** (section 7).
 
 **The profile menu**
@@ -357,7 +393,7 @@ Norm: "let's plan an interface that asks the user what level of support they wan
 
 - **A study setting, off by default:** `show_strip` and `show_ranks`, each on or off for the study, or assigned per participant as a condition. Open play has both on. Showing them changes dose and adherence, so in a study it is a manipulation the study has to choose.
 - **Logging is always on,** shown or hidden. Practice days and every successful round are facts about what the person did.
-- **The reminder question is not asked in research [proposed, D6-3].** A study's own schedule and its existing emails, sent through `send_message` and the hard gates, are the only reminders. A Windward reminder that carried a session link would be a new path that delivers a session, which must ask `schedule_row_block_reason` first (CLAUDE.md, hard gates); not having one avoids the question.
+- **The reminder question is not asked in research [Norm 12-05, D6-3].** A study's own schedule and its existing emails, sent through `send_message` and the hard gates, are the only reminders. A Windward reminder that carried a session link would be a new path that delivers a session, which must ask `schedule_row_block_reason` first (CLAUDE.md, hard gates); not having one avoids the question.
 - **Mastery-paced progression limits counts.** Earlier levels cannot be re-entered (section 4), so a row's count grows only while its level is current. A study that wants to measure practice on earlier rows uses fixed progression.
 - **Ranks add a stake to the confidence rating.** In levels 3 to 5 a round on an earned row carried no stake (section 8). With ranks shown, it does. The row's count at the start of the round is logged with every rating.
 - **Who practises more is self-selected** in open play and under mastery pacing. Only a scheduled session gives an unselected measure.
@@ -639,30 +675,31 @@ Numbers are draft 5's question numbers. Norm's direction: "aim towards having ra
 11. **D5-9. Six rounds a day,** after which only own-kite rounds are offered. The mentor says so: "diligent training is good, but one must also make time for exploration, no more achievement seeking today!"
 12. **D5-10. Calm and Energy cells take no ranks.**
 
+## Decided (Norm, 2026-12-05, draft 6)
+
+1. **D6-1. Rounds after the daily cap add to no count,** exploration included. "The point here is to play, not achieve more."
+2. **D6-2. Badges are one hue, light to deep,** "as long as there are clear differences". Proposed steps in section 6a, shown on the design page.
+3. **D6-3. Email reminders,** on the existing Resend infrastructure: open play only, for players with an account email. In research the study's own schedule is the reminder.
+4. **D6-4. The mentor's line at the cap,** in Norm's words: "Nicely done! That's enough striving for today my friend, focused achievements are good! Yet they must be balanced with open exploration, sensation, and play. Remain here if you like, but use your remaining time to explore- there will be time for more achievements tomorrow."
+5. **D6-5. Free kites take exploration ranks** for the number of own-kite rounds completed: exploration novice to exploration grandmaster.
+6. **D6-6. The reminder question comes after the first own-kite round,** inside the mentor's first meeting: the teacher meets the student, recognises their potential from that round, and begins onboarding.
+
 ## 10. Open questions for Norm
 
-New ids. D3-1 to D3-12 (12-03) and D4-1, D4-2, D5-1 to D5-10 (12-05) are closed. D6-1 to D6-6 are new in draft 6, all from section 6a. Open items in the other two documents (the voice for people whose onboarding answer is not woman or man, the passage reserve, neutral passages that tip, valence order within a round, and the phase questions P2-1, P2-2, P3-1, P3-3, P4-3, P5-2 and P5-3) are listed with these on the web summary.
+New ids. D3-1 to D3-12, D4-1, D4-2, D5-1 to D5-10 and D6-1 to D6-6 are closed. D7-1 to D7-4 are new in draft 7. Open items in the other two documents (the voice for people whose onboarding answer is not woman or man, the passage reserve, neutral passages that tip, valence order within a round, and the phase questions P2-1, P2-2, P3-1, P3-3, P4-3, P5-2 and P5-3) are listed with these on the web summary.
 
-1. **D6-1. Do rounds after the daily cap add to a count?**
-   - **(a) No.** They are logged and show the kite, but no row's count moves, own kite included. **Recommended:** "no more achievement seeking today" means the count stops too, and it keeps the own-kite count from being the one count with no daily limit.
-   - **(b) Own-kite rounds still count** toward the own-kite row.
-2. **D6-2. The badge colours.**
-   - **(a) One hue family per rank, light to deep,** from the site's tokens, with the rank's name always written on the badge. **Recommended:** the name carries the rank for colour-blind players, so the colour is a second cue, as Kitewright's no-colour-alone rule asks.
-   - **(b) The conventional medal run** (bronze, silver, gold, then platinum and beyond). Familiar, but it reads as a competition, and four of the seven ranks have no medal.
-   - The palette is drawn when the list mock-up is added to `build.mjs`.
-3. **D6-3. Reminders: channel, accounts and research.**
-   - **(a) Email only, in open play only, and only for a player with an account email.** A player without an account is not asked. In research the question is not asked: the study's own schedule and emails, through `send_message` and the hard gates, are the reminders. **Recommended:** no new path delivers a study session, and nobody is asked for an email just to be reminded.
-   - **(b) Also in research,** as a study setting. Every reminder that links to a session would have to ask `schedule_row_block_reason` first, and it is a second, participant-chosen dose of reminders on top of the study's.
-   - **(c) Browser notifications as well as email.** It needs the game installed or kept open as a web app, and a permission prompt.
-4. **D6-4. The mentor's line at the daily cap.**
-   - **(a) "diligent training is good. make time for exploration too: no more achievements today. your own kite is still here."** In the game's lower case, with the own-kite round named so the player knows what is left. **Recommended.**
-   - **(b) Norm's words as given:** "diligent training is good, but one must also make time for exploration, no more achievement seeking today!"
-5. **D6-5. Does your own kite take a count and a rank?**
-   - **(a) Yes, like any row.** Its count shows attendance, and the analysis leaves it out of practice on patterned breaths. **Recommended:** it keeps the level 1 table complete and gives a reason to fly the plain kite.
-   - **(b) No.** It shows earned or not, as Calm and Energy cells do.
-6. **D6-6. When the reminder question is asked.**
-   - **(a) After the first own-kite round,** so the game opens on a kite, not a form. **Recommended.**
-   - **(b) Before the first round,** with the rest of onboarding.
+1. **D7-1. What completes a free-kite round for the exploration count?**
+   - **(a) Six kites flown.** A round ended by stop, dizzy or a cap neither counts nor costs. **Recommended:** the same unit as every other count.
+   - **(b) Each clean kite counts one,** with the thresholds unchanged. Ranks would come six times faster than on any other row.
+2. **D7-2. The mentor's first meeting** (section 6a): the four beats as drafted, with a fact from the person's own round, then the size fitting and the reminder question.
+   - **(a) As drafted.** **Recommended.**
+   - **(b) Shorter:** the recognition and the reminder question only; the size fitting stays silent, as in draft 4.
+3. **D7-3. The badge palette** (section 6a, and on the design page): seven steps of the site's pink, light to deep.
+   - **(a) As shown.** **Recommended.**
+   - **(b) Another hue,** such as the sky blue of the game's art, in the same seven steps.
+4. **D7-4. The game's mentor lines are lower case** ("level 3 is open. stay here, or go on?"). Norm's cap line has capitals and an exclamation.
+   - **(a) Keep it exactly as written,** capitals and all, as the mentor's one long speech.
+   - **(b) Set it in the game's lower case,** words unchanged: "nicely done! that's enough striving for today, my friend. …" **Recommended:** one voice for the mentor throughout.
 
 **For the pilot to check, not to decide:**
 - whether six kites move a rating at all (section 8a)
@@ -670,3 +707,4 @@ New ids. D3-1 to D3-12 (12-03) and D4-1, D4-2, D5-1 to D5-10 (12-05) are closed.
 - how often the three-round suggestion fires (section 5)
 - how many successful rounds people fly on earned rows, which rows, and whether ranks pull practice towards the easiest rows (section 6a)
 - how many people opt in to reminders, at which frequency, and how many stop them
+- whether the badge steps are told apart at a glance on a phone (section 6a)
