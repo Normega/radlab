@@ -62,7 +62,7 @@ Still open:
 - **The record** adds: trips logged afterwards, senses turned from, and taste or smell asked about with nothing nearby.
 - **The sample month** turns from touch more often than not, often asks again until sight or hearing comes up, sometimes has nothing to taste or smell nearby, and logs about one trip in eight afterwards. Its paths therefore show both kinds.
 
-Not built: the pull tap (week 3), any staging by week (the set trip; showing each week's skin by course day), the day-28 view of all four, the Day 14 thread, Gerold's art, and anything server-side.
+Not built: the tone tap (week 3), any staging by week (the set trip; showing each week's skin by course day), the day-28 view of all four, the Day 14 thread, Gerold's art, and anything server-side.
 
 ## The week-by-week plan, against the Quests
 
@@ -72,7 +72,7 @@ Which layer each skin carries, merged from both brainstorms. The "week" layers a
 |---|---|---|---|
 | 1 Arrive (1–7) | Harbour | a boat comes in; hull colour = sense, size = length | Out and Home only; a word is offered, never asked |
 | 2 Noting (8–14) | Quilt | a patch; colour = sense, size = length, the word embroidered | the word comes first: Home opens on the day's tour qualities (`TOUR`), then "your own word" |
-| 3 The pull (15–21) | Hive | a cell, as now | one tap after the word: like, dislike or neither (drawing it is open: Fable proposed it as the quilt's pattern) |
+| 3 The feeling tone (15–21) | Hive | a cell, as now | one tap after the word for its feeling tone: pleasant, unpleasant or neither (Norm, 2026-12-06: the vedanā's language; liking, disliking, approach and avoidance are secondary responses to the tone). Drawing it is open: Fable proposed it as the quilt's pattern |
 | 4 Come back (22–28) | Paths | a path worn from the house | full Hive: free noticing, tells (from 22), Your day and tight marks (from 24), staying in (from 26) |
 
 **Fable's main point (adopted).** Hive's native shape, where the learner notices mid-doing and goes out, is the week-4 skill. Weeks 1–3 Quests give the situation and usually the sense ("at the sink tonight: touch"). So the engine needs a **set trip**: the Quest card carries an Out button with its sense already chosen. Hive's features also arrive week by week as the course's layers do, without being presented as unlocks.
