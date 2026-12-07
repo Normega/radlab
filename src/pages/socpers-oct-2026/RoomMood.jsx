@@ -5,9 +5,10 @@
 // from its person number, so it stays put between reads.
 //
 // The point of the slide is the question beside it: the top of the circle is
-// activated and the bottom calm, so how did anyone know which half they were
-// in? With no answers (phones couldn't connect) it shows the empty circle and
-// asks the same thing by hands, and keeps polling.
+// alert and the bottom drowsy (the anchors of Bond & Lader's 1974 alert-drowsy
+// scale, Norm Dec 7), so how did anyone know which half they were in? With no
+// answers (phones couldn't connect) it shows the empty circle and asks the
+// same thing by hands, and keeps polling.
 import { CX, CY, INNER_R, OUTER_R, LABEL_R, EMOTIONS, d2r, wedgePath, centerAngle } from '../../games/StillWater/constants'
 import { usePoll, moodBands, moodPoint } from './talkPoll'
 
@@ -27,8 +28,8 @@ export default function RoomMood({ code, active }) {
       <div style={M.side}>
         {empty ? (
           <>
-            <Hand k="↑" t="Hands up if you’d put yourself in the top half: more activated." />
-            <Hand k="↓" t="And the bottom half: calmer, quieter?" />
+            <Hand k="↑" t="Hands up if you’d put yourself in the top half: more alert." />
+            <Hand k="↓" t="And the bottom half: drowsier, sleepier?" />
             <p style={M.q}>How did you know which half you were in?</p>
             <p style={M.note}>{status === 'error' ? 'Can’t reach the poll right now' : 'No phone answers yet'} · dots appear if answers arrive</p>
           </>
@@ -36,13 +37,14 @@ export default function RoomMood({ code, active }) {
           <>
             <p style={M.n}><b style={M.nBig}>{b.n}</b> {b.n === 1 ? 'person' : 'people'}</p>
             <div style={M.bands}>
-              <Band k="↑" label="more activated" v={b.up} />
+              <Band k="↑" label="more alert" v={b.up} />
               <Band k="↔" label="in the middle" v={b.mid} />
-              <Band k="↓" label="calmer" v={b.down} />
+              <Band k="↓" label="drowsier" v={b.down} />
             </div>
             <p style={M.q}>How did you know whether to put yourself high or low?</p>
           </>
         )}
+        <p style={M.note}>Alert–drowsy: Bond &amp; Lader (1974)</p>
       </div>
     </div>
   )
@@ -73,9 +75,9 @@ function Wheel({ rows }) {
 
       {/* arousal is the vertical axis: say so outside the circle */}
       <line x1={CX} x2={CX} y1={CY - OUTER_R - 6} y2={CY - OUTER_R - 20} stroke="#8a8b8f" strokeWidth="1.5" />
-      <text x={CX} y={CY - OUTER_R - 24} textAnchor="middle" style={axis}>MORE ACTIVATED</text>
+      <text x={CX} y={CY - OUTER_R - 24} textAnchor="middle" style={axis}>ALERT</text>
       <line x1={CX} x2={CX} y1={CY + OUTER_R + 6} y2={CY + OUTER_R + 20} stroke="#8a8b8f" strokeWidth="1.5" />
-      <text x={CX} y={CY + OUTER_R + 36} textAnchor="middle" style={axis}>CALMER</text>
+      <text x={CX} y={CY + OUTER_R + 36} textAnchor="middle" style={axis}>DROWSY</text>
       <text x={CX - OUTER_R - 10} y={CY + 4} textAnchor="end" style={axis}>UNPLEASANT</text>
       <text x={CX + OUTER_R + 10} y={CY + 4} textAnchor="start" style={axis}>PLEASANT</text>
 
