@@ -118,6 +118,7 @@ const Talks     = lazy(() => import('./pages/talks/Talks'))
 const BreathEvidence = lazy(() => import('./pages/breathevidence/BreathEvidence'))
 const Psy240Trial = lazy(() => import('./pages/psy240trial/Psy240Trial'))
 const BeltScope = lazy(() => import('./pages/beltscope/BeltScope'))
+const TagScope = lazy(() => import('./pages/tagscope/TagScope'))
 
 // Academic partition (src/academic/) — Lecture Lounge lives here, the Field
 // Guide ingest portal joins it. Separate chunk group from research admin and
@@ -811,6 +812,11 @@ export default function App() {
           {/* Belt Scope (Nov 2026): live Polar H10 readout for strap-fitting tests. Lab only; saves locally, writes nothing to a server. */}
           <Route element={<LabOnlyRoute session={session} role={role} superAdmin={superAdmin} kicker="Lab · Belt Scope" />}>
             <Route path="/belt-scope" element={<BeltScope />} />
+          </Route>
+
+          {/* Tag Scope (Dec 2026): can a Minew E8S tag's BLE advertisements show breathing? Phone-first, lab only; saves locally, writes nothing to a server. */}
+          <Route element={<LabOnlyRoute session={session} role={role} superAdmin={superAdmin} kicker="Lab · Tag Scope" />}>
+            <Route path="/tag-scope" element={<TagScope />} />
           </Route>
 
           {/*
