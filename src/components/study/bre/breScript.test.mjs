@@ -35,6 +35,18 @@ test('every rating position is unique and every item exists', () => {
   }
 })
 
+test('each emotion block ends with five appraisal items, the last three about thinking about the clips', () => {
+  for (const version of ['main', 'neutral']) {
+    const ops = mainScript({ version, condition: 'em', sequence: 4 })
+    for (const blk of ['b1', 'b2']) {
+      const r = ops.find(o => o.id === `appr_${blk}`)
+      assert.deepEqual(r.items, ['appr_relevance', 'appr_handle', 'appr_rumination', 'appr_stop', 'appr_return'])
+    }
+  }
+  assert.equal(ALL_ITEMS.appr_stop.low, 'Not at all difficult')
+  assert.equal(ALL_ITEMS.appr_return.high, 'Constantly')
+})
+
 test('timing: 180 s baseline, 120 s practice, 60 s breaks, 3 s between the clips of a pair, 3 × 60 s recovery per block', () => {
   const b = baselineScript().filter(o => o.kind === 'segment')
   assert.deepEqual(b.map(o => o.ms), [180000])

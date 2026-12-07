@@ -38,7 +38,7 @@ export const DUR = { baseline: 180 * SEC, practice: 120 * SEC, break: 60 * SEC, 
 
 const EMOTIONS = ['emo_stressed', 'emo_anxious', 'emo_sad', 'emo_angry', 'emo_calm']
 const STRATEGY = ['strat_explore', 'strat_evaluate']
-const APPRAISAL = ['appr_relevance', 'appr_handle', 'appr_rumination']
+const APPRAISAL = ['appr_relevance', 'appr_handle', 'appr_rumination', 'appr_stop', 'appr_return']
 const BREATH = ['breath_aware', 'breath_explore', 'breath_curious', 'breath_checking', 'breath_pleasant', 'breath_adherence_pct']
 
 /**
