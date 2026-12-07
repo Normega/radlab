@@ -1,6 +1,8 @@
 // In-task items of the Breath Attention and Emotional Recovery study (plan WP-I2), verbatim from the
 // REB package: 07_Questionnaire_Packet.md, "In-task ratings (Design V6)", and for the strategy check
 // 06_Participant_Instructions_and_Scripts.md, Screen 7. Change a word here only with an REB amendment.
+// Changed Dec 7, 2026, for the REB with the Dec 1 changes: the appraisal screen's appr_stop/appr_return, and the
+// breath-monitoring strategy-check option and break cue (the monitoring script was reworded).
 //
 // Every rating is 1 to 7 with labelled ends and no default, answered by a click, except the adherence
 // item, a percentage. The item id is what bre_ratings.item_id records; the position label (where in
@@ -58,7 +60,8 @@ export const STRATEGY_CHECK = {
   text: 'Which description best matches what you were asked to do during the breaks?',
   options: [
     { key: 'sf',   text: 'I explored the sensations of my breathing with curiosity, following whatever caught my interest.' },
-    { key: 'em',   text: 'I kept track of the overall pattern of my breathing and checked how it compared with my usual breathing.' },
+    // Dec 7, 2026 (Norm): matches the reworded breath-monitoring script (scripts/tts/bre_audio.py); same length as sf.
+    { key: 'em',   text: 'I kept judging whether my breathing was as calm and normal as it should be.' },
     { key: 'slow', text: 'I tried to slow down and deepen my breathing so that I would relax.' },
   ],
 }
@@ -68,7 +71,7 @@ export const strategyCheckCorrect = (condition, key) => key === condition
 /** Break cues: audio and on screen at the start of every break and after each in-break rating. */
 export const BREAK_CUE = {
   sf: 'Explore the sensations of your breathing, following whatever catches your interest.',
-  em: 'Monitor the overall pattern of your breathing and how it compares with your usual breathing.',
+  em: 'Keep judging whether your breathing is as calm and normal as it should be.',   // Dec 7, 2026 (Norm), with the new script
 }
 
 /** Every rating item, by id, for validation and the export. */
