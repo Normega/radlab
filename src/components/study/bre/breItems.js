@@ -32,6 +32,10 @@ export const APPRAISAL = [
   { id: 'appr_relevance',  text: 'How personally relevant did the clips feel?', ...ANCHORS.notAtAll_extremely },
   { id: 'appr_handle',     text: 'How able did you feel to handle the feelings the clips brought up?', low: 'Not at all able', high: 'Completely able' },
   { id: 'appr_rumination', text: 'During the recovery period, how much did you keep thinking about the clips?', low: 'Not at all', high: 'The whole time' },
+  // Added Dec 7, 2026 (Norm; for the REB with the Dec 1 changes): with appr_rumination, a three-item state
+  // perseveration measure: persistence, difficulty disengaging, intrusion (the PTQ's core features).
+  { id: 'appr_stop',       text: 'During the recovery period, how difficult was it to stop thinking about the clips? If you did not think about them, choose 1.', low: 'Not at all difficult', high: 'Extremely difficult' },
+  { id: 'appr_return',     text: 'During the recovery period, how often did your thoughts return to the clips?', low: 'Never', high: 'Constantly' },
 ]
 
 /** After the neutral clips and after each recovery period. Each item begins "During the breaks...". */

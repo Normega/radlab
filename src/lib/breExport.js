@@ -105,7 +105,7 @@ export const BRE_COLUMN_NOTES = [
   [/^bre_upset_/,              'Breath Attention: upset rating (1-7). practice/baseline; n1/n2/w = after a neutral clip (_clip) or its 60 s break (_break); b1/b2 = the first or second emotion block, in the order run, then _m0-_m3 = the recovery minutes.'],
   [/^bre_emo_/,                'Breath Attention: emotion check (1-7) for the emotion named last, at the end of that block (baseline, neutral, b1/b2, or sadfilms/angerfilms = the block by its film emotion).'],
   [/^bre_strat_/,              'Breath Attention: strategy item (1-7): explore = explored the sensations; evaluate = kept track of / evaluated them.'],
-  [/^bre_appr_/,               'Breath Attention: appraisal item (1-7) after that block: relevance, ability to handle, rumination.'],
+  [/^bre_appr_/,               'Breath Attention: appraisal item (1-7) after that block: relevance, ability to handle; then state perseveration about the clips during the recovery: rumination (kept thinking), stop (difficult to stop thinking), return (thoughts returned; added Dec 7, 2026).'],
   [/^bre_breath_.*adherence_pct$/, 'Breath Attention: percent of the time (0-100, steps of 10) they kept attention on the breath as instructed.'],
   [/^bre_breath_/,             'Breath Attention: breath-attention item (1-7): aware, explore, curious, checking, pleasant (4 = neutral).'],
 ]

@@ -5,7 +5,7 @@ import { ALL_ITEMS, EMOTION_CHECK, BREATH, STRATEGY_CHECK, strategyCheckCorrect,
 
 test('item ids are unique and the packet counts hold', () => {
   const ids = [...Object.keys(ALL_ITEMS)]
-  assert.equal(ids.length, 1 + 5 + 2 + 3 + 6)
+  assert.equal(ids.length, 1 + 5 + 2 + 5 + 6)   // appraisal 3 → 5 on Dec 7 (appr_stop, appr_return)
   assert.equal(EMOTION_CHECK.length, 5)
   assert.equal(BREATH.length, 6)
   assert.equal(STRATEGY_CHECK.options.length, 3)
