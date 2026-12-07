@@ -1,7 +1,12 @@
 """Render the four audio files of the Breath Attention and Emotional Recovery study (plan WP-M2):
-the two training scripts and the two break cues, verbatim from the REB package
+the two training scripts and the two break cues, first rendered verbatim from the REB package
 (Ethics/source_markdown/06_Participant_Instructions_and_Scripts.md). The package promises both
 scripts "in the same voice at the same pace", so one voice and one speed render all four.
+
+Dec 7, 2026 (Norm, for the REB with the Dec 1 changes; Maya agreed Dec 4): breath monitoring is
+reworded to judge the breath against calm, normal breathing (the old script read too close to
+mindfulness), and "you do not need to change your breathing" is cut from BOTH scripts, so the two
+groups get the same (no) instruction about controlling the breath. The monitoring cue follows.
 
     python scripts/tts/bre_audio.py --models F:/models/kokoro --out "I:/Shared drives/Maya/Design/audio"
         [--voice af_bella] [--speed 0.9]
@@ -26,21 +31,20 @@ TEXTS = {
         "Sense foraging means being curious about the sensory information your body is giving you and exploring how it changes "
         "from moment to moment. As you breathe, you might notice where you feel movement, any pressure or tension, the temperature "
         "of the air, the rhythm of your breathing, the length of each inhale and exhale, or the pauses between breaths. There is no "
-        "particular sensation you need to find, and you do not need to change your breathing. If a sensation catches your interest, "
+        "particular sensation you need to find. If a sensation catches your interest, "
         "stay with it and explore it for a while. When something else draws your attention, let your attention move there. "
         "Whenever you notice that your mind has wandered away from your breathing, gently bring it back and continue exploring."
     ),
     "bre_train_em": (
         "For this part of the study, you will pay attention to your breathing in a particular way, called breath monitoring. "
-        "Breath monitoring means keeping track of the overall pattern of your breathing and checking how it compares with your "
-        "usual breathing. As you breathe, notice whether your breathing is fast or slow, deep or shallow, regular or irregular, "
-        "smooth or uneven, easy or effortful, and whether it seems typical for you or different from usual. There is no particular "
-        "sensation you need to find, and you do not need to change your breathing. Keep your attention on the overall pattern of "
-        "the breath and keep checking how it compares with what is normal for you. Whenever you notice that your mind has wandered "
-        "away from your breathing, gently bring it back and continue monitoring."
+        "Breath monitoring means checking whether your breathing is where it should be. You probably have a sense of what calm, "
+        "normal breathing feels like for you. As you breathe, keep comparing your breathing to that standard. Is it calm enough, "
+        "or is it faster, shallower, or more uneven than it should be? Is it better or worse than a moment ago? Has it settled "
+        "back to normal yet? Your task is to keep judging how well your breathing matches what calm, normal breathing should be. "
+        "Whenever you notice that your mind has wandered away from your breathing, gently bring it back and continue monitoring."
     ),
     "bre_cue_sf": "Explore the sensations of your breathing, following whatever catches your interest.",
-    "bre_cue_em": "Monitor the overall pattern of your breathing and how it compares with your usual breathing.",
+    "bre_cue_em": "Keep judging whether your breathing is as calm and normal as it should be.",
 }
 
 LOUDNORM = "I=-16:TP=-1.5:LRA=11"
