@@ -83,7 +83,7 @@ function useLongitudinalParticipants(studyId) {
       // study and matched here instead.
       const enrollments = (await fetchAllRows(() => supabase
         .from('study_enrollments')
-        .select('id, profile_id, external_id, enrolled_at, consent_date, consent_scope, student_number, status, profiles!profile_id(id, display_name)')
+        .select('id, profile_id, external_id, enrolled_at, consent_date, consent_scope, student_number, status, is_test, profiles!profile_id(id, display_name)')
         .eq('study_id', studyId)
         .is('withdrawn_at', null)))
         .sort((a, b) => String(a.enrolled_at).localeCompare(String(b.enrolled_at)))
@@ -123,6 +123,7 @@ function useLongitudinalParticipants(studyId) {
           // deliberately NOT in the research export (studyExport.js).
           studentNumber: e.student_number ?? null,
           status:        e.status,
+          isTest:        e.is_test === true,
           total,
           completed,
           lastActive,
@@ -242,6 +243,30 @@ function EmailPrefsCard({ study }) {
 
 // ─── Longitudinal participants panel ─────────────────────────────────────────
 
+// Participation list for course credit (2026-12-09, Dana's CHM135 study): the
+// instructors assign credit from student number and surveys completed, which
+// only this lab-only panel shows. Test accounts are left out. Consent scope is
+// deliberately not a column: whether a student chose "credit only" is not the
+// instructor's business. Counts are the panel's own (skipped dates excluded).
+function downloadParticipationCsv(studyName, participants) {
+  const cols = ['Student number', 'Name', 'Surveys completed', 'Surveys offered', 'Last completed']
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  const lines = participants
+    .filter(p => !p.isTest)
+    .map(p => [p.studentNumber ?? '', p.displayName, p.completed, p.total,
+      p.lastActive ? String(p.lastActive).slice(0, 10) : ''].map(q).join(','))
+  // Byte-order mark (U+FEFF) so Excel reads accented names as UTF-8.
+  const BOM = String.fromCharCode(0xFEFF)
+  const blob = new Blob([BOM + [cols.map(q).join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  const slug = String(studyName ?? 'study').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')
+  a.href = url
+  a.download = `${slug}_participation_${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' })}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 function LongitudinalParticipantsPanel({ study, qc }) {
   const studyId = study.id
   const { data: participants = [], isLoading } = useLongitudinalParticipants(studyId)
@@ -346,9 +371,19 @@ function LongitudinalParticipantsPanel({ study, qc }) {
     <div style={{ marginTop: 36 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
         <h2 style={S.sectionTitle}>Participants</h2>
-        <button style={S.btnPrimary} onClick={() => { setShowForm(v => !v); setAddError(null); setAddSuccess(null) }}>
-          {showForm ? 'Cancel' : '+ Add participant'}
-        </button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <button
+            style={{ ...S.btnSecondary, opacity: participants.length ? 1 : 0.5 }}
+            onClick={() => downloadParticipationCsv(study.name, participants)}
+            disabled={!participants.length}
+            title="Student number, name and surveys completed for every participant (test accounts left out)"
+          >
+            Export CSV
+          </button>
+          <button style={S.btnPrimary} onClick={() => { setShowForm(v => !v); setAddError(null); setAddSuccess(null) }}>
+            {showForm ? 'Cancel' : '+ Add participant'}
+          </button>
+        </div>
       </div>
 
       {showForm && (
@@ -1432,6 +1467,7 @@ const S = {
   mono:          { fontFamily: '"Space Mono",monospace', fontSize: 12, color: 'var(--tx3)' },
   actions:       { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' },
   actionBtn:     { background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'var(--tx2)', padding: 0, fontFamily: '"DM Sans",system-ui,sans-serif' },
+  btnSecondary:  { display: 'inline-block', background: 'none', color: 'var(--pkd)', border: '1px solid var(--bd)', borderRadius: 9, padding: '8px 16px', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: '"DM Sans",system-ui,sans-serif', whiteSpace: 'nowrap' },
   btnPrimary:    { display: 'inline-block', background: 'var(--pkd)', color: '#fff', border: 'none', borderRadius: 9, padding: '9px 18px', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: '"DM Sans",system-ui,sans-serif', whiteSpace: 'nowrap' },
   overlay:       { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   screenerPreview:    { position: 'fixed', inset: 0, zIndex: 200, display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--bg)' },
