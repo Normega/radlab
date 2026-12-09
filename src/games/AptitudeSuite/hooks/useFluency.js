@@ -1,20 +1,7 @@
 import { useState, useCallback } from 'react';
 import { categories } from '../data/categories';
 import { logisticPercentile, FLUENCY_MIDPOINT, FLUENCY_K } from '../constants';
-
-function levenshtein(a, b) {
-  const m = a.length, n = b.length;
-  const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] = a[i - 1] === b[j - 1]
-        ? dp[i - 1][j - 1]
-        : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-    }
-  }
-  return dp[m][n];
-}
+import { matchCategoryWord, normalize } from '../fluencyMatch';
 
 function pickCategory() {
   const keys = Object.keys(categories);
@@ -32,25 +19,10 @@ export function useFluency() {
   const wordList = category?.words ?? [];
 
   const submit = useCallback((raw) => {
-    const guess = raw.trim().toLowerCase();
+    const guess = normalize(raw);
     if (!guess) return null;
 
-    // Check already submitted
-    if (submitted.includes(guess)) {
-      setFeedback('duplicate');
-      setTimeout(() => setFeedback(null), 1200);
-      setInput('');
-      return 'duplicate';
-    }
-
-    // Find closest match within Levenshtein-1
-    let match = null;
-    for (const word of wordList) {
-      if (levenshtein(guess, word) <= 1) {
-        match = word;
-        break;
-      }
-    }
+    const match = matchCategoryWord(guess, wordList);
 
     if (!match) {
       setFeedback('invalid');

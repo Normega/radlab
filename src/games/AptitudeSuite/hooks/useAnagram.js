@@ -1,17 +1,16 @@
 import { useState, useRef, useCallback } from 'react';
-import { anagramPool } from '../data/anagrams';
+import { anagramPool, alsoAccepted } from '../data/anagrams';
 import { logisticPercentile, ANAGRAM_MIDPOINT, ANAGRAM_K } from '../constants';
 
-// Map from sorted-letters key → Set of valid words in the pool.
-// Built once so any pool word that is a valid anagram of the target is accepted.
+// Map from sorted-letters key → Set of accepted words.
+// Built once so any pool word, or any other real word with the same letters
+// (alsoAccepted), is accepted for the target.
 const anagramMap = (() => {
   const map = {};
-  for (const words of Object.values(anagramPool)) {
-    for (const word of words) {
-      const key = word.split('').sort().join('');
-      if (!map[key]) map[key] = new Set();
-      map[key].add(word);
-    }
+  for (const word of [...Object.values(anagramPool).flat(), ...alsoAccepted]) {
+    const key = word.split('').sort().join('');
+    if (!map[key]) map[key] = new Set();
+    map[key].add(word);
   }
   return map;
 })();
@@ -29,12 +28,14 @@ function fisherYates(arr) {
   return a;
 }
 
+// Never shows the letters already spelling an accepted answer ("tab" for "bat").
 function scramble(word) {
   if (word.length === 1) return word;
+  const accepted = anagramMap[sortedKey(word)] ?? new Set([word]);
   let shuffled;
   do {
     shuffled = fisherYates(word.split('')).join('');
-  } while (shuffled === word);
+  } while (accepted.has(shuffled));
   return shuffled;
 }
 
@@ -109,6 +110,7 @@ export function useAnagram() {
     input, setInput,
     feedback,
     init, submit, skip,
-    wordLength: getLengthForSolves(solvesRef.current),
+    // the label is the length of the word on screen, so it cannot disagree with it
+    wordLength: currentWord.length || getLengthForSolves(solvesRef.current),
   };
 }
