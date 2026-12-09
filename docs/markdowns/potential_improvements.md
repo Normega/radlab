@@ -136,3 +136,11 @@ A Delve successor should stay **stakeless**: depth, life and choice, with no har
 Prototype **Doors** (with slow-change vignettes) and **Rock pool** as two `public/prototypes/` sketches on Delve's dwell
 engine (pointer-speed threshold, stillness ring, decay). Use placeholder art, and play both before commissioning any art.
 Decide then which one replaces or extends Delve.
+
+**Built 2026-12-09 (Norm chose Doors and Endless zoom):** `/prototypes/doors.html` (Doors, ideas 1 and 5) and
+`/prototypes/zoom.html` (Inward, idea 3), placeholder canvas art, on `dev`. Details are in website.md §29b. Open:
+- play both and decide which (if either) replaces or extends Delve;
+- whether Doors' memory should move from localStorage to the account, so scenes move on across devices;
+- what to record (doors opened vs minutes per door, revisits; Inward's path depth vs breadth);
+- art direction before any commission;
+- Rock pool is still unbuilt.

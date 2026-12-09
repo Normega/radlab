@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Inward</title>
+<link rel="icon" type="image/svg+xml" href="/RADlab_Logo.svg">
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#cfe0e8;}
+  canvas{display:block;touch-action:none;cursor:default;}
+  #line{
+    position:fixed;left:0;right:0;bottom:7%;z-index:5;text-align:center;pointer-events:none;
+    font-family:Georgia,'Times New Roman',serif;font-style:italic;
+    color:#fbf6ee;font-size:clamp(16px,2.4vw,20px);padding:0 24px;
+    text-shadow:0 1px 10px rgba(0,0,0,0.75);opacity:0;transition:opacity 1.6s ease;
+  }
+  #leave{
+    position:fixed;left:16px;bottom:12px;z-index:6;background:none;border:0;cursor:pointer;
+    font-family:ui-monospace,'Space Mono',monospace;font-size:12px;letter-spacing:0.08em;
+    color:rgba(255,255,255,0.5);padding:8px;text-shadow:0 1px 4px rgba(0,0,0,0.5);
+  }
+  #leave:hover{color:rgba(255,255,255,0.85);}
+  #end{
+    position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;flex-direction:column;
+    background:rgba(30,40,36,0);transition:background 2.5s ease;
+    font-family:Georgia,'Times New Roman',serif;font-style:italic;color:#fbf6ee;font-size:clamp(16px,2.4vw,20px);
+    text-align:center;padding:0 24px;
+  }
+  #end a{margin-top:24px;font-family:ui-monospace,'Space Mono',monospace;font-style:normal;font-size:12px;
+    letter-spacing:0.08em;color:rgba(255,255,255,0.55);text-decoration:none;}
+  #tune{
+    position:fixed;top:8px;right:8px;z-index:10;display:none;
+    background:rgba(14,18,20,0.9);border:1px solid rgba(255,255,255,0.15);
+    border-radius:8px;padding:8px 16px;font-family:ui-monospace,monospace;font-size:11px;
+    color:#d6e0dc;width:240px;max-height:92vh;overflow:auto;
+  }
+  #tune label{display:block;margin:6px 0 2px;}
+  #tune input{width:100%;}
+  #tune pre{white-space:pre-wrap;margin:8px 0 0;color:#9fb2aa;}
+  #hint{position:fixed;bottom:6px;right:10px;z-index:6;font-family:ui-monospace,monospace;font-size:10px;
+    color:rgba(255,255,255,0.3);pointer-events:none;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="line"></div>
+<button id="leave">leave</button>
+<div id="end"><div id="endtext"></div><a href="/prototypes/">← prototypes</a></div>
+<div id="hint">t&nbsp;·&nbsp;tuning</div>
+<div id="tune">
+  <label>resting below (px/s) <span id="v_restV"></span></label><input type="range" id="s_restV" min="15" max="160" step="5">
+  <label>seconds to double, going in <span id="v_inDouble"></span></label><input type="range" id="s_inDouble" min="0.8" max="8" step="0.1">
+  <label>seconds to halve, drifting out <span id="v_outHalve"></span></label><input type="range" id="s_outHalve" min="0.5" max="8" step="0.1">
+  <label>drift toward the centre (/s) <span id="v_pan"></span></label><input type="range" id="s_pan" min="0" max="2" step="0.05">
+  <pre id="stats"></pre>
+</div>
+<script>
+'use strict';
+/* ============================================================
+   INWARD — endless zoom, a Delve successor (prototype, 2026-12-09).
+   A meadow in which everything holds something smaller. Rest the
+   pointer near anything and the view slowly carries you into it;
+   inside, rest again and go further. Move, and you drift back out.
+   Several paths loop: a drop of dew, a bee's eye and a frog's
+   pupil each hold the meadow again, so it never runs out.
+   Stillness is Delve's rule: pointer speed below ~55 px/s.
+   Nothing is scored, counted or displayed. Placeholder art.
+   ============================================================ */
+
+const P = {
+  restV: 55,        // px/s: below this the pointer counts as resting (Delve)
+  ringOpen: 1.4, ringClose: 0.3,
+  inDouble: 2.6,    // s of rest to double the magnification
+  outHalve: 1.8,    // s of movement to halve it
+  pan: 0.5,         // how quickly what you chose drifts to the centre
+  lineHold: 5.5, lineGap: 2.8,
+};
+const COARSE = matchMedia('(pointer: coarse)').matches;
+
+// ---------- helpers ----------
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const lerp = (a, b, k) => a + (b - a) * k;
+function hash(i, s) { const x = Math.sin(i * 127.1 + (s || 0) * 311.7) * 43758.5453; return x - Math.floor(x); }
+function rect(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+function ell(g, x, y, rx, ry, c, rot) { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, Math.max(rx, 1e-5), Math.max(ry, 1e-5), rot || 0, 0, TAU); g.fill(); }
+function circ(g, x, y, r, c) { ell(g, x, y, r, r, c); }
+function poly(g, p, c) { g.fillStyle = c; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); }
+function line(g, p, c, lw) { g.strokeStyle = c; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); }
+function rgrad(g, x, y, r, stops) { const gr = g.createRadialGradient(x, y, 0, x, y, r); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; }
+function vgrad(g, y0, y1, stops) { const gr = g.createLinearGradient(0, y0, 0, y1); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; }
+function bg(g, fill) { g.fillStyle = fill; g.fillRect(-3, -3, 7, 7); }
+
+// small drawings shared by several scenes (the thumbnail of a child is drawn by its parent)
+function dewdrop(g, x, y, r) {
+  circ(g, x, y, r, 'rgba(210,235,245,0.55)');
+  ell(g, x, y + r * 0.35, r * 0.75, r * 0.45, 'rgba(90,140,70,0.35)');
+  circ(g, x - r * 0.35, y - r * 0.35, r * 0.25, 'rgba(255,255,255,0.85)');
+  g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = r * 0.08; g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+}
+function beeSmall(g, x, y, s, T) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  ell(g, -0.25, -0.35, 0.3, 0.16, 'rgba(230,240,255,0.6)', -0.5 + 0.05 * Math.sin(T * 50));
+  ell(g, 0.15, -0.38, 0.3, 0.16, 'rgba(230,240,255,0.6)', 0.5 - 0.05 * Math.sin(T * 50));
+  ell(g, 0.15, 0, 0.42, 0.28, '#e8b830');
+  for (const bx of [0.05, 0.28]) rect(g, bx, -0.27, 0.09, 0.54, '#2a2018');
+  circ(g, -0.3, 0, 0.2, '#3a2a1a'); circ(g, -0.55, 0, 0.15, '#2a2018');
+  g.restore();
+}
+function tinyMeadow(g, x, y, r) {          // the meadow, seen small: in a facet, a pupil, a drop
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, TAU); g.clip();
+  rect(g, x - r, y - r, 2 * r, 2 * r * 0.62, '#8fbfe0'); rect(g, x - r, y - r + 2 * r * 0.62, 2 * r, 2 * r, '#6f9a58');
+  circ(g, x + r * 0.5, y - r * 0.55, r * 0.14, '#fff2c0');
+  g.restore();
+}
+
+// ---------- the scenes ----------
+// Each scene draws in its own unit square (content within 0..1, background beyond).
+// kids: [x, y, size, scene] — a square of that size, centred at x,y, holds that scene.
+const SC = {
+  meadow: {
+    kids: [[0.32, 0.75, 0.07, 'flower'], [0.75, 0.79, 0.2, 'pond'], [0.5, 0.88, 0.08, 'stone'], [0.25, 0.33, 0.09, 'leaf'], [0.63, 0.17, 0.16, 'cloud']],
+    draw(g, T) {
+      bg(g, '#6f9a58');
+      g.fillStyle = vgrad(g, -1, 0.62, [[0, '#5a8fc8'], [0.7, '#a9cde6'], [1, '#efe2c8']]); g.fillRect(-3, -3, 7, 3.62);
+      circ(g, 0.86, 0.12, 0.09, 'rgba(255,240,200,0.25)'); circ(g, 0.86, 0.12, 0.045, '#fff3c8');
+      const hill = (y0, amp, col, ph) => { g.fillStyle = col; g.beginPath(); g.moveTo(-3, 1.5); for (let x = -3; x <= 4; x += 0.05) g.lineTo(x, y0 - amp * (0.5 + 0.5 * Math.sin(x * 4 + ph))); g.lineTo(4, 1.5); g.closePath(); g.fill(); };
+      hill(0.6, 0.06, '#9db78c', 1); hill(0.64, 0.035, '#86a873', 3);
+      rect(g, -3, 0.64, 7, 3, '#6f9a58');
+      // cloud
+      for (const [dx, dy, r] of [[-0.05, 0.01, 0.04], [0, -0.015, 0.05], [0.05, 0.005, 0.04], [0.02, 0.02, 0.04]]) circ(g, 0.63 + dx, 0.17 + dy, r, '#f8f8f6');
+      // tree, with one leaf catching the light
+      rect(g, 0.155, 0.38, 0.03, 0.28, '#5a4030');
+      for (const [dx, dy, r] of [[0, 0, 0.1], [-0.07, 0.04, 0.07], [0.07, 0.04, 0.07], [0.02, -0.07, 0.07]]) circ(g, 0.17 + dx, 0.36 + dy, r, '#4f7d44');
+      ell(g, 0.25, 0.33, 0.026, 0.013, '#8cc068', -0.5);
+      // pond
+      ell(g, 0.75, 0.79, 0.1, 0.045, '#5d8fb0'); ell(g, 0.73, 0.775, 0.05, 0.012, 'rgba(255,255,255,0.35)');
+      for (const [dx, dy] of [[-0.05, 0.01], [0.03, 0.02], [0.06, -0.01]]) ell(g, 0.75 + dx, 0.79 + dy, 0.012, 0.006, '#4f8a3a');
+      // grass, swaying
+      g.strokeStyle = '#5a8546'; g.lineWidth = 0.003; g.beginPath();
+      for (let i = 0; i < 220; i++) {
+        const x = -0.6 + hash(i, 1) * 2.2, y = 0.66 + hash(i, 2) * 0.4, h = 0.015 + 0.02 * hash(i, 3);
+        g.moveTo(x, y); g.lineTo(x + 0.006 * Math.sin(T * 1.3 + x * 5), y - h);
+      }
+      g.stroke();
+      for (let i = 0; i < 30; i++) circ(g, -0.4 + hash(i, 4) * 1.8, 0.68 + hash(i, 5) * 0.35, 0.004, ['#f2d24a', '#ffffff', '#e88aa8'][i % 3]);
+      // stone with lichen
+      ell(g, 0.5, 0.88, 0.04, 0.025, '#8a8a86'); circ(g, 0.49, 0.875, 0.008, '#d8903a'); circ(g, 0.51, 0.88, 0.006, '#b8c890');
+      // the flower
+      line(g, [0.32, 0.75, 0.322, 0.82], '#4f8a3a', 0.004);
+      for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; ell(g, 0.32 + Math.cos(a) * 0.013, 0.75 + Math.sin(a) * 0.013, 0.012, 0.006, '#e88aa8', a); }
+      circ(g, 0.32, 0.75, 0.008, '#f2c94a');
+    } },
+
+  flower: {
+    kids: [[0.72, 0.28, 0.2, 'bee'], [0.27, 0.73, 0.12, 'drop'], [0.5, 0.5, 0.13, 'pollen']],
+    draw(g, T) {
+      bg(g, rgrad(g, 0.5, 0.5, 1.4, [[0, '#7fa86a'], [1, '#3f6a3a']]));
+      const sw = 0.02 * Math.sin(T * 0.3);
+      for (let k = 0; k < 9; k++) {
+        const a = k / 9 * TAU + sw;
+        ell(g, 0.5 + Math.cos(a) * 0.26, 0.5 + Math.sin(a) * 0.26, 0.22, 0.09, '#e88aa8', a);
+        ell(g, 0.5 + Math.cos(a) * 0.26, 0.5 + Math.sin(a) * 0.26, 0.18, 0.02, 'rgba(255,220,235,0.5)', a);
+      }
+      circ(g, 0.5, 0.5, 0.17, '#e0a838');
+      for (let i = 0; i < 260; i++) { const r = 0.16 * Math.sqrt(i / 260), a = i * 2.39996; circ(g, 0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, 0.0055, i % 2 ? '#c8862a' : '#f2c94a'); }
+      dewdrop(g, 0.27, 0.73, 0.03);
+      beeSmall(g, 0.72, 0.28, 0.09, T);
+    } },
+
+  bee: {
+    kids: [[0.17, 0.45, 0.1, 'eye']],
+    draw(g, T) {
+      bg(g, rgrad(g, 0.5, 0.6, 1.3, [[0, '#f4b8cc'], [1, '#c86a8a']]));
+      const f = 0.03 * Math.sin(T * 2);                 // resting, wings shift a little
+      ell(g, 0.42, 0.22, 0.26, 0.11, 'rgba(235,245,255,0.55)', -0.35 + f);
+      ell(g, 0.58, 0.24, 0.24, 0.1, 'rgba(235,245,255,0.5)', 0.25 - f);
+      g.strokeStyle = 'rgba(80,60,50,0.35)'; g.lineWidth = 0.003;
+      for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(0.3, 0.3); g.lineTo(0.45 + k * 0.06, 0.15 + 0.02 * k); g.stroke(); }
+      for (const [x0, x1] of [[0.3, 0.22], [0.42, 0.4], [0.55, 0.62]]) line(g, [x0, 0.58, x1, 0.72, x1 + 0.03, 0.8], '#2a2018', 0.012);
+      ell(g, 0.62, 0.52, 0.26, 0.17, '#e8b830');
+      g.save(); g.beginPath(); g.ellipse(0.62, 0.52, 0.26, 0.17, 0, 0, TAU); g.clip();
+      for (const bx of [0.56, 0.7, 0.83]) rect(g, bx, 0.3, 0.06, 0.5, '#2a2018');
+      g.restore();
+      circ(g, 0.36, 0.5, 0.13, '#4a3622');
+      for (let i = 0; i < 140; i++) { const a = hash(i, 7) * TAU, r = 0.13 * Math.sqrt(hash(i, 8)); line(g, [0.36 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, 0.36 + Math.cos(a) * (r + 0.02), 0.5 + Math.sin(a) * (r + 0.02)], i % 3 ? '#8a6a3a' : '#d8b060', 0.003); }
+      circ(g, 0.2, 0.48, 0.1, '#2a2018');
+      line(g, [0.16, 0.4, 0.1, 0.28, 0.05, 0.25], '#2a2018', 0.008); line(g, [0.2, 0.39, 0.18, 0.27, 0.14, 0.22], '#2a2018', 0.008);
+      ell(g, 0.17, 0.45, 0.05, 0.055, '#1a1410');
+      ell(g, 0.155, 0.43, 0.015, 0.01, 'rgba(150,190,220,0.5)');
+    } },
+
+  eye: {      // a bee's compound eye: every facet holds the meadow
+    kids: [[0.5, 0.5, 0.07, 'meadow']],
+    draw(g, T) {
+      bg(g, '#120e0a');
+      const r = 0.06, dx = r * Math.sqrt(3), dy = r * 1.5;
+      for (let row = -12; row <= 24; row++) for (let col = -12; col <= 24; col++) {
+        const x = 0.5 + col * dx + (row & 1 ? dx / 2 : 0), y = 0.5 + row * dy;
+        if (x < -1.2 || x > 2.2 || y < -1.2 || y > 2.2) continue;
+        g.fillStyle = rgrad(g, x - r * 0.3, y - r * 0.3, r * 1.2, [[0, '#3a3024'], [1, '#17120c']]);
+        g.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + Math.PI / 6; g[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r * 0.96, y + Math.sin(a) * r * 0.96); } g.closePath(); g.fill();
+        tinyMeadow(g, x, y, r * 0.55);
+        circ(g, x - r * 0.25, y - r * 0.3, r * 0.1, 'rgba(255,255,255,0.35)');
+      }
+    } },
+
+  pollen: {
+    kids: [[0.5, 0.5, 0.22, 'drop']],
+    draw(g, T) {
+      bg(g, rgrad(g, 0.5, 0.5, 1.4, [[0, '#f8e7a0'], [1, '#c88a2a']]));
+      const grain = (x, y, r, rot) => {
+        for (let k = 0; k < 14; k++) { const a = k / 14 * TAU + rot; line(g, [x + Math.cos(a) * r, y + Math.sin(a) * r, x + Math.cos(a) * r * 1.25, y + Math.sin(a) * r * 1.25], '#c89020', r * 0.08); }
+        circ(g, x, y, r, '#f2c03a'); circ(g, x - r * 0.3, y - r * 0.3, r * 0.3, 'rgba(255,250,210,0.6)');
+      };
+      for (let i = 0; i < 18; i++) { const x = -0.3 + hash(i, 21) * 1.6, y = -0.3 + hash(i, 22) * 1.6; if (Math.hypot(x - 0.5, y - 0.5) > 0.2) grain(x + 0.01 * Math.sin(T * 0.4 + i), y, 0.04 + 0.04 * hash(i, 23), T * 0.05 + i); }
+      dewdrop(g, 0.5, 0.5, 0.1);                         // a drop of nectar
+      grain(0.47, 0.53, 0.025, T * 0.05);
+    } },
+
+  drop: {     // a dewdrop, and the meadow inside it, upside down
+    kids: [[0.5, 0.52, 0.2, 'meadow']],
+    draw(g, T) {
+      bg(g, rgrad(g, 0.5, 0.5, 1.4, [[0, '#a8c890'], [1, '#4f7d44']]));
+      g.save(); g.beginPath(); g.arc(0.5, 0.5, 0.4, 0, TAU); g.clip();
+      rect(g, 0, 0, 1, 0.45, '#6f9a58'); rect(g, 0, 0.45, 1, 0.6, '#9fc8e6');
+      for (const [dx, dy, r] of [[0, 0, 0.06], [-0.04, -0.03, 0.04], [0.04, -0.03, 0.04]]) circ(g, 0.3 + dx, 0.53 - dy, r, '#4f7d44');
+      rect(g, 0.29, 0.34, 0.02, 0.16, '#5a4030');
+      circ(g, 0.66, 0.78, 0.03, '#fff3c8');
+      g.restore();
+      tinyMeadow(g, 0.5, 0.52, 0.1);
+      g.fillStyle = rgrad(g, 0.5, 0.5, 0.4, [[0.75, 'rgba(255,255,255,0)'], [1, 'rgba(255,255,255,0.35)']]); g.beginPath(); g.arc(0.5, 0.5, 0.4, 0, TAU); g.fill();
+      ell(g, 0.36, 0.3, 0.08, 0.05, 'rgba(255,255,255,0.75)', -0.6);
+      circ(g, 0.62 + 0.004 * Math.sin(T), 0.72, 0.012, 'rgba(255,255,255,0.6)');
+    } },
+
+  pond: {
+    kids: [[0.3, 0.52, 0.07, 'frogeye'], [0.7, 0.3, 0.2, 'cloud'], [0.62, 0.76, 0.07, 'drop']],
+    draw(g, T) {
+      bg(g, rgrad(g, 0.5, 0.4, 1.5, [[0, '#6a9cba'], [1, '#2f5a74']]));
+      ell(g, 0.7, 0.3, 0.12, 0.06, 'rgba(255,255,255,0.45)'); ell(g, 0.66, 0.32, 0.08, 0.05, 'rgba(255,255,255,0.35)');
+      for (let k = 0; k < 4; k++) {                    // rings spreading from a far-off touch
+        const p = (T * 0.12 + k / 4) % 1;
+        g.strokeStyle = `rgba(255,255,255,${0.3 * (1 - p)})`; g.lineWidth = 0.003; g.beginPath(); g.ellipse(0.82, 0.62, 0.02 + p * 0.25, (0.02 + p * 0.25) * 0.45, 0, 0, TAU); g.stroke();
+      }
+      const pad = (x, y, r) => { g.fillStyle = '#4f8a3a'; g.beginPath(); g.moveTo(x, y); g.ellipse(x, y, r, r * 0.6, 0, 0.3, TAU - 0.1); g.closePath(); g.fill(); };
+      pad(0.36, 0.6, 0.16); pad(0.62, 0.78, 0.09); pad(0.15, 0.85, 0.1); pad(0.85, 0.15, 0.08);
+      line(g, [0.5, 0.9, 0.55, 0.88], 'rgba(30,40,30,0.6)', 0.003);
+      dewdrop(g, 0.62, 0.76, 0.018);
+      // a frog, still
+      ell(g, 0.36, 0.6, 0.1, 0.07, '#6a9a3a'); ell(g, 0.36, 0.63, 0.07, 0.04, '#c8d890');
+      for (const ex of [0.3, 0.42]) { circ(g, ex, 0.53, 0.035, '#6a9a3a'); circ(g, ex, 0.52, 0.024, '#c9a43a'); ell(g, ex, 0.52, 0.016, 0.008, '#111'); }
+      const th = 0.004 * Math.sin(T * 2.2);              // its throat, breathing
+      ell(g, 0.36, 0.64, 0.045, 0.02 + th, '#d8e8a0');
+    } },
+
+  frogeye: {
+    kids: [[0.5, 0.5, 0.15, 'meadow']],
+    draw(g, T) {
+      bg(g, '#5f8f3f');
+      for (let i = 0; i < 120; i++) circ(g, -0.5 + hash(i, 31) * 2, -0.5 + hash(i, 32) * 2, 0.01 + 0.02 * hash(i, 33), 'rgba(40,70,20,0.35)');
+      circ(g, 0.5, 0.5, 0.36, '#4f7d30');
+      g.fillStyle = rgrad(g, 0.5, 0.5, 0.32, [[0, '#e8c860'], [1, '#9a7020']]); g.beginPath(); g.arc(0.5, 0.5, 0.32, 0, TAU); g.fill();
+      for (let k = 0; k < 40; k++) { const a = k / 40 * TAU; line(g, [0.5 + Math.cos(a) * 0.18, 0.5 + Math.sin(a) * 0.18, 0.5 + Math.cos(a) * 0.31, 0.5 + Math.sin(a) * 0.31], 'rgba(90,60,10,0.3)', 0.004); }
+      ell(g, 0.5, 0.5, 0.17, 0.1, '#0c0a08');
+      tinyMeadow(g, 0.5, 0.5, 0.075);
+      ell(g, 0.4, 0.4, 0.05, 0.03, 'rgba(255,255,255,0.6)', -0.5);
+      const b = (T % 9) < 0.35 ? Math.sin((T % 9) / 0.35 * Math.PI) : 0;   // a slow blink now and then
+      if (b > 0) { g.save(); g.beginPath(); g.arc(0.5, 0.5, 0.33, 0, TAU); g.clip(); rect(g, 0, 0, 1, 0.17 + 0.5 * b, '#4f7d30'); g.restore(); }
+    } },
+
+  stone: {
+    kids: [[0.4, 0.45, 0.2, 'lichen'], [0.72, 0.7, 0.1, 'drop']],
+    draw(g, T) {
+      bg(g, '#8a8a86');
+      for (let i = 0; i < 400; i++) circ(g, -0.6 + hash(i, 41) * 2.2, -0.6 + hash(i, 42) * 2.2, 0.003 + 0.006 * hash(i, 43), i % 2 ? 'rgba(60,60,58,0.35)' : 'rgba(200,200,195,0.35)');
+      for (const [x, y, r, c] of [[0.4, 0.45, 0.1, '#d8903a'], [0.15, 0.2, 0.08, '#b8c890'], [0.8, 0.3, 0.06, '#d8903a'], [0.2, 0.8, 0.09, '#c8d0a8']])
+        for (let k = 0; k < 14; k++) circ(g, x + (hash(k, x * 9) - 0.5) * r * 1.4, y + (hash(k, y * 9) - 0.5) * r * 1.4, r * (0.25 + 0.3 * hash(k, r * 99)), c);
+      ell(g, 0.72, 0.72, 0.05, 0.03, '#6a6a66'); dewdrop(g, 0.72, 0.7, 0.025);
+      const p = (T * 0.02) % 1.4 - 0.2, ax = -0.2 + p, ay = 0.95 - 0.3 * p;   // an ant on its way somewhere
+      ell(g, ax, ay, 0.012, 0.006, '#1a1410', -0.3); circ(g, ax + 0.014, ay - 0.004, 0.006, '#1a1410');
+    } },
+
+  lichen: {
+    kids: [[0.5, 0.5, 0.12, 'drop']],
+    draw(g, T) {
+      bg(g, '#c87a2a');
+      for (let i = 0; i < 300; i++) circ(g, -0.6 + hash(i, 51) * 2.2, -0.6 + hash(i, 52) * 2.2, 0.01 + 0.02 * hash(i, 53), i % 3 ? 'rgba(230,150,60,0.6)' : 'rgba(150,80,20,0.4)');
+      const cup = (x, y, r) => { circ(g, x, y, r, '#e8a040'); circ(g, x, y, r * 0.72, '#8a4a18'); circ(g, x - r * 0.2, y - r * 0.2, r * 0.2, 'rgba(255,210,150,0.4)'); };
+      for (let i = 0; i < 16; i++) { const x = -0.2 + hash(i, 54) * 1.4, y = -0.2 + hash(i, 55) * 1.4; if (Math.hypot(x - 0.5, y - 0.5) > 0.16) cup(x, y, 0.03 + 0.05 * hash(i, 56)); }
+      cup(0.5, 0.5, 0.1); dewdrop(g, 0.5, 0.5, 0.05);
+    } },
+
+  leaf: {
+    kids: [[0.6, 0.4, 0.2, 'ladybird'], [0.3, 0.7, 0.1, 'drop']],
+    draw(g, T) {
+      bg(g, '#a8cce0');
+      g.save(); g.translate(0.5, 0.5); g.rotate(-0.6 + 0.02 * Math.sin(T * 0.7));
+      ell(g, 0, 0, 0.62, 0.36, '#6aa84f');
+      g.strokeStyle = '#8cc068'; g.lineWidth = 0.012; g.beginPath(); g.moveTo(-0.62, 0); g.lineTo(0.62, 0); g.stroke();
+      g.lineWidth = 0.006;
+      for (let k = -5; k <= 5; k++) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(k * 0.1, 0); g.quadraticCurveTo(k * 0.1 + 0.05, s * 0.12, k * 0.1 + 0.12, s * 0.3 * Math.sqrt(1 - (k * 0.1 / 0.62) ** 2)); g.stroke(); }
+      g.restore();
+      dewdrop(g, 0.3, 0.7, 0.04);
+      ell(g, 0.6, 0.4, 0.06, 0.05, '#c8301e'); circ(g, 0.6, 0.355, 0.025, '#1a1410');
+      for (const [dx, dy] of [[-0.03, 0.01], [0.03, 0.01], [0, 0.03]]) circ(g, 0.6 + dx, 0.4 + dy, 0.01, '#1a1410');
+    } },
+
+  ladybird: {
+    kids: [[0.64, 0.46, 0.1, 'drop']],
+    draw(g, T) {
+      bg(g, '#6aa84f');
+      g.strokeStyle = '#8cc068'; g.lineWidth = 0.02; g.beginPath(); g.moveTo(-1, 1.4); g.lineTo(1.8, -0.6); g.stroke();
+      const leg = (s, k) => line(g, [0.5 + s * 0.2, 0.5 + k * 0.12, 0.5 + s * 0.38, 0.48 + k * 0.16 + 0.01 * Math.sin(T * 3 + k)], '#1a1410', 0.014);
+      for (const k of [-1, 0, 1]) { leg(-1, k); leg(1, k); }
+      circ(g, 0.5, 0.22, 0.1, '#1a1410'); circ(g, 0.44, 0.2, 0.025, '#f4f0e6'); circ(g, 0.56, 0.2, 0.025, '#f4f0e6');
+      g.fillStyle = rgrad(g, 0.42, 0.42, 0.5, [[0, '#f04a30'], [1, '#a81e10']]); g.beginPath(); g.ellipse(0.5, 0.55, 0.32, 0.3, 0, 0, TAU); g.fill();
+      line(g, [0.5, 0.26, 0.5, 0.85], '#1a1410', 0.012);
+      for (const [x, y, r] of [[0.36, 0.45, 0.05], [0.64, 0.6, 0.05], [0.38, 0.68, 0.045], [0.62, 0.36, 0.035], [0.5, 0.3, 0.04]]) circ(g, x, y, r, '#1a1410');
+      ell(g, 0.4, 0.38, 0.08, 0.04, 'rgba(255,255,255,0.35)', -0.6);
+      dewdrop(g, 0.64, 0.46, 0.03);
+    } },
+
+  cloud: {
+    kids: [[0.52, 0.56, 0.12, 'drop']],
+    draw(g, T) {
+      bg(g, vgrad(g, -1, 2, [[0, '#4a80c0'], [1, '#bcd8ec']]));
+      for (let i = 0; i < 26; i++) {
+        const a = hash(i, 61) * TAU, r = 0.3 * Math.sqrt(hash(i, 62)), x = 0.5 + Math.cos(a) * r * 1.3 + 0.01 * Math.sin(T * 0.2 + i), y = 0.5 + Math.sin(a) * r * 0.7;
+        circ(g, x, y + 0.02, 0.1 + 0.08 * hash(i, 63), 'rgba(200,210,225,0.9)');
+        circ(g, x, y, 0.1 + 0.08 * hash(i, 63), 'rgba(250,250,248,0.95)');
+      }
+      for (let i = 0; i < 30; i++) circ(g, 0.3 + hash(i, 64) * 0.4, 0.4 + hash(i, 65) * 0.3, 0.004, 'rgba(170,200,230,0.8)');
+      dewdrop(g, 0.52, 0.56, 0.035);
+    } },
+};
+
+// ---------- canvas, layers ----------
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const layers = [];
+function layer(i) {
+  if (!layers[i]) { const c = document.createElement('canvas'); layers[i] = { c, g: c.getContext('2d') }; }
+  const L = layers[i];
+  if (L.c.width !== cv.width || L.c.height !== cv.height) { L.c.width = cv.width; L.c.height = cv.height; }
+  return L;
+}
+let S0 = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const old = S0; S0 = Math.min(W, H) * 0.95;
+  if (old > 1) S *= S0 / old;
+}
+
+// ---------- camera: the current scene, where its centre is, and its size on screen ----------
+let root = 'meadow', cx = 0.5, cy = 0.5, S = 1;
+const stack = [];                          // the scenes you came through, so you can drift back out
+resize(); S = S0;
+window.addEventListener('resize', () => { resize(); if (stepping) render(); });
+
+function kidScreen(k) { return { x: W / 2 + (k[0] - cx) * S, y: H / 2 + (k[1] - cy) * S, R: k[2] * S / 2 }; }
+function farCorner(x, y) { return Math.max(Math.hypot(x, y), Math.hypot(W - x, y), Math.hypot(x, H - y), Math.hypot(W - x, H - y)); }
+const fadeIn = k => sm(0.14, 0.5, k[2] * S / Math.max(W, H));
+const COVER = 0.8;                         // the fully opaque part of a child's window
+function push(k) {
+  stack.push({ scene: root, k });
+  if (stack.length > 60) stack.shift();
+  root = k[3]; cx = (cx - (k[0] - k[2] / 2)) / k[2]; cy = (cy - (k[1] - k[2] / 2)) / k[2]; S *= k[2];
+  onPush(k);
+}
+function pop() {
+  const { scene, k } = stack.pop();
+  cx = k[0] - k[2] / 2 + cx * k[2]; cy = k[1] - k[2] / 2 + cy * k[2]; S /= k[2]; root = scene;
+  onPop();
+}
+
+// ---------- input ----------
+let active = false, px = W / 2, py = H / 2, lastPx = px, lastPy = py, velocity = 0, stillness = 0;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); active = true; px = lastPx = e.clientX; py = lastPy = e.clientY; });
+cv.addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; if (e.pointerType !== 'touch') active = true; });
+const off = () => { active = false; };
+cv.addEventListener('pointerup', e => { if (e.pointerType === 'touch') off(); });
+cv.addEventListener('pointercancel', off);
+cv.addEventListener('pointerleave', off);
+document.addEventListener('visibilitychange', () => { if (document.hidden) off(); });
+
+// ---------- lines ----------
+const lineEl = document.getElementById('line');
+const LINES = {
+  start: COARSE ? 'rest a finger on anything' : 'let the pointer stop on anything',
+  going: 'stay, and it takes you in',
+  inside: 'there is a world inside it',
+  out: 'move, and you drift back out',
+  loop: 'the meadow again, from the inside',
+  restless: 'stop somewhere, and wait',
+  q1: 'what made you choose that one?',
+  q2: 'how small can your attention go?',
+};
+const said = new Set(), queue = [];
+let lineUntil = 0, nextLineAt = 0, simT = 0;
+function say(key) { if (said.has(key)) return; said.add(key); queue.push(LINES[key]); }
+function updateLines() {
+  if (lineUntil && simT > lineUntil) { lineEl.style.opacity = '0'; lineUntil = 0; nextLineAt = simT + P.lineGap; }
+  if (!lineUntil && queue.length && simT > nextLineAt) { lineEl.textContent = queue.shift(); lineEl.style.opacity = '0.85'; lineUntil = simT + P.lineHold; }
+}
+
+// ---------- behaviour record (never shown) ----------
+const stats = { path: ['meadow'], pushes: 0, pops: 0, deepest: 0, perScene: {} };
+function onPush(k) { stats.pushes++; stats.path.push(k[3]); stats.deepest = Math.max(stats.deepest, stack.length); say('inside'); if (k[3] === 'meadow') say('loop'); focus = null; }
+function onPop() { stats.pops++; stats.path.push('<' + root); say('out'); focus = null; }
+
+// ---------- simulation ----------
+let focus = null, restlessS = 0, movingS = 0;
+function update(dt) {
+  simT += dt;
+  velocity = Math.hypot(px - lastPx, py - lastPy) / Math.max(dt, 1e-3);
+  lastPx = px; lastPy = py;
+  const resting = active && velocity < P.restV;
+  stillness = clamp(stillness + (resting ? dt / P.ringOpen : -dt / P.ringClose), 0, 1);
+  const e = sm(0, 1, stillness);
+  movingS = active && !resting ? movingS + dt : 0;
+  stats.perScene[root] = (stats.perScene[root] || 0) + dt;
+
+  // choosing: when a rest begins, whatever is nearest the pointer becomes where you are going
+  if (resting && !focus && stillness > 0.2) {
+    let best = null, bd = 1e9;
+    for (const k of SC[root].kids) { const s = kidScreen(k); const d = Math.hypot(px - s.x, py - s.y) / Math.max(s.R, 30); if (d < bd) { bd = d; best = k; } }
+    focus = best;
+  }
+  if (movingS > 0.35) focus = null;
+
+  const goingIn = !!focus && resting, goingOut = !goingIn && movingS > 0.2;
+  if (goingIn) {
+    S *= Math.exp(Math.LN2 / P.inDouble * dt * e);
+    const a = Math.min(1, dt * P.pan * e);
+    cx += (focus[0] - cx) * a; cy += (focus[1] - cy) * a;
+    if (S / S0 > 1.6) say('going');
+    restlessS = 0;
+  } else if (goingOut) {
+    S *= Math.exp(-Math.LN2 / P.outHalve * dt);
+  }
+  if (active && !resting) restlessS += dt;
+  if (restlessS > 15) say('restless');
+
+  // arriving inside (only while going in), or drifting back out into the scene that held
+  // this one (only while going out): drifting toward something near the edge uncovers
+  // the current scene, and must not count as leaving it
+  if (goingIn) for (const k of SC[root].kids) {
+    const s = kidScreen(k);
+    if (fadeIn(k) >= 1 && farCorner(s.x, s.y) < s.R * COVER) { push(k); break; }
+  }
+  if (stack.length && goingOut) {
+    const sx = W / 2 + (0.5 - cx) * S, sy = H / 2 + (0.5 - cy) * S;
+    if (farCorner(sx, sy) > S / 2 * COVER * 1.06) pop();
+  } else if (!stack.length && S < S0) {   // the meadow is as far out as it goes
+    S = S0; cx += (0.5 - cx) * Math.min(1, dt * 2); cy += (0.5 - cy) * Math.min(1, dt * 2);
+  }
+  if (simT > 75) say('q1');
+  if (simT > 150) say('q2');
+  updateLines();
+}
+
+// ---------- drawing ----------
+function drawScene(g, name, ccx, ccy, cS, depth, T) {
+  const set = () => g.setTransform(DPR * cS, 0, 0, DPR * cS, DPR * (W / 2 - ccx * cS), DPR * (H / 2 - ccy * cS));
+  set();
+  SC[name].draw(g, T);
+  if (depth >= 2) return;
+  for (const k of SC[name].kids) {
+    const px_ = k[2] * cS, a = sm(0.14, 0.5, px_ / Math.max(W, H));
+    if (a <= 0.003) continue;
+    const sx = W / 2 + (k[0] - ccx) * cS, sy = H / 2 + (k[1] - ccy) * cS, R = px_ / 2;
+    if (sx + R < 0 || sx - R > W || sy + R < 0 || sy - R > H) continue;
+    const L = layer(depth + 1), lg = L.g;
+    lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalCompositeOperation = 'source-over'; lg.globalAlpha = 1;
+    lg.clearRect(0, 0, L.c.width, L.c.height);
+    drawScene(lg, k[3], (ccx - (k[0] - k[2] / 2)) / k[2], (ccy - (k[1] - k[2] / 2)) / k[2], cS * k[2], depth + 1, T);
+    lg.setTransform(DPR, 0, 0, DPR, 0, 0); lg.globalCompositeOperation = 'destination-in';
+    lg.fillStyle = rgrad(lg, sx, sy, R, [[0, 'rgba(0,0,0,1)'], [COVER, 'rgba(0,0,0,1)'], [1, 'rgba(0,0,0,0)']]);
+    lg.fillRect(0, 0, W, H);
+    lg.globalCompositeOperation = 'source-over';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = a; g.drawImage(L.c, 0, 0); g.globalAlpha = 1;
+    set();
+  }
+}
+
+let T = 0;
+function render() {
+  drawScene(ctx, root, cx, cy, S, 0, T);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const e = sm(0, 1, stillness);
+  if (focus) {                             // a faint circle round where you are going, until it opens
+    const s = kidScreen(focus), a = 0.35 * e * (1 - fadeIn(focus));
+    if (a > 0.01) { ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(s.R, 14), 0, TAU); ctx.stroke(); }
+  }
+  if (active) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.18 + 0.4 * e})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(px, py, 75 * (0.18 + 0.82 * e), 0, TAU); ctx.stroke();
+  }
+}
+
+// ---------- loop ----------
+let lastFrame = performance.now(), stepping = false, ended = false;
+function tick(now) {
+  const dt = Math.min((now - lastFrame) / 1000, 0.05); lastFrame = now;
+  if (!stepping && !ended) { T += dt; update(dt); render(); }
+  requestAnimationFrame(tick);
+}
+setTimeout(() => say('start'), 500);
+requestAnimationFrame(tick);
+
+document.getElementById('leave').addEventListener('click', () => {
+  ended = true;
+  const end = document.getElementById('end');
+  document.getElementById('endtext').textContent = stack.length
+    ? 'However far in you went, the meadow is still out there.'
+    : 'The meadow is still here, and everything in it is still full.';
+  end.style.display = 'flex'; requestAnimationFrame(() => { end.style.background = 'rgba(30,40,36,0.94)'; });
+  lineEl.style.opacity = '0';
+});
+
+// ---------- tuning panel (?dev or t) ----------
+const panel = document.getElementById('tune');
+if (!/[?&]dev/.test(location.search)) document.getElementById('hint').style.display = 'none';
+else panel.style.display = 'block';
+document.addEventListener('keydown', e => { if (e.key === 't') panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; });
+for (const k of ['restV', 'inDouble', 'outHalve', 'pan']) {
+  const s = document.getElementById('s_' + k), v = document.getElementById('v_' + k);
+  s.value = P[k]; v.textContent = P[k];
+  s.addEventListener('input', () => { P[k] = parseFloat(s.value); v.textContent = P[k]; });
+}
+setInterval(() => {
+  if (panel.style.display !== 'block') return;
+  document.getElementById('stats').textContent =
+    `in: ${root} (depth ${stack.length}, x${(S / S0).toFixed(1)})\nwent in ${stats.pushes}, came out ${stats.pops}, deepest ${stats.deepest}\npath: ${stats.path.slice(-12).join(' › ')}\n` +
+    Object.entries(stats.perScene).map(([n, s]) => `  ${n} ${s.toFixed(0)}s`).join('\n');
+}, 500);
+
+// ---------- debug API for headless playtesting ----------
+window.__zoom = {
+  P, stats, SC,
+  step(n) { stepping = true; for (let i = 0; i < n; i++) { T += 0.016; update(0.016); } render(); },
+  run() { stepping = false; lastFrame = performance.now(); },
+  rest(x, y) { active = true; px = lastPx = x; py = lastPy = y; },
+  lift() { active = false; },
+  wiggle(n) { stepping = true; for (let i = 0; i < n; i++) { active = true; px = W / 2 + 200 * Math.sin(i * 0.3); py = H / 2; T += 0.016; update(0.016); } render(); },
+  state() { return { root, depth: stack.length, zoom: +(S / S0).toFixed(2), focus: focus && focus[3], path: stats.path.join(' > ') }; },
+};
+// ?sim=fx,fy,seconds rests at that fraction of the screen for that long (for screenshots)
+// ?scene=name opens straight into a scene
+const sceneM = /[?&]scene=(\w+)/.exec(location.search);
+const simM = /[?&]sim=([\d.]+),([\d.]+),(\d+)/.exec(location.search);
+if (sceneM && SC[sceneM[1]]) root = sceneM[1];
+if (simM || sceneM) {
+  stepping = true;
+  window.addEventListener('load', () => {
+    resize(); S = S0; render();
+    if (simM) { __zoom.rest(+simM[1] * W, +simM[2] * H); __zoom.step(Math.round(+simM[3] / 0.016)); }
+  });
+}
+</script>
+</body>
+</html>

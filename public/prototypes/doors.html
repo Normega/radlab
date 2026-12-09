@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Doors</title>
+<link rel="icon" type="image/svg+xml" href="/RADlab_Logo.svg">
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1726;}
+  canvas{display:block;touch-action:none;cursor:default;}
+  #line{
+    position:fixed;left:0;right:0;bottom:7%;z-index:5;text-align:center;pointer-events:none;
+    font-family:Georgia,'Times New Roman',serif;font-style:italic;
+    color:#f0e6d8;font-size:clamp(16px,2.4vw,20px);padding:0 24px;
+    text-shadow:0 1px 8px rgba(0,0,0,0.7);opacity:0;transition:opacity 1.6s ease;
+  }
+  #leave{
+    position:fixed;left:16px;bottom:12px;z-index:6;background:none;border:0;cursor:pointer;
+    font-family:ui-monospace,'Space Mono',monospace;font-size:12px;letter-spacing:0.08em;
+    color:rgba(240,230,216,0.35);padding:8px;
+  }
+  #leave:hover{color:rgba(240,230,216,0.7);}
+  #end{
+    position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;flex-direction:column;
+    background:rgba(20,15,26,0);transition:background 2.5s ease;
+    font-family:Georgia,'Times New Roman',serif;font-style:italic;color:#f0e6d8;font-size:clamp(16px,2.4vw,20px);
+    text-align:center;padding:0 24px;
+  }
+  #end a{margin-top:24px;font-family:ui-monospace,'Space Mono',monospace;font-style:normal;font-size:12px;
+    letter-spacing:0.08em;color:rgba(240,230,216,0.5);text-decoration:none;}
+  #tune{
+    position:fixed;top:8px;right:8px;z-index:10;display:none;
+    background:rgba(14,10,20,0.9);border:1px solid rgba(255,255,255,0.15);
+    border-radius:8px;padding:8px 16px;font-family:ui-monospace,monospace;font-size:11px;
+    color:#d8cfe0;width:240px;max-height:92vh;overflow:auto;
+  }
+  #tune label{display:block;margin:6px 0 2px;}
+  #tune input{width:100%;}
+  #tune button{margin:8px 4px 0 0;font:inherit;background:#2c2236;color:#d8cfe0;border:1px solid #4a3d58;border-radius:4px;padding:4px 8px;cursor:pointer;}
+  #tune pre{white-space:pre-wrap;margin:8px 0 0;color:#a99bb8;}
+  #hint{position:fixed;bottom:6px;right:10px;z-index:6;font-family:ui-monospace,monospace;font-size:10px;
+    color:rgba(255,255,255,0.18);pointer-events:none;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="line"></div>
+<button id="leave">leave</button>
+<div id="end"><div id="endtext"></div><a href="/prototypes/">← prototypes</a></div>
+<div id="hint">t&nbsp;·&nbsp;tuning</div>
+<div id="tune">
+  <label>resting below (px/s) <span id="v_restV"></span></label><input type="range" id="s_restV" min="15" max="160" step="5">
+  <label>open rate (/s) <span id="v_openRate"></span></label><input type="range" id="s_openRate" min="0.1" max="1" step="0.02">
+  <label>close rate (/s) <span id="v_closeRate"></span></label><input type="range" id="s_closeRate" min="0.02" max="0.4" step="0.01">
+  <label>away before a scene moves on (s) <span id="v_awayS"></span></label><input type="range" id="s_awayS" min="5" max="300" step="5">
+  <label>watched before it can move on (s) <span id="v_minWatch"></span></label><input type="range" id="s_minWatch" min="0" max="30" step="1">
+  <label>lean-in zoom <span id="v_leanMax"></span></label><input type="range" id="s_leanMax" min="1" max="2.5" step="0.05">
+  <button id="b_away">skip away time</button><button id="b_visit">next visit</button><button id="b_forget">forget everything</button>
+  <pre id="stats"></pre>
+</div>
+<script>
+'use strict';
+/* ============================================================
+   DOORS — a Delve successor (prototype, 2026-12-09).
+   A wall of doors at dusk. Rest on a door and it eases open.
+   Behind each is a small living scene that carries on only
+   while you watch it; look away and it pauses, and the door
+   drifts shut. Come back after a while and the scene has moved
+   on. One door each visit was not there last time.
+   Stillness is Delve's rule: pointer speed below ~55 px/s.
+   Nothing is scored, counted or displayed. Placeholder art.
+   Memory lives in localStorage ('rl.doors.v1').
+   ============================================================ */
+
+const P = {
+  restV: 55,        // px/s: below this the pointer counts as resting (Delve's DWELL_VELOCITY_PX_S)
+  ringOpen: 1.4,    // s of stillness for the ring to open fully (Delve)
+  ringClose: 0.3,
+  openRate: 0.3,    // door opening per second of rest (about 3.5 s to open)
+  closeRate: 0.07,  // drift shut per second once you leave (about 14 s)
+  awayS: 45,        // away at least this long, and a scene has moved on
+  minWatch: 6,      // ...if it was watched at least this long in its current chapter
+  leanMax: 2.0,     // zoom reached by staying with one door
+  leanDelay: 5,     // s of watching before the lean begins
+  leanRamp: 14,     // s from no lean to full lean
+  lineHold: 5.5, lineGap: 2.8,
+};
+const KEY = 'rl.doors.v1';
+const COARSE = matchMedia('(pointer: coarse)').matches;
+
+// ---------- helpers ----------
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const lerp = (a, b, k) => a + (b - a) * k;
+function hash(i, s) { const x = Math.sin(i * 127.1 + (s || 0) * 311.7) * 43758.5453; return x - Math.floor(x); }
+function rect(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+function ell(g, x, y, rx, ry, c, rot) { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, Math.max(rx, 1e-4), Math.max(ry, 1e-4), rot || 0, 0, TAU); g.fill(); }
+function poly(g, p, c) { g.fillStyle = c; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.closePath(); g.fill(); }
+function line(g, p, c, lw) { g.strokeStyle = c; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); }
+function glow(g, x, y, r, rgb, a) { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+function vgrad(g, y0, y1, stops) { const gr = g.createLinearGradient(0, y0, 0, y1); for (const [o, c] of stops) gr.addColorStop(o, c); return gr; }
+function hex(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mix(a, b, k) { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], k))).join(',')})`; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// small creatures reused by several scenes
+function bird(g, x, y, s, dir, col, flap) {
+  g.save(); g.translate(x, y); g.scale(dir * s, s);
+  poly(g, [-0.03, 0, -0.07, -0.012, -0.07, 0.014], col);              // tail
+  ell(g, 0, 0, 0.04, 0.026, col);                                       // body
+  ell(g, 0.032, -0.022, 0.018, 0.017, col);                             // head
+  poly(g, [0.048, -0.026, 0.064, -0.02, 0.048, -0.016], '#d8a040');     // beak
+  ell(g, 0.036, -0.026, 0.004, 0.004, '#111');
+  if (flap != null) ell(g, -0.005, -0.01 - 0.03 * flap, 0.03, 0.012 + 0.012 * flap, col, -0.4);
+  g.restore();
+}
+
+// ---------- the scenes behind the doors ----------
+// Each draws in door units: width 1, height H (about 1.67), origin top-left.
+// t = seconds watched in this chapter (it only advances while watched),
+// c = chapter. A scene moves to its next chapter while you are away.
+const V = {
+  cat: { door: '#7a4b3a', light: '255,214,150', ch: 3, draw(g, t, c, H) {
+    const eve = c === 2;
+    rect(g, 0, 0, 1, H, eve ? '#4d3d47' : '#d8c2a4');
+    rect(g, 0, H * 0.72, 1, H * 0.28, eve ? '#3d2f33' : '#a47a58');
+    rect(g, 0.1, H * 0.14, 0.4, H * 0.3, eve ? '#26304f' : '#bfe0ee');
+    g.strokeStyle = '#6b5143'; g.lineWidth = 0.03; g.strokeRect(0.1, H * 0.14, 0.4, H * 0.3);
+    line(g, [0.3, H * 0.14, 0.3, H * 0.44], '#6b5143', 0.018); line(g, [0.1, H * 0.29, 0.5, H * 0.29], '#6b5143', 0.018);
+    if (!eve) {                                     // the sunbeam creeps while you watch
+      const s = (c === 1 ? 0.22 : 0) + t * 0.0025;
+      g.globalAlpha = 0.32; poly(g, [0.1 + s, H * 0.72, 0.5 + s, H * 0.72, 0.8 + s, H, 0.38 + s, H], '#fff1c2'); g.globalAlpha = 1;
+    } else glow(g, 0.9, H * 0.5, 0.7, '255,190,120', 0.35);
+    ell(g, 0.56, H * 0.87, 0.34, 0.07, '#874b5c'); ell(g, 0.56, H * 0.85, 0.3, 0.05, '#9b5a6c');
+    if (c === 1) {                                   // gone; a dent and a hair or two
+      ell(g, 0.56, H * 0.85, 0.17, 0.026, 'rgba(60,20,30,0.35)');
+      line(g, [0.6, H * 0.845, 0.625, H * 0.84], '#2e2a2b', 0.005); line(g, [0.5, H * 0.85, 0.515, H * 0.856], '#2e2a2b', 0.005);
+      return;
+    }
+    const dir = eve ? -1 : 1;
+    const br = 1 + 0.035 * Math.sin(t * 1.7);       // breathing
+    const st = c === 0 ? sm(14, 17, t) - sm(23, 26, t) : 0;   // one long stretch, then back to sleep
+    g.save(); g.translate(0.56, H * 0.8 - st * 0.01); g.scale(dir, 1);
+    line(g, [0.16, 0.02, 0.2, 0.05, 0.1, 0.07, -0.05, 0.066], '#2b2729', 0.034);
+    ell(g, 0.02 * st, 0, 0.17 * (1 + 0.3 * st), 0.064 * br * (1 - 0.15 * st), '#2b2729');
+    const hx = -0.15 - 0.06 * st, hy = -0.02 - 0.05 * st;
+    ell(g, hx, hy, 0.062, 0.055, '#2b2729');
+    const tw = (t % 7) < 0.3 ? 1 : 0;                // an ear flicks now and then
+    poly(g, [hx - 0.05, hy - 0.03, hx - 0.04 - tw * 0.012, hy - 0.1, hx - 0.006, hy - 0.046], '#2b2729');
+    poly(g, [hx + 0.004, hy - 0.05, hx + 0.03, hy - 0.1, hx + 0.05, hy - 0.026], '#2b2729');
+    if (st > 0.5) { ell(g, hx - 0.022, hy, 0.009, 0.012, '#e8c34a'); ell(g, hx + 0.02, hy, 0.009, 0.012, '#e8c34a'); }
+    else { line(g, [hx - 0.032, hy + 0.004, hx - 0.012, hy + 0.007], '#6a6466', 0.005); line(g, [hx + 0.01, hy + 0.007, hx + 0.03, hy + 0.004], '#6a6466', 0.005); }
+    g.restore();
+  } },
+
+  rain: { door: '#4f6378', light: '210,225,255', ch: 3, draw(g, t, c, H) {
+    if (c === 2) g.fillStyle = vgrad(g, 0, H, [[0, '#1e2547'], [0.65, '#6b4a6a'], [1, '#d98c6e']]);
+    else g.fillStyle = c === 0 ? '#7d8a99' : '#aebfcc';
+    g.fillRect(0, 0, 1, H);
+    if (c === 2) {                                   // clearing evening: stars arrive, the moon rises
+      for (const [x, y, a] of [[0.7, 0.2, 4], [0.28, 0.3, 10], [0.55, 0.1, 18], [0.16, 0.14, 27], [0.86, 0.36, 36]]) {
+        const al = sm(a, a + 4, t); if (al > 0) ell(g, x, H * y, 0.007, 0.007, `rgba(255,250,230,${al})`);
+      }
+      const my = H * (0.7 - Math.min(0.36, t * 0.004));
+      glow(g, 0.8, my, 0.14, '255,240,210', 0.3); ell(g, 0.8, my, 0.045, 0.045, '#f4ecd6');
+    }
+    poly(g, [0, H * 0.78, 0.15, H * 0.78, 0.15, H * 0.7, 0.35, H * 0.7, 0.35, H * 0.74, 0.6, H * 0.74, 0.6, H * 0.66, 0.72, H * 0.62, 0.84, H * 0.66, 0.84, H * 0.76, 1, H * 0.76, 1, H, 0, H], c === 2 ? '#1b1426' : '#4c5563');
+    if (c === 0) {
+      g.strokeStyle = 'rgba(235,240,250,0.35)'; g.lineWidth = 0.004; g.beginPath();
+      for (let i = 0; i < 70; i++) {
+        const x = hash(i, 1) * 1.1, sp = 0.5 + hash(i, 2) * 0.4;
+        const y = ((hash(i, 3) * (H + 0.3) + t * sp) % (H + 0.3)) - 0.15;
+        g.moveTo(x, y); g.lineTo(x - 0.012, y + 0.07);
+      }
+      g.stroke();
+    }
+    if (c < 2) {                                     // drops on the glass, slower once the rain stops
+      const n = c === 0 ? 16 : 8;
+      for (let i = 0; i < n; i++) {
+        const x = 0.05 + hash(i, 4) * 0.9, sp = (c === 0 ? 0.02 : 0.005) * (0.3 + hash(i, 5));
+        const y = (hash(i, 6) * H * 0.85 + t * sp) % (H * 0.85);
+        line(g, [x, y - 0.04, x, y], 'rgba(255,255,255,0.18)', 0.006);
+        ell(g, x, y, 0.009, 0.011, 'rgba(255,255,255,0.5)');
+      }
+    }
+    if (c === 1) {                                   // a bird lands on the sill, then hops along it
+      const a = sm(4, 6.5, t);
+      if (a > 0) {
+        const hopN = t > 12 ? Math.min(5, Math.floor((t - 12) / 6) + 1) : 0;
+        const ph = t > 12 ? (t - 12) % 6 : 9;
+        const bx = lerp(1.15, 0.72, a) - 0.07 * hopN, by = lerp(H * 0.2, H * 0.855, a) - (ph < 0.4 ? 0.025 * Math.sin(ph / 0.4 * Math.PI) : 0);
+        bird(g, bx, by, 1, -1, '#5a4a3e', a < 1 ? 0.5 + 0.5 * Math.sin(t * 30) : null);
+      }
+    }
+    rect(g, 0, H * 0.88, 1, H * 0.12, '#5a4036');
+    g.strokeStyle = '#3b2a26'; g.lineWidth = 0.05; g.strokeRect(0, 0, 1, H * 0.88);
+    line(g, [0.5, 0, 0.5, H * 0.88], '#3b2a26', 0.03); line(g, [0, H * 0.44, 1, H * 0.44], '#3b2a26', 0.03);
+  } },
+
+  kettle: { door: '#5f6f4a', light: '255,226,170', ch: 3, draw(g, t, c, H) {
+    rect(g, 0, 0, 1, H, '#cdd8d0');
+    g.strokeStyle = 'rgba(0,0,0,0.06)'; g.lineWidth = 0.004; g.beginPath();
+    for (let y = 0.1; y < H * 0.62; y += 0.1) { g.moveTo(0, y); g.lineTo(1, y); }
+    for (let x = 0.1; x < 1; x += 0.1) { g.moveTo(x, 0); g.lineTo(x, H * 0.62); }
+    g.stroke();
+    if (c === 2) { rect(g, 0.2, H * 0.1, 0.6, H * 0.24, '#1f2540'); g.strokeStyle = '#8a7a6a'; g.lineWidth = 0.02; g.strokeRect(0.2, H * 0.1, 0.6, H * 0.24); }
+    rect(g, 0, H * 0.62, 1, H * 0.38, '#6b5444'); rect(g, 0, H * 0.62, 1, 0.02, '#7d6452');
+    ell(g, 0.5, H * 0.64, 0.2, 0.022, '#2a2a2e');
+    if (c === 0) for (let i = 0; i < 7; i++) {        // the flame
+      const fx = 0.38 + i * 0.04, fh = 0.026 + 0.012 * Math.sin(t * 13 + i * 1.7) + 0.006 * Math.sin(t * 29 + i);
+      poly(g, [fx - 0.012, H * 0.635, fx, H * 0.635 - fh, fx + 0.012, H * 0.635], 'rgba(90,140,255,0.85)');
+    }
+    const kx = c === 0 ? 0.5 : 0.36, ky = H * 0.53;
+    line(g, [kx - 0.12, ky - 0.1, kx - 0.07, ky - 0.2, kx + 0.07, ky - 0.2, kx + 0.12, ky - 0.1], '#2b2b2b', 0.025);
+    poly(g, [kx + 0.14, ky - 0.01, kx + 0.29, ky - 0.13, kx + 0.31, ky - 0.11, kx + 0.17, ky + 0.06], '#a63f2c');
+    ell(g, kx, ky, 0.2, 0.13, '#b5452f'); rect(g, kx - 0.19, ky, 0.38, 0.09, '#b5452f');
+    ell(g, kx - 0.07, ky - 0.04, 0.05, 0.03, 'rgba(255,255,255,0.18)', -0.4);
+    const rattle = c === 0 && t > 18 && (t % 3) < 1 ? 0.004 * Math.sin(t * 45) : 0;
+    ell(g, kx, ky - 0.13 + rattle, 0.07, 0.02, '#8f3424'); ell(g, kx, ky - 0.15 + rattle, 0.018, 0.012, '#2b2b2b');
+    const steam = (x0, y0, s, sz) => {
+      for (let i = 0; i < 8; i++) {
+        const p = (t * 0.35 + i / 8) % 1;
+        const x = x0 + 0.03 * p + 0.04 * Math.sin(t * 1.5 + i * 2 + p * 4) * p, y = y0 - p * 0.45 * sz;
+        const a = s * 0.35 * (1 - p) * sm(0, 0.1, p);
+        if (a > 0.004) ell(g, x, y, (0.02 + 0.05 * p) * sz, (0.02 + 0.05 * p) * sz, `rgba(255,255,255,${a})`);
+      }
+    };
+    if (c === 0) steam(kx + 0.305, ky - 0.12, sm(5, 15, t), 1);
+    else {
+      const cx = c === 1 ? 0.8 : 0.82, cy = H * 0.6;
+      poly(g, [cx - 0.08, cy - 0.06, cx + 0.08, cy - 0.06, cx + 0.06, cy + 0.06, cx - 0.06, cy + 0.06], '#f1ede6');
+      g.strokeStyle = '#f1ede6'; g.lineWidth = 0.018; g.beginPath(); g.arc(cx + 0.09, cy - 0.005, 0.03, -1.3, 1.3); g.stroke();
+      ell(g, cx, cy - 0.06, 0.08, 0.016, c === 1 ? '#8a5a2e' : '#e3ddd2');
+      if (c === 1) { line(g, [cx + 0.03, cy - 0.06, cx + 0.07, cy + 0.02], '#ddd', 0.004); rect(g, cx + 0.06, cy + 0.02, 0.03, 0.035, '#e9c46a'); steam(cx - 0.01, cy - 0.07, 1, 0.6); }
+      else {
+        ell(g, cx, cy - 0.06, 0.05, 0.01, 'rgba(140,90,46,0.35)');
+        ell(g, 0.6, H * 0.74, 0.12, 0.025, '#f1ede6');
+        for (let i = 0; i < 6; i++) ell(g, 0.55 + hash(i, 9) * 0.1, H * 0.738 + hash(i, 10) * 0.01, 0.006, 0.004, '#b98a50');
+      }
+    }
+  } },
+
+  moth: { door: '#6c4f6e', light: '255,205,140', ch: 3, draw(g, t, c, H) {
+    const on = c < 2;
+    rect(g, 0, 0, 1, H, on ? '#241d29' : '#131a2e');
+    if (!on) {
+      rect(g, 0.55, H * 0.12, 0.35, H * 0.3, '#2c3d66');
+      line(g, [0.725, H * 0.12, 0.725, H * 0.42], '#0e1222', 0.02); line(g, [0.55, H * 0.27, 0.9, H * 0.27], '#0e1222', 0.02);
+      g.globalAlpha = 0.18; poly(g, [0.55, H * 0.42, 0.9, H * 0.42, 0.72, H * 0.97, 0.3, H * 0.97], '#9fb3e6'); g.globalAlpha = 1;
+    }
+    rect(g, 0, H * 0.8, 1, H * 0.2, on ? '#3a2a2a' : '#1d2033');
+    const lx = 0.42, ly = H * 0.42;
+    if (on) glow(g, lx, ly - 0.06, 0.75, '255,200,130', 0.45);
+    rect(g, lx - 0.012, ly, 0.024, H * 0.38, '#5a4a3a'); ell(g, lx, H * 0.8, 0.1, 0.02, '#5a4a3a');
+    poly(g, [lx - 0.12, ly, lx + 0.12, ly, lx + 0.075, ly - 0.15, lx - 0.075, ly - 0.15], on ? '#f3d7a0' : '#4a4a5a');
+    const moth = (x, y, flap, a) => {
+      g.save(); g.translate(x, y); g.rotate(a || 0);
+      const w = 0.028 * (0.3 + 0.7 * flap);
+      ell(g, -w * 0.7, 0, w, 0.017, '#cbb89a', -0.4); ell(g, w * 0.7, 0, w, 0.017, '#cbb89a', 0.4);
+      ell(g, 0, 0.002, 0.006, 0.019, '#8a7a62');
+      line(g, [-0.003, -0.016, -0.014, -0.034], '#8a7a62', 0.003); line(g, [0.003, -0.016, 0.014, -0.034], '#8a7a62', 0.003);
+      g.restore();
+    };
+    if (on) {
+      const n = c === 0 ? 1 : 2;
+      for (let k = 0; k < n; k++) {
+        const tt = t + k * 3.7;
+        let x = lx + 0.22 * Math.sin(tt * 1.7 + k) + 0.05 * Math.sin(tt * 4.3), y = ly - 0.08 + 0.14 * Math.sin(tt * 2.3 + 1 + k);
+        const landAt = k === 0 ? (c === 0 ? 12 : 15) : 1e9, L = sm(landAt, landAt + 1.5, t);
+        x = lerp(x, lx + 0.16, L); y = lerp(y, ly - 0.2, L);   // lands on the wall beside the lamp
+        moth(x, y, L > 0.99 ? 0.5 + 0.5 * Math.sin(t * 1.4) : 0.5 + 0.5 * Math.sin(t * 32 + k));
+      }
+    } else moth(0.7, H * 0.25, 0.5 + 0.5 * Math.sin(t * 0.9), 0.3);
+  } },
+
+  aquarium: { door: '#3f6466', light: '170,230,235', ch: 3, draw(g, t, c, H) {
+    g.fillStyle = vgrad(g, 0, H, [[0, '#1f6b7a'], [1, '#0f3340']]); g.fillRect(0, 0, 1, H);
+    g.globalAlpha = 0.07;
+    for (let i = 0; i < 4; i++) { const x = 0.05 + i * 0.25 + 0.03 * Math.sin(t * 0.4 + i); poly(g, [x, 0, x + 0.08, 0, x + 0.25, H, x + 0.12, H], '#ccffff'); }
+    g.globalAlpha = 1;
+    rect(g, 0, H * 0.88, 1, H * 0.12, '#8a7a5a');
+    for (let i = 0; i < 40; i++) ell(g, hash(i, 15), H * (0.885 + hash(i, 16) * 0.1), 0.01, 0.006, i % 3 ? '#a0906a' : '#6e6048');
+    g.strokeStyle = '#3f8a4a'; g.lineWidth = 0.025; g.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const bx = 0.08 + i * 0.2 + hash(i, 7) * 0.08, hgt = H * (0.25 + hash(i, 8) * 0.25), sw = Math.sin(t * 0.8 + i);
+      g.beginPath(); g.moveTo(bx, H * 0.9); g.quadraticCurveTo(bx + 0.06 * sw, H * 0.9 - hgt * 0.5, bx + 0.08 * Math.sin(t * 0.8 + i + 0.6), H * 0.9 - hgt); g.stroke();
+    }
+    ell(g, 0.25, H * 0.88, 0.08, 0.04, '#5a5a62');
+    for (let i = 0; i < 8; i++) {
+      const p = (t * 0.22 + i / 8) % 1;
+      ell(g, 0.25 + 0.012 * Math.sin(p * 20 + i), H * 0.86 - p * H * 0.82, 0.008 + 0.006 * p, 0.008 + 0.006 * p, `rgba(220,255,255,${0.5 * (1 - p)})`);
+    }
+    const F = [[0.55, 0.3, '#f08a3c', 1], [0.35, 0.5, '#f2d24a', 0.8], [0.7, 0.64, '#7fb8e8', 0.9]];
+    if (c === 2) F.push([0.8, 0.42, '#f08a3c', 0.45]);
+    F.forEach(([sp, yy, col, s], i) => {
+      const ph = t * sp * 0.6 + i * 2, x = 0.5 + 0.36 * Math.sin(ph), dir = Math.cos(ph) >= 0 ? 1 : -1;
+      g.save(); g.translate(x, H * yy + 0.03 * Math.sin(t * 0.7 + i)); g.scale(dir * s, s);
+      ell(g, 0, 0, 0.06, 0.03, col); poly(g, [-0.05, 0, -0.09, -0.03, -0.09, 0.03], col); ell(g, 0.035, -0.006, 0.006, 0.006, '#111');
+      g.restore();
+    });
+    // a snail on the glass: it climbs only while you watch, and is further up each time you come back
+    const pos = Math.min(0.8, c * 0.28 + t * 0.005), sx = 0.88, sy = H * (0.86 - pos);
+    line(g, [sx, H * 0.86, sx, sy + 0.04], 'rgba(220,240,240,0.12)', 0.02);
+    ell(g, sx, sy + 0.03, 0.014, 0.036, 'rgba(205,195,165,0.95)');
+    ell(g, sx + 0.004, sy, 0.028, 0.028, '#a0703a');
+    g.strokeStyle = '#6e4a24'; g.lineWidth = 0.004; g.beginPath(); g.arc(sx + 0.004, sy, 0.015, 0, 5); g.stroke();
+    rect(g, 0, 0, 1, 0.02, 'rgba(220,255,255,0.25)');
+  } },
+
+  seedling: { door: '#7b6a3c', light: '255,236,190', ch: 3, draw(g, t, c, H) {
+    rect(g, 0, 0, 1, H, '#e7dcc8');
+    const ls = t * 0.002 + c * 0.08;                  // window light slides along the wall
+    g.globalAlpha = 0.25; poly(g, [0.55 + ls, H * 0.05, 0.95 + ls, H * 0.05, 0.95 + ls, H * 0.6, 0.55 + ls, H * 0.6], '#fff6dc'); g.globalAlpha = 1;
+    rect(g, 0.1, H * 0.08, 0.5, H * 0.5, '#cfe4ea'); g.strokeStyle = '#8a7058'; g.lineWidth = 0.025; g.strokeRect(0.1, H * 0.08, 0.5, H * 0.5);
+    line(g, [0.35, H * 0.08, 0.35, H * 0.58], '#8a7058', 0.015);
+    rect(g, 0, H * 0.66, 1, 0.04, '#9a7a58'); rect(g, 0, H * 0.66 + 0.04, 1, H, '#ddd1bb');
+    const gr = c + (1 - Math.exp(-t / 16)) * 0.95;
+    const sway = 0.012 * Math.sin(t * 0.6);
+    const base = H * 0.66 - 0.2;
+    poly(g, [0.38, H * 0.66, 0.62, H * 0.66, 0.65, base + 0.03, 0.35, base + 0.03], '#c0603d');
+    rect(g, 0.33, base, 0.34, 0.035, '#cf6c47');
+    ell(g, 0.5, base + 0.004, 0.15, 0.016, '#4a3426');
+    const sh = 0.06 + 0.12 * Math.min(gr, 1) + 0.12 * sm(1, 2, gr);
+    const P0 = [0.5, base], P2 = [0.5 + sway, base - sh], P1 = [0.5 + sway * 0.3, base - sh * 0.5];
+    const along = f => [(1 - f) * (1 - f) * P0[0] + 2 * (1 - f) * f * P1[0] + f * f * P2[0], (1 - f) * (1 - f) * P0[1] + 2 * (1 - f) * f * P1[1] + f * f * P2[1]];
+    g.strokeStyle = '#4f8a3a'; g.lineWidth = 0.014; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(...P0); g.quadraticCurveTo(...P1, ...P2); g.stroke();
+    const leaf = (f, side, size) => {
+      if (size <= 0.01) return;
+      const [x, y] = along(f);
+      ell(g, x + side * 0.05 * size, y - 0.01 * size, 0.055 * size, 0.022 * size, '#5fa043', side * -0.5);
+    };
+    leaf(0.45, -1, sm(0.1, 0.7, gr)); leaf(0.45, 1, sm(0.2, 0.8, gr));
+    leaf(0.82, -1, sm(1.05, 1.5, gr) * 0.9); leaf(0.82, 1, sm(1.2, 1.7, gr) * 0.9);
+    const bud = sm(1.6, 2.0, gr), op = sm(2.05, 2.8, gr);
+    if (op > 0) for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + 0.3; ell(g, P2[0] + Math.cos(a) * 0.03 * op, P2[1] + Math.sin(a) * 0.03 * op, 0.03 * op + 0.008, 0.016 * op + 0.006, '#e88aa8', a); }
+    if (bud > 0) ell(g, P2[0], P2[1], 0.016 * bud, (0.022 - 0.008 * op) * bud, op > 0 ? '#f2d24a' : '#6aa84f');
+  } },
+
+  candle: { door: '#6e3b40', light: '255,190,120', ch: 3, draw(g, t, c, H) {
+    rect(g, 0, 0, 1, H, '#1b1418');
+    if (c === 2) {
+      rect(g, 0.08, H * 0.08, 0.3, H * 0.25, '#2a3a60'); line(g, [0.23, H * 0.08, 0.23, H * 0.33], '#0e1222', 0.015);
+      g.globalAlpha = 0.15; poly(g, [0.08, H * 0.33, 0.38, H * 0.33, 0.7, H * 0.8, 0.3, H * 0.8], '#9fb3e6'); g.globalAlpha = 1;
+    }
+    const hgt = c === 2 ? 0.04 : Math.max(0.08, 0.42 - c * 0.14 - t * 0.0012);  // it burns down only while watched
+    const by = H * 0.78, cx = 0.5, top = by - hgt;
+    rect(g, 0, by + 0.015, 1, H, '#2a1d1d');
+    if (c < 2) { const fl = 1 + 0.12 * Math.sin(t * 11) + 0.06 * Math.sin(t * 23); glow(g, cx, top - 0.05, 0.6, '255,180,100', 0.35 * fl); }
+    ell(g, cx, by + 0.012, 0.14, 0.03, '#8a7350');
+    rect(g, cx - 0.06, top, 0.12, hgt, '#efe4cf'); ell(g, cx, top, 0.06, 0.012, '#f7efde');
+    line(g, [cx, top, cx + 0.003, top - 0.02], '#222', 0.006);
+    if (c < 2) {
+      const d = c === 1 ? 0.09 : sm(8, 30, t) * 0.12;
+      if (d > 0.005) { line(g, [cx + 0.048, top, cx + 0.05, top + d], '#f7efde', 0.016); ell(g, cx + 0.05, top + d, 0.011, 0.012, '#f7efde'); }
+      const sw = 0.008 * Math.sin(t * 7) + 0.004 * Math.sin(t * 17), fh = 0.075 * (1 + 0.1 * Math.sin(t * 13));
+      const flame = (k, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(cx + sw * 2 * k, top - 0.02 - fh * k);
+        g.quadraticCurveTo(cx + 0.032 * k, top - 0.03, cx, top - 0.004); g.quadraticCurveTo(cx - 0.032 * k, top - 0.03, cx + sw * 2 * k, top - 0.02 - fh * k); g.fill(); };
+      flame(1, '#ffc65a'); flame(0.6, '#fff6d0'); ell(g, cx, top - 0.012, 0.01, 0.008, 'rgba(80,120,255,0.7)');
+    } else {
+      const a = Math.exp(-t / 25);
+      for (let k = 0; k < 3; k++) {
+        g.beginPath();
+        for (let s = 0; s <= 30; s++) { const p = s / 30, y = top - 0.02 - p * 0.55, x = cx + Math.sin(p * 9 - t * 1.3 + k) * 0.03 * p + k * 0.012 * p; if (s) g.lineTo(x, y); else g.moveTo(x, y); }
+        g.strokeStyle = `rgba(200,200,215,${0.22 * a})`; g.lineWidth = 0.008; g.stroke();
+      }
+    }
+  } },
+
+  stars: { door: '#3d4a72', light: '190,205,255', ch: 3, draw(g, t, c, H) {
+    if (c < 2) g.fillStyle = vgrad(g, 0, H, [[0, '#070a1c'], [1, '#1a2148']]);
+    else { const d = sm(0, 40, t); g.fillStyle = vgrad(g, 0, H, [[0, mix('#0b1030', '#3a5a9a', d)], [1, mix('#1a2148', '#f2b08a', d)]]); }
+    g.fillRect(0, 0, 1, H);
+    if (c === 1) { const mx = Math.max(0.4, 1.15 - t * 0.006); glow(g, mx, H * 0.35, 0.3, '235,235,255', 0.25); ell(g, mx, H * 0.35, 0.07, 0.07, '#ecebe2'); }
+    // the longer you look up, the more stars there are (dark adaptation)
+    for (let i = 0; i < 70; i++) {
+      const appear = -14 * Math.log(1 - hash(i, 13) * 0.98);
+      let a = c === 0 ? sm(appear, appear + 2, t) : c === 1 ? 0.5 : 1 - sm(0, 30, t);
+      a *= 0.65 + 0.35 * Math.sin(t * 2 + i * 3);
+      if (a > 0.01) ell(g, hash(i, 11), hash(i, 12) * H, 0.003 + 0.004 * hash(i, 14), 0.003 + 0.004 * hash(i, 14), `rgba(255,250,235,${a})`);
+    }
+    if (c === 0 && t > 20 && t < 42) { const p = (t - 20) / 22; ell(g, -0.05 + p * 1.1, H * (0.2 + p * 0.3), 0.004, 0.004, 'rgba(255,255,255,0.85)'); }
+    if (c === 2 && t > 8 && t < 16) { const p = (t - 8) / 8, x = -0.1 + p * 1.2, y = H * (0.5 - p * 0.15), f = Math.sin(t * 14) * 0.02;
+      line(g, [x - 0.04, y - f, x, y, x + 0.04, y - f], '#1d1a26', 0.008); }
+    g.strokeStyle = '#2a2230'; g.lineWidth = 0.06; g.strokeRect(0, 0, 1, H);
+    line(g, [0.5, 0, 0.5, H], '#2a2230', 0.03); line(g, [0, H / 2, 1, H / 2], '#2a2230', 0.03);
+  } },
+
+  spider: { door: '#5a5148', light: '240,220,200', ch: 3, draw(g, t, c, H) {
+    g.fillStyle = vgrad(g, 0, H, [[0, '#3a4766'], [1, '#a97a74']]); g.fillRect(0, 0, 1, H);
+    poly(g, [0, H * 0.86, 0.2, H * 0.8, 0.45, H * 0.84, 0.7, H * 0.78, 1, H * 0.83, 1, H, 0, H], '#2a2b33');
+    const cx = 0.5, cy = H * 0.42, R = 0.4, NR = 12;
+    const ang = i => i / NR * TAU + 0.1, len = i => R * (0.85 + 0.2 * hash(i, 21));
+    const thread = 'rgba(240,240,250,0.55)';
+    const nr = c === 0 ? Math.min(NR, Math.floor(t / 0.9)) : NR;
+    const turns = c === 0 ? clamp((t - 11) * 0.22, 0, 8) : 8;
+    const keep = a => c !== 2 || ((a % TAU) + TAU) % TAU < Math.PI + 0.2;   // the torn web keeps its upper half
+    for (let i = 0; i < nr; i++) if (keep(ang(i))) line(g, [cx, cy, cx + Math.cos(ang(i)) * len(i), cy + Math.sin(ang(i)) * len(i)], thread, 0.004);
+    const sr = a => R * 0.9 * (1 - a / (TAU * 9.5));
+    g.strokeStyle = thread; g.lineWidth = 0.003; g.beginPath();
+    let pen = false, end = [cx, cy];
+    for (let a = 0; a <= turns * TAU; a += 0.06) {
+      const x = cx + Math.cos(a + 0.1) * sr(a), y = cy + Math.sin(a + 0.1) * sr(a);
+      if (keep(a + 0.1)) { if (pen) g.lineTo(x, y); else g.moveTo(x, y); pen = true; } else pen = false;
+      end = [x, y];
+    }
+    g.stroke();
+    if (c === 2) { for (const i of [7, 9]) line(g, [cx + Math.cos(ang(i)) * 0.06, cy + Math.sin(ang(i)) * 0.06, cx + Math.cos(ang(i)) * 0.1 + 0.01 * Math.sin(t), cy + 0.2], thread, 0.003);
+      ell(g, cx + 0.12, cy + 0.06 + 0.01 * Math.sin(t * 0.8), 0.04, 0.02, '#b5862f', 0.6 + 0.1 * Math.sin(t * 0.8)); }
+    if (c === 1) for (let i = 0; i < NR; i++) for (let k = 1; k < 8; k += 2) {     // dew catching the light
+      const a = ang(i) - 0.1 + k * TAU, r = sr(a);
+      ell(g, cx + Math.cos(ang(i)) * r, cy + Math.sin(ang(i)) * r, 0.006, 0.006, `rgba(255,255,255,${0.35 + 0.6 * Math.max(0, Math.sin(t * 1.5 + i * 0.7 + k))})`);
+    }
+    if (c < 2) {
+      let sx = cx, sy = cy;
+      if (c === 0) { if (turns > 0) [sx, sy] = end; else { const i = nr % NR, f = (t / 0.9) % 1; sx = cx + Math.cos(ang(i)) * len(i) * f; sy = cy + Math.sin(ang(i)) * len(i) * f; } }
+      const lt = c === 1 && (t % 9) < 0.5 ? 0.01 : 0;
+      for (let k = 0; k < 4; k++) for (const s of [-1, 1]) {
+        const a = (k - 1.5) * 0.45, lx = sx + s * (0.035 + 0.01 * k), ly = sy + a * 0.06;
+        line(g, [sx, sy, sx + s * 0.02, sy + a * 0.03 - 0.015, lx, ly + lt], '#2b2020', 0.004);
+      }
+      ell(g, sx, sy + 0.008, 0.016, 0.022, '#2b2020'); ell(g, sx, sy - 0.016, 0.01, 0.01, '#2b2020');
+    }
+    line(g, [0, 0.02, 1, 0.02], '#2e2622', 0.05); line(g, [0.02, 0, 0.02, H], '#2e2622', 0.05);
+  } },
+
+  nest: { door: '#4b6b55', light: '235,250,210', ch: 3, draw(g, t, c, H) {
+    g.fillStyle = vgrad(g, 0, H, [[0, '#9cc8d8'], [1, '#d8e6c0']]); g.fillRect(0, 0, 1, H);
+    line(g, [-0.1, H * 0.75, 0.4, H * 0.66, 1.1, H * 0.58], '#5a4030', 0.06);
+    line(g, [0.62, H * 0.63, 0.82, H * 0.44], '#5a4030', 0.03);
+    for (let i = 0; i < 10; i++) ell(g, hash(i, 31) + 0.015 * Math.sin(t * 0.7 + i), H * (0.3 + hash(i, 32) * 0.45), 0.06, 0.024, i % 2 ? '#5d8a46' : '#6f9e52', hash(i, 33) * 3);
+    const nx = 0.48, ny = H * 0.62;
+    if (c === 0) for (let k = 0; k < 3; k++) ell(g, nx - 0.06 + k * 0.06, ny - 0.035, 0.03, 0.022, '#a8d4d8');
+    if (c === 1) for (let k = 0; k < 3; k++) {
+      const hx = nx - 0.07 + k * 0.07, hy = ny - 0.065 + 0.01 * Math.sin(t * 2 + k);
+      const o = Math.max(0, Math.sin(t * 3 + k * 2)) * (0.4 + 0.6 * sm(0, 20, t));
+      ell(g, hx, hy, 0.032, 0.032, '#8a7a6a');
+      poly(g, [hx - 0.014, hy - 0.02, hx + 0.014, hy - 0.02, hx, hy - 0.05 - 0.01 * o], '#f2c94a');
+      poly(g, [hx - 0.014, hy - 0.018, hx + 0.014, hy - 0.018, hx + 0.02 * o, hy - 0.04 * o - 0.002], '#e0a030');
+    }
+    ell(g, nx, ny, 0.18, 0.07, '#7a5a3a');
+    for (let i = 0; i < 9; i++) line(g, [nx - 0.17 + i * 0.04, ny - 0.02 + hash(i, 34) * 0.04, nx - 0.12 + i * 0.04, ny + 0.03], '#5e4428', 0.006);
+    if (c === 0) {                                     // a parent comes back and settles on the eggs
+      const p = sm(8, 12, t);
+      if (p > 0) {
+        const bx = lerp(-0.2, nx, p), by = lerp(H * 0.25, ny - 0.07, p);
+        bird(g, bx, by, 1.9, (t % 6 < 3 || p < 1) ? 1 : -1, '#6a5a4a', p < 1 ? 0.5 + 0.5 * Math.sin(t * 25) : null);
+      }
+    }
+    if (c === 1) {                                     // and arrives with food, then goes for more
+      const p = sm(10, 13, t), q = sm(20, 23, t);
+      if (p > 0 && q < 1) {
+        const bx = q > 0 ? lerp(nx + 0.12, 1.25, q) : lerp(-0.2, nx + 0.12, p), by = q > 0 ? lerp(ny - 0.12, H * 0.2, q) : lerp(H * 0.25, ny - 0.12, p);
+        bird(g, bx, by, 1.7, q > 0 ? 1 : -1, '#6a5a4a', (p < 1 || q > 0) ? 0.5 + 0.5 * Math.sin(t * 25) : null);
+        if (q === 0 && t < 16) line(g, [bx - 0.12, by - 0.04, bx - 0.15, by - 0.01, bx - 0.13, by + 0.02], '#c46a7a', 0.008);
+      }
+    }
+    if (c === 2) {
+      const y = H * 0.15 + ((t * 0.02) % (H * 0.5)), x = 0.62 + 0.08 * Math.sin(t * 0.8);
+      ell(g, x, y, 0.03, 0.008, '#ece4d6', 0.5 + 0.3 * Math.sin(t * 0.8));
+    }
+  } },
+
+  chair: { door: '#8a7a6a', light: '255,240,215', ch: 3,
+    // the one room that turns attention back to the visitor's own body and room
+    lines: [[0, 4, 'nothing in here but a chair.'], [0, 11, 'while you wait, what is your breath doing?'],
+            [1, 4, 'the chair again.'], [1, 11, 'how do your hands feel, resting where they are?'],
+            [2, 4, 'someone left a cup.'], [2, 11, 'is there a sound in your own room right now?']],
+    draw(g, t, c, H) {
+      rect(g, 0, 0, 1, H, '#d7d0c6'); rect(g, 0, H * 0.7, 1, H * 0.3, '#b6a58f');
+      const s = t * 0.002 + c * 0.1;
+      g.globalAlpha = 0.35; poly(g, [0.08 + s, H * 0.72, 0.42 + s, H * 0.72, 0.6 + s, H * 0.99, 0.2 + s, H * 0.99], '#fff4d6'); g.globalAlpha = 1;
+      const cx = 0.52, sy = H * 0.72, col = '#6e4f3a';
+      for (const lx of [cx - 0.15, cx + 0.15]) line(g, [lx, sy, lx, sy + 0.2], col, 0.02);
+      for (const lx of [cx - 0.11, cx + 0.12]) line(g, [lx, sy - 0.02, lx, sy + 0.15], col, 0.016);
+      poly(g, [cx - 0.17, sy, cx + 0.17, sy, cx + 0.13, sy - 0.05, cx - 0.13, sy - 0.05], '#8a6448');
+      line(g, [cx - 0.13, sy - 0.05, cx - 0.14, sy - 0.36], col, 0.02); line(g, [cx + 0.13, sy - 0.05, cx + 0.14, sy - 0.36], col, 0.02);
+      for (const yy of [0.34, 0.26, 0.18]) line(g, [cx - 0.14, sy - yy, cx + 0.14, sy - yy], col, 0.018);
+      if (c === 1) poly(g, [cx - 0.16, sy - 0.37, cx + 0.16, sy - 0.37, cx + 0.19, sy - 0.02, cx + 0.05, sy + 0.08, cx - 0.12, sy - 0.03], '#3e5a6e');
+      if (c === 2) { poly(g, [cx - 0.04, sy - 0.1, cx + 0.04, sy - 0.1, cx + 0.03, sy - 0.04, cx - 0.03, sy - 0.04], '#f1ede6'); ell(g, cx, sy - 0.1, 0.04, 0.01, '#e3ddd2'); }
+    } },
+};
+const IDS = Object.keys(V);
+
+// ---------- memory across visits ----------
+let store;
+try { store = JSON.parse(localStorage.getItem(KEY)); } catch (e) { store = null; }
+if (!store || !store.mem) store = { visits: 0, slots: null, mem: {} };
+for (const id of IDS) if (!store.mem[id]) store.mem[id] = { ch: 0, t: 0, left: null, seen: false, watch: 0 };
+store.visits++;
+let freshSlot = -1;
+if (!store.slots || store.slots.length !== 9 || store.slots.some(id => !V[id])) {
+  store.slots = shuffle(IDS.slice()).slice(0, 9);
+} else {
+  // one door was not here last time: prefer a scene never seen; it takes the place of a random door
+  const out = IDS.filter(id => !store.slots.includes(id));
+  const never = out.filter(id => !store.mem[id].seen);
+  const pick = (never.length ? never : out)[Math.floor(Math.random() * (never.length || out.length))];
+  if (pick) { freshSlot = Math.floor(Math.random() * 9); store.slots[freshSlot] = pick; }
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode: memory lasts this visit only */ } }
+save();
+const mem = store.mem;
+const visitEpoch = Date.now();
+let simT = 0;                                             // session seconds (dt-driven, so step() can test it)
+const epochNow = () => visitEpoch + simT * 1000;
+
+const doors = store.slots.map((id, i) => ({ id, i, x: 0, y: 0, w: 0, h: 0, open: i === freshSlot ? 0.05 : 0, play: 0, watching: false, fresh: i === freshSlot, everOpened: false }));
+
+// ---------- canvas + layout ----------
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const L = { cols: 3, rows: 3 };
+function layout() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  L.sky = Math.max(48, H * 0.12); L.pad = W * 0.05; L.bottom = H * 0.05;
+  L.cellW = (W - 2 * L.pad) / L.cols; L.cellH = (H - L.sky - L.bottom) / L.rows;
+  L.ledge = Math.max(4, L.cellH * 0.045);
+  const dh = Math.min(L.cellH * 0.74, L.cellW * 0.74 / 0.6), dw = dh * 0.6;
+  for (const d of doors) {
+    const c = d.i % L.cols, r = Math.floor(d.i / L.cols);
+    const floorY = L.sky + L.cellH * (r + 1) - L.cellH * 0.06;
+    d.w = dw; d.h = dh; d.x = L.pad + L.cellW * (c + 0.5) - dw / 2; d.y = floorY - dh; d.floor = floorY;
+  }
+}
+window.addEventListener('resize', () => { layout(); if (typeof stepping !== 'undefined' && stepping) render(); });
+layout();
+
+// ---------- input (Delve's rule: resting = pointer speed under P.restV) ----------
+let active = false, px = W / 2, py = H / 2, lastPx = px, lastPy = py, velocity = 0, stillness = 0;
+function setPointer(x, y) { px = x; py = y; }
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); active = true; setPointer(e.clientX, e.clientY); lastPx = px; lastPy = py; });
+cv.addEventListener('pointermove', e => { setPointer(e.clientX, e.clientY); if (e.pointerType !== 'touch') active = true; });
+const off = () => { active = false; };
+cv.addEventListener('pointerup', e => { if (e.pointerType === 'touch') off(); });
+cv.addEventListener('pointercancel', off);
+cv.addEventListener('pointerleave', off);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { off(); save(); } });
+window.addEventListener('pagehide', save);
+
+// ---------- camera: leaning in toward the watched door ----------
+let z = 1, ox = 0, oy = 0, focus = -1;
+const toWorld = (sx, sy) => [(sx - ox) / z, (sy - oy) / z];
+function doorAt(wx, wy) {
+  for (const d of doors) if (wx > d.x - d.w * 0.06 && wx < d.x + d.w * 1.06 && wy > d.y - d.w * 0.08 && wy < d.floor) return d.i;
+  return -1;
+}
+
+// ---------- the one-time lines ----------
+const lineEl = document.getElementById('line');
+const LINES = {
+  start: COARSE ? 'rest a finger on a door' : 'let the pointer stop on a door',
+  opened: 'it carries on only while you watch',
+  shut: 'the door drifts shut. what is inside keeps its place.',
+  moved: 'a while has passed in there',
+  restless: 'stop on one, and wait',
+  fresh: 'one of the doors is new',
+  q1: 'which door are you drawn back to?',
+  q2: 'is anything moving in the room around you?',
+};
+const said = new Set(), queue = [];
+let lineUntil = 0, nextLineAt = 0;
+function say(key, text) { if (said.has(key)) return; said.add(key); queue.push(text || LINES[key]); }
+function updateLines() {
+  if (lineUntil && simT > lineUntil) { lineEl.style.opacity = '0'; lineUntil = 0; nextLineAt = simT + P.lineGap; }
+  if (!lineUntil && queue.length && simT > nextLineAt) { lineEl.textContent = queue.shift(); lineEl.style.opacity = '0.78'; lineUntil = simT + P.lineHold; }
+}
+
+// ---------- behaviour record (never shown to the visitor) ----------
+const stats = { opens: 0, watchStarts: 0, revisits: 0, moved: 0, perDoor: {} };
+let watchRun = 0, restlessS = 0, sinceSave = 0;
+
+function onOpening(d) {
+  const m = mem[d.id];
+  stats.opens++; d.everOpened = true;
+  if (m.left != null && (epochNow() - m.left) / 1000 >= P.awayS && m.t >= P.minWatch) {
+    m.ch = (m.ch + 1) % V[d.id].ch; m.t = 0; stats.moved++; say('moved');
+  }
+  m.left = null;
+}
+function onWatchStart(d) {
+  const m = mem[d.id];
+  stats.watchStarts++; if (m.seen) stats.revisits++;
+  m.seen = true; m.left = null; focus = d.i; watchRun = 0; restlessS = 0;
+  say('opened');
+}
+function onWatchEnd(d) {
+  const m = mem[d.id];
+  m.left = epochNow(); watchRun = 0;
+  if (m.t > 3) say('shut');
+}
+
+// ---------- simulation ----------
+function update(dt) {
+  simT += dt;
+  velocity = Math.hypot(px - lastPx, py - lastPy) / Math.max(dt, 1e-3);
+  lastPx = px; lastPy = py;
+  const resting = active && velocity < P.restV;
+  stillness = clamp(stillness + (resting ? dt / P.ringOpen : -dt / P.ringClose), 0, 1);
+  const e = sm(0, 1, stillness);
+  const [wx, wy] = toWorld(px, py);
+  const hit = active ? doorAt(wx, wy) : -1;
+  let anyWatching = false;
+  for (const d of doors) {
+    const m = mem[d.id];
+    if (hit === d.i && resting) {
+      const before = d.open;
+      d.open = Math.min(1, d.open + P.openRate * dt * e);
+      if (before < 0.15 && d.open >= 0.15) onOpening(d);
+    } else if (hit !== d.i) {
+      d.open = Math.max(d.fresh && !d.everOpened ? 0.05 : 0, d.open - P.closeRate * dt);
+    }
+    const watching = hit === d.i && resting && d.open > 0.45;
+    d.play += ((watching ? 1 : 0) - d.play) * Math.min(1, dt * 3);   // the scene slows to a pause when you look away
+    if (d.play < 0.002) d.play = 0;
+    m.t += dt * d.play; m.watch += dt * d.play;
+    stats.perDoor[d.id] = (stats.perDoor[d.id] || 0) + dt * d.play;
+    if (watching && !d.watching) onWatchStart(d);
+    if (!watching && d.watching) onWatchEnd(d);
+    d.watching = watching;
+    if (watching) {
+      anyWatching = true;
+      for (const [c, at, text] of V[d.id].lines || []) if (m.ch === c && m.t >= at) say(d.id + c + at, text);
+    }
+  }
+  if (anyWatching) watchRun += dt;
+  if (active && !anyWatching && stillness < 0.35) restlessS += dt;
+  if (restlessS > 15) say('restless');
+  if (simT > 2 && freshSlot >= 0 && store.visits > 1 && simT > 20) say('fresh');
+  if (simT > 75) say('q1');
+  if (simT > 150) say('q2');
+
+  // lean in: stay with one door and the wall around it falls away a little
+  const target = anyWatching ? 1 + (P.leanMax - 1) * sm(P.leanDelay, P.leanDelay + P.leanRamp, watchRun) : 1;
+  const z1 = z;
+  z += (target - z) * Math.min(1, dt * (target > z ? 0.8 : 1.6));
+  if (z > z1) { ox = px - (px - ox) * z / z1; oy = py - (py - oy) * z / z1; }      // about the pointer, so it stays on its door
+  else if (z1 > 1.0001) { const f = (z - 1) / (z1 - 1); ox *= f; oy *= f; }
+  if (z < 1.0005) { z = 1; ox = 0; oy = 0; if (!anyWatching) focus = -1; }
+  ox = clamp(ox, W * (1 - z), 0); oy = clamp(oy, H * (1 - z), 0);
+
+  updateLines();
+  sinceSave += dt; if (sinceSave > 5) { sinceSave = 0; save(); }
+}
+
+// ---------- drawing ----------
+function drawFacade(g) {
+  g.fillStyle = vgrad(g, 0, L.sky, [[0, '#1d1730'], [0.6, '#4a3150'], [1, '#a8606a']]); g.fillRect(0, 0, W, L.sky + 2);
+  for (let i = 0; i < 24; i++) ell(g, hash(i, 41) * W, hash(i, 42) * L.sky * 0.6, 1, 1, `rgba(255,245,230,${0.25 + 0.4 * hash(i, 43)})`);
+  ell(g, W * 0.82, L.sky * 0.35, L.sky * 0.14, L.sky * 0.14, '#efe2cf'); ell(g, W * 0.82 + L.sky * 0.06, L.sky * 0.32, L.sky * 0.13, L.sky * 0.13, '#3a2948');
+  g.fillStyle = '#3b2b3c'; g.fillRect(0, L.sky, W, H - L.sky);
+  rect(g, 0, L.sky, W, 6, '#2a1e2b');
+  g.strokeStyle = 'rgba(0,0,0,0.09)'; g.lineWidth = 1; g.beginPath();
+  for (let y = L.sky + 16; y < H; y += 14) { g.moveTo(0, y); g.lineTo(W, y); }
+  g.stroke();
+  for (let r = 0; r < L.rows; r++) {
+    const fy = L.sky + L.cellH * (r + 1) - L.cellH * 0.06;
+    rect(g, 0, fy, W, L.ledge, '#271b28'); rect(g, 0, fy, W, 1, 'rgba(255,220,200,0.08)');
+    for (let c = 1; c < L.cols; c++) {                   // a lamp between each pair of doors
+      const lx = L.pad + L.cellW * c, ly = fy - L.cellH * 0.62;
+      glow(g, lx, ly, L.cellW * 0.3, '255,200,130', 0.16);
+      rect(g, lx - 3, ly - 6, 6, 10, '#e9c48a'); rect(g, lx - 4, ly - 8, 8, 3, '#2a1e2b');
+    }
+  }
+}
+
+function drawDoor(g, d) {
+  const { x, y, w, h } = d, o = d.open, v = V[d.id];
+  rect(g, x - w * 0.07, y - w * 0.09, w * 1.14, h + w * 0.09, '#24191f');
+  if (o > 0.004) {
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.translate(x, y); g.scale(w, w);
+    v.draw(g, mem[d.id].t, mem[d.id].ch, h / w);
+    g.restore();
+    rect(g, x, y, w, h, `rgba(10,6,12,${0.6 * (1 - sm(0, 0.7, o))})`);
+    // light spilling onto the ledge
+    const sp = g.createLinearGradient(0, y + h, 0, y + h + L.ledge * 3);
+    sp.addColorStop(0, `rgba(${v.light},${0.32 * o})`); sp.addColorStop(1, `rgba(${v.light},0)`);
+    g.fillStyle = sp; g.beginPath(); g.moveTo(x, y + h); g.lineTo(x + w, y + h); g.lineTo(x + w * 1.35, y + h + L.ledge * 3); g.lineTo(x - w * 0.35, y + h + L.ledge * 3); g.closePath(); g.fill();
+    glow(g, x + w / 2, y + h / 2, w * 1.1, v.light, 0.1 * o);
+  } else rect(g, x, y, w, h, '#120c10');
+  // the door itself, hinged on the left, swinging toward you
+  const th = o * 1.45, cw = w * Math.cos(th), dh = h * 0.07 * Math.sin(th);
+  const map = (u, vv) => [x + u * cw, y + vv * h + (2 * vv - 1) * dh * u];
+  const quad = (u0, v0, u1, v1, col) => { const a = map(u0, v0), b = map(u1, v0), c = map(u1, v1), e = map(u0, v1); poly(g, [...a, ...b, ...c, ...e], col); };
+  const paint = d.fresh ? mix(v.door, '#f0e6d8', 0.22) : v.door;
+  quad(0, 0, 1, 1, paint);
+  quad(0.15, 0.07, 0.85, 0.44, 'rgba(0,0,0,0.16)'); quad(0.15, 0.52, 0.85, 0.93, 'rgba(0,0,0,0.16)');
+  quad(0.17, 0.08, 0.83, 0.1, 'rgba(255,255,255,0.06)'); quad(0.17, 0.53, 0.83, 0.55, 'rgba(255,255,255,0.06)');
+  if (th > 0.01) quad(0, 0, 1, 1, `rgba(0,0,0,${0.4 * Math.sin(th)})`);
+  const [kx, ky] = map(0.86, 0.53);
+  ell(g, kx, ky, w * 0.035 * Math.max(0.3, Math.cos(th)), w * 0.035, '#c9a35a');
+}
+
+function render() {
+  ctx.setTransform(DPR * z, 0, 0, DPR * z, DPR * ox, DPR * oy);
+  drawFacade(ctx);
+  for (const d of doors) drawDoor(ctx, d);
+  const k = (z - 1) / Math.max(0.01, P.leanMax - 1);
+  if (k > 0.01 && focus >= 0) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    rect(ctx, 0, 0, W, H, `rgba(14,9,18,${0.55 * clamp(k, 0, 1)})`);
+    ctx.setTransform(DPR * z, 0, 0, DPR * z, DPR * ox, DPR * oy);
+    drawDoor(ctx, doors[focus]);
+  }
+  // the stillness ring (Delve's): it opens while the pointer rests
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (active) {
+    const e = sm(0, 1, stillness), wd = doors.find(d => d.watching);
+    const a = (0.16 + 0.38 * e) * (wd ? 1 - 0.75 * sm(0.45, 1, wd.open) : 1);
+    ctx.strokeStyle = `rgba(240,230,216,${a})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(px, py, 75 * (0.18 + 0.82 * e), 0, TAU); ctx.stroke();
+  }
+}
+
+// ---------- loop ----------
+let lastFrame = performance.now(), stepping = false;
+function tick(now) {
+  const dt = Math.min((now - lastFrame) / 1000, 0.05); lastFrame = now;
+  if (!stepping && !ended) { update(dt); render(); }
+  requestAnimationFrame(tick);
+}
+setTimeout(() => say('start'), 500);
+requestAnimationFrame(tick);
+
+// ---------- leaving ----------
+let ended = false;
+document.getElementById('leave').addEventListener('click', () => {
+  ended = true; for (const d of doors) if (d.watching) onWatchEnd(d);
+  save();
+  const end = document.getElementById('end');
+  document.getElementById('endtext').textContent = 'The doors stay. Come back, and what is behind them will have moved on.';
+  end.style.display = 'flex'; requestAnimationFrame(() => { end.style.background = 'rgba(20,15,26,0.94)'; });
+  lineEl.style.opacity = '0';
+});
+
+// ---------- tuning panel (?dev or t) ----------
+const panel = document.getElementById('tune');
+if (!/[?&]dev/.test(location.search)) document.getElementById('hint').style.display = 'none';
+else panel.style.display = 'block';
+document.addEventListener('keydown', e => { if (e.key === 't') panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; });
+for (const k of ['restV', 'openRate', 'closeRate', 'awayS', 'minWatch', 'leanMax']) {
+  const s = document.getElementById('s_' + k), v = document.getElementById('v_' + k);
+  s.value = P[k]; v.textContent = P[k];
+  s.addEventListener('input', () => { P[k] = parseFloat(s.value); v.textContent = P[k]; });
+}
+function skipAway() { for (const id of IDS) if (mem[id].left != null) mem[id].left -= 1e7; save(); }
+function forget() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } location.reload(); }
+document.getElementById('b_away').onclick = skipAway;
+document.getElementById('b_visit').onclick = () => { for (const d of doors) if (d.watching) onWatchEnd(d); save(); location.reload(); };
+document.getElementById('b_forget').onclick = () => { store = null; window.removeEventListener('pagehide', save); forget(); };
+setInterval(() => {
+  if (panel.style.display !== 'block') return;
+  const per = Object.entries(stats.perDoor).filter(([, s]) => s > 0.5).map(([id, s]) => `  ${id} ${s.toFixed(0)}s (ch ${mem[id].ch})`).join('\n');
+  document.getElementById('stats').textContent =
+    `visit ${store.visits}${freshSlot >= 0 ? ', new door: ' + doors[freshSlot].id : ''}\nopenings ${stats.opens}, watches ${stats.watchStarts}, revisits ${stats.revisits}\nscenes moved on ${stats.moved}\n${per}`;
+}, 500);
+
+// ---------- debug API for headless playtesting ----------
+window.__doors = {
+  P, doors, mem, stats,
+  step(n) { stepping = true; for (let i = 0; i < n; i++) update(0.016); render(); },
+  run() { stepping = false; lastFrame = performance.now(); },
+  doorCenter(i) { const d = doors[i]; return [d.x + d.w / 2, d.y + d.h * 0.55]; },
+  rest(x, y) { active = true; px = lastPx = x; py = lastPy = y; },
+  move(x, y) { active = true; px = x; py = y; },
+  lift() { active = false; },
+  skipAway, state() { return { simT, z, focus, doors: doors.map(d => ({ id: d.id, open: +d.open.toFixed(2), ch: mem[d.id].ch, t: +mem[d.id].t.toFixed(1) })) }; },
+};
+// ?show=seconds,chapter opens every door at that point in its story (for checking the art)
+const showM = /[?&]show=(\d+),(\d+)/.exec(location.search);
+if (showM) { stepping = true; window.addEventListener('load', () => { layout(); for (const d of doors) { d.open = 0.93; mem[d.id].t = +showM[1]; mem[d.id].ch = +showM[2]; } render(); }); }
+// ?sim=door,seconds rests on a door for that long at load (for screenshots)
+const simM = /[?&]sim=(\d+),(\d+)/.exec(location.search);
+if (simM) { stepping = true; window.addEventListener('load', () => { layout(); const [x, y] = __doors.doorCenter(+simM[1]); __doors.rest(x, y); __doors.step(Math.round(+simM[2] / 0.016)); }); }
+</script>
+</body>
+</html>
