@@ -1467,7 +1467,7 @@ const S = {
   mono:          { fontFamily: '"Space Mono",monospace', fontSize: 12, color: 'var(--tx3)' },
   actions:       { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' },
   actionBtn:     { background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'var(--tx2)', padding: 0, fontFamily: '"DM Sans",system-ui,sans-serif' },
-  btnSecondary:  { display: 'inline-block', background: 'none', color: 'var(--pkd)', border: '1px solid var(--bd)', borderRadius: 9, padding: '8px 16px', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: '"DM Sans",system-ui,sans-serif', whiteSpace: 'nowrap' },
+  btnSecondary:  { display: 'inline-block', background: 'none', color: 'var(--pkd)', border: '1px solid var(--bd)', borderRadius: 12, padding: '8px 16px', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: '"DM Sans",system-ui,sans-serif', whiteSpace: 'nowrap' },
   btnPrimary:    { display: 'inline-block', background: 'var(--pkd)', color: '#fff', border: 'none', borderRadius: 9, padding: '9px 18px', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: '"DM Sans",system-ui,sans-serif', whiteSpace: 'nowrap' },
   overlay:       { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   screenerPreview:    { position: 'fixed', inset: 0, zIndex: 200, display: 'flex', flexDirection: 'column', overflowY: 'auto', background: 'var(--bg)' },
