@@ -248,6 +248,7 @@ export const TIME_LIMIT = {
 // testing). The Prolific pages never promise anything and stay word for word.
 const CLOSE_WINDOW = 'Please just close the browser window to exit.'
 const POOL_CREDIT = 'You will still receive your credit.'
+const POOL_TIME_LIMIT_NEXT = 'Please press Continue to answer a few short questions and finish the study.'
 
 /** The page that ends the session early for a result status, in the study's recruitment platform's wording, or null. */
 export function endPage(status, platform = 'prolific') {
@@ -255,6 +256,11 @@ export function endPage(status, platform = 'prolific') {
     chain_broken: CHAIN_BROKEN }[status]
   if (!page) return null
   if (platform !== 'pool') return page
+  // A pool participant stopped by the time limit goes on to the session's remaining steps (questionnaires and the
+  // debrief) instead of closing the window (Norm, 2026-12-09): 8 of the first 33 pool starters hit the limit and,
+  // with no Continue, never saw the debrief. `continues` puts the Continue button on the page; the step then
+  // completes with status 'timed_out'. Every other early end still closes the window.
+  if (status === 'timed_out') return { paragraphs: [page.paragraphs[0], POOL_CREDIT, POOL_TIME_LIMIT_NEXT], continues: true }
   const paragraphs = page.paragraphs.map(p => (p === RETURN_ON_PROLIFIC ? CLOSE_WINDOW : p))
   // the credit line goes before the closing line, the last paragraph of every one of these pages
   return { paragraphs: [...paragraphs.slice(0, -1), POOL_CREDIT, paragraphs[paragraphs.length - 1]] }

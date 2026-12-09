@@ -127,7 +127,8 @@ export function runConfigOptions({ mode, preview, choice, partB = null, stepSett
     : preview ? choice.partB ?? partB : partB
   return {
     mode, demo: preview && choice.demo, practice: choice.practice !== false,
-    ...(preview && choice.limitS ? { maxTotalMs: choice.limitS * 1000 } : {}),
+    // the time limit: a preview's ?limit_s first, then the study's step setting (stepSettings.js), else config.js's
+    ...(preview && choice.limitS ? { maxTotalMs: choice.limitS * 1000 } : stepSetting?.maxTotalMs ? { maxTotalMs: stepSetting.maxTotalMs } : {}),
     ...(b ? { partB: b } : {}),
     ...(stepSetting ? { stepSetting: describeStepSetting(stepSetting) } : {}),
   }

@@ -330,7 +330,7 @@ export default function BcatThreshold({
           if (!completedRef.current) { completedRef.current = true; onSessionComplete?.({ run_id: plan.result.run_id, arm, status: 'completed', reopened: true }) }
           return
         }
-        if (plan.action === 'ended') { show({ kind: 'done', status: plan.status, arm }); return }
+        if (plan.action === 'ended') { show({ kind: 'done', status: plan.status, arm, runId: plan.result?.run_id ?? null }); return }
         if (plan.action === 'refuse') {
           console.error('bcat threshold: the saved run cannot be continued:', plan.reason, plan.gap ?? '')
           store.adoptSavedRun(plan.tip.id)
@@ -480,10 +480,10 @@ export default function BcatThreshold({
     return () => window.removeEventListener('keydown', onKey)
   }, [view])
 
-  const complete = () => {
+  const complete = (status = 'completed') => {
     if (completedRef.current) return
     completedRef.current = true
-    onSessionComplete?.({ run_id: view.runId, arm: view.arm, n_rows: view.counts?.rows ?? null, status: 'completed' })
+    onSessionComplete?.({ run_id: view.runId ?? null, arm: view.arm, n_rows: view.counts?.rows ?? null, status })
   }
 
   const download = () => {
@@ -533,8 +533,9 @@ export default function BcatThreshold({
   } else if (view.kind === 'simulating') {
     screen = <Page><p className="bt-counter">Preview</p><p>Simulated run under way: a simulated observer answers every trial, nothing is shown.</p></Page>
   } else if (view.kind === 'done') {
-    // completed: the done page and Continue (the step completes). Practice failed or timed out: that page, and
-    // no Continue: the step does not complete.
+    // completed: the done page and Continue (the step completes). Ended early: that page, and no Continue (the step
+    // does not complete), except where the page says the session continues (a pool time limit, texts.js endPage):
+    // then Continue completes the step with the result's status, so the session goes on to its debrief.
     const ended = endPage(view.status, stepSetting?.platform)
     screen = (
       <Page>
@@ -553,9 +554,9 @@ export default function BcatThreshold({
               <button type="button" className="bt-btn quiet" onClick={() => window.location.reload()}>Start again</button>
             </div>
           </>
-        ) : ended ? null : (
+        ) : ended && !ended.continues ? null : (
           <div className="bt-actions">
-            <button type="button" className="bt-btn" onClick={complete}>{CONTINUE}</button>
+            <button type="button" className="bt-btn" onClick={() => complete(ended ? view.status : 'completed')}>{CONTINUE}</button>
           </div>
         )}
       </Page>
