@@ -126,7 +126,7 @@ test('the pages that end a session early: the pool closes without "return your s
 test('the pages that end a session early: the pool adds "You will still receive your credit." before the closing line', () => {
   const credit = 'You will still receive your credit.'
   assert.deepStrictEqual(endPage('practice_failed', 'pool').paragraphs, ['Sorry, but you cannot continue with the study.', credit, 'Please just close the browser window to exit.'])
-  assert.deepStrictEqual(endPage('timed_out', 'pool').paragraphs, ['The time limit for this task has been reached, so the task has ended.', credit, 'Please just close the browser window to exit.'])
+  assert.deepStrictEqual(endPage('timed_out', 'pool').paragraphs, ['The time limit for this task has been reached, so the task has ended.', credit, 'Please press Continue to answer a few short questions and finish the study.'])
   assert.deepStrictEqual(endPage('interruption_cap', 'pool').paragraphs, ['Sorry, this part of the session has stopped, because it was interrupted too many times.', credit, 'Please just close the browser window to exit.'])
   assert.deepStrictEqual(endPage('engine_changed', 'pool').paragraphs, ['Sorry, this part of the session cannot be continued, because the task was updated after you started it.', credit, 'Please contact the research team.'])
   assert.deepStrictEqual(endPage('chain_broken', 'pool').paragraphs, ['Sorry, this part of the session cannot be continued, because some of your earlier answers were not saved correctly.', credit, 'Please contact the research team.'])
@@ -299,4 +299,23 @@ test('the pool rating: "How do you feel right now?", Drowsy (0) to Alert (100), 
   assert.equal(ratingHint(r.scale), 'Click on the line, then press Confirm.')
   // the points scale keeps its word
   assert.match(partBIntroPage({ ...r, scale: 'points' }).paragraphs[1], /on a scale from .* Click on the scale, then press Confirm\./)
+})
+
+// Norm, 2026-12-09: a pool participant stopped by the time limit continues to the debrief; no other early end does,
+// and no Prolific page does.
+test('the pool time-limit page continues the session; every other early end does not', () => {
+  assert.equal(endPage('timed_out', 'pool').continues, true)
+  for (const status of ['practice_failed', 'interruption_cap', 'engine_changed', 'chain_broken']) assert.ok(!endPage(status, 'pool').continues, status)
+  for (const status of ['practice_failed', 'timed_out', 'interruption_cap', 'engine_changed', 'chain_broken']) assert.ok(!endPage(status, 'prolific').continues, status)
+})
+
+test('the pool study runs a 75-minute time limit; the plain step keeps 60; a preview ?limit_s still wins', () => {
+  const pool = makeConfig(runConfigOptions({ mode: 'online', preview: false, choice: { arm: 'breath' }, stepSetting: POOL }))
+  assert.equal(pool.session.max_total_ms, 75 * 60 * 1000)
+  const plain = makeConfig(runConfigOptions({ mode: 'online', preview: false, choice: { arm: 'breath' } }))
+  assert.equal(plain.session.max_total_ms, 60 * 60 * 1000)
+  const quick = makeConfig(runConfigOptions({ mode: 'online', preview: true, choice: { arm: 'breath', limitS: 90 }, stepSetting: POOL }))
+  assert.equal(quick.session.max_total_ms, 90 * 1000)
+  // the limit is outside the engine: the pool's config hash does not move with it
+  assert.equal(configHash(pool.engine), configHash(makeConfig(runConfigOptions({ mode: 'online', preview: false, choice: { arm: 'breath' }, stepSetting: { ...POOL, maxTotalMs: undefined } })).engine))
 })

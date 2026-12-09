@@ -53,6 +53,12 @@ export const STEP_SETTINGS = Object.freeze({
     name: 'two_part_pool_v1',
     platform: 'pool',
     arms: Object.freeze(['breath', 'vision_hold']),
+    // The session time limit (config.js session.max_total_ms, 60 min by default), raised for this study from 60 to
+    // 75 minutes by Norm's ruling of 2026-12-09: 8 of the first 33 starters (Dec 4-8) were stopped at 60, while
+    // finishers took a median of 41 and a 90th percentile of 54. Outside the engine, so the config hash, and the
+    // resume of runs begun under 60, are unchanged; every run records its limit (config session.max_total_ms,
+    // result time_limit_ms), so runs under the two limits stay distinguishable.
+    maxTotalMs: 75 * 60 * 1000,
     partB: Object.freeze({
       part_a_change_trials_per_direction: 16,
       n_blocks: 6,
