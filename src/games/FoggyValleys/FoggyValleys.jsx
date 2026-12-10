@@ -100,6 +100,7 @@ function buildDeck(seed) {
 export default function FoggyValleys({
   studyMode = false, userId = null, studyId = null, scheduleId = null,
   onSessionComplete = null, supabaseClient = null, isSimMode = false, config = null,
+  previewCheck = null,
 }) {
   const db = supabaseClient ?? supabase
   const [cfg, setCfg] = useState(() => {
@@ -123,6 +124,7 @@ export default function FoggyValleys({
   const check = useComprehensionCheck({
     db, studyId, userId, scheduleId, game: 'foggy_valleys',
     enabled: studyMode && !isSimMode && valleyOffset === 0,
+    preview: valleyOffset === 0 ? previewCheck : null,
   })
 
   function startSession() {

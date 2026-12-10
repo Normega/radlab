@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabase'
 import DemoModal from '../DemoModal'
 import StepDispatcher from './StepDispatcher'
 import { taskInfo } from '../tasks/taskRegistry'
@@ -24,7 +25,27 @@ const GAME_PREVIEW = {
   foggy_valleys_2: 'foggy_valleys',
 }
 
-export default function StepPreviewModal({ node, onClose }) {
+// The one study a session template belongs to, or null (a new session, a
+// template no study uses, or one shared by several: the preview's own chooser
+// then decides). The game preview uses that study's settings.
+function useOnlyStudy(templateId) {
+  const [studyId, setStudyId] = useState(null)
+  useEffect(() => {
+    if (!templateId) return
+    let live = true
+    supabase.from('study_sessions').select('study_id').eq('session_template_id', templateId)
+      .then(({ data, error }) => {
+        if (!live || error) return
+        const ids = [...new Set((data ?? []).map(r => r.study_id))]
+        setStudyId(ids.length === 1 ? ids[0] : null)
+      })
+    return () => { live = false }
+  }, [templateId])
+  return studyId
+}
+
+export default function StepPreviewModal({ node, onClose, templateId = null }) {
+  const studyId = useOnlyStudy(templateId)
   const [run, setRun]   = useState(0)
   const [done, setDone] = useState(false)
   const act   = node?.activities
@@ -49,7 +70,7 @@ export default function StepPreviewModal({ node, onClose }) {
                   A game needs a live session to run as a step, so it opens in its own preview. Nothing is saved.
                   {gameSlug !== act.subcategory && ' The preview plays the whole game; this step is one part of it.'}
                 </p>
-                <a style={S.btn} href={`/admin/tasks/preview/${gameSlug}`} target="_blank" rel="noreferrer">
+                <a style={S.btn} href={`/admin/tasks/preview/${gameSlug}${studyId ? `?study=${studyId}` : ''}`} target="_blank" rel="noreferrer">
                   Open the game preview
                 </a>
               </>

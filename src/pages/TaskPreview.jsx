@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import TaskPreviewPlayer from '../components/tasks/TaskPreviewPlayer'
 import { taskInfo } from '../components/tasks/taskRegistry'
+import { validConfig } from '../components/study/useComprehensionCheck'
 
 // Task preview (website.md §25a). Two routes:
 //   /preview/:token            — a share link a lab member issued from
@@ -10,6 +11,79 @@ import { taskInfo } from '../components/tasks/taskRegistry'
 //                                checked by open_task_preview.
 //   /admin/tasks/preview/:slug — the lab's own preview, behind AdminRoute.
 // Either way the game runs against a stub client, so nothing is saved.
+//
+// The lab route can also play the game with one study's settings
+// (?study=<id>, or the chooser in the banner): Word Probe's letter board
+// (studies.wordprobe_letter_board) and the study's comprehension check
+// (studies.comprehension_checks). They are read here with the lab's own client,
+// never through the game's stub. The session builder's step Preview passes the
+// study when its session belongs to exactly one.
+
+// The study settings each game reads
+function studySetsGame(study, slug) {
+  return !!study.comprehension_checks?.[slug] ||
+    (slug === 'aptitude_suite' && study.wordprobe_letter_board === true)
+}
+
+function useStudySettings(slug, studyId) {
+  const [studies, setStudies] = useState(null)       // null loading · [] · rows
+  const [settings, setSettings] = useState(null)     // what the player gets
+  const [listProblem, setListProblem] = useState(null)
+  const [checkProblem, setCheckProblem] = useState(null)
+
+  useEffect(() => {
+    if (!slug) return
+    let live = true
+    supabase.from('studies').select('id, name, active, wordprobe_letter_board, comprehension_checks').order('name')
+      .then(({ data, error }) => {
+        if (!live) return
+        if (error) { setListProblem('Study settings could not be read.'); setStudies([]); return }
+        setStudies((data ?? []).filter(st => studySetsGame(st, slug) || st.id === studyId))
+      })
+    return () => { live = false }
+  }, [slug, studyId])
+
+  useEffect(() => {
+    setCheckProblem(null)
+    if (!studyId || !studies) { setSettings(null); return }
+    const st = studies.find(x => x.id === studyId)
+    if (!st) { setSettings(null); return }
+    let live = true
+    const checkSlug = st.comprehension_checks?.[slug]
+    const base = { id: st.id, name: st.name, letterBoard: st.wordprobe_letter_board === true, check: null }
+    if (!checkSlug) { setSettings(base); return }
+    supabase.from('composable_instruments').select('id, slug, type, config').eq('slug', checkSlug).maybeSingle()
+      .then(({ data, error }) => {
+        if (!live) return
+        const ok = !error && data?.type === 'comprehension_check' && validConfig(data.config)
+        setCheckProblem(ok ? null : `This study's comprehension check (${checkSlug}) could not be read, so it is left out.`)
+        setSettings({ ...base, check: ok ? data : null })
+      })
+    return () => { live = false }
+  }, [slug, studyId, studies])
+
+  return { studies, settings, problem: listProblem ?? checkProblem }
+}
+
+function StudyChooser({ studies, studyId, onChange, problem }) {
+  if (!studies || (studies.length === 0 && !problem)) return null
+  return (
+    <span style={S.chooser}>
+      {studies.length > 0 && (
+        <label style={S.chooserLabel}>
+          Settings from
+          <select style={S.select} value={studyId ?? ''} onChange={e => onChange(e.target.value || null)}>
+            <option value="">No study (game defaults)</option>
+            {studies.map(st => (
+              <option key={st.id} value={st.id}>{st.name}{st.active ? '' : ' (inactive)'}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {problem && <span style={S.problem}>{problem}</span>}
+    </span>
+  )
+}
 
 const MESSAGES = {
   not_found: 'This preview link isn’t valid. Check that the whole link was copied.',
@@ -20,6 +94,14 @@ const MESSAGES = {
 
 export default function TaskPreview() {
   const { token, slug } = useParams()
+  const [params, setParams] = useSearchParams()
+  const studyId = slug ? params.get('study') : null
+  const { studies, settings, problem } = useStudySettings(slug, studyId)
+  function chooseStudy(id) {
+    const next = new URLSearchParams(params)
+    if (id) next.set('study', id); else next.delete('study')
+    setParams(next, { replace: true })
+  }
   // Lab route: nothing to look up.
   const [link, setLink] = useState(slug ? { state: 'ok', game_slug: slug, quick_demo: false } : null)
 
@@ -51,11 +133,21 @@ export default function TaskPreview() {
       slug={link.game_slug}
       name={taskInfo(link.game_slug).name}
       quickDemo={!!link.quick_demo}
+      study={settings}
+      controls={slug ? <StudyChooser studies={studies} studyId={studyId} onChange={chooseStudy} problem={problem} /> : null}
     />
   )
 }
 
 const S = {
+  chooser: { display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' },
+  chooserLabel: { display: 'inline-flex', alignItems: 'center', gap: 8 },
+  select: {
+    fontFamily: 'inherit', fontSize: 14, color: 'var(--tx)',
+    background: 'var(--bgc)', border: '1px solid var(--bd)', borderRadius: 24,
+    padding: '4px 16px',
+  },
+  problem: { color: 'var(--tx2)' },
   page: {
     minHeight: '100vh', background: 'var(--bg)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,

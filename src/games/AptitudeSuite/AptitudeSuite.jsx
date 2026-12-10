@@ -25,6 +25,7 @@ export default function AptitudeSuite({
   onSessionComplete,
   isSimMode = false,
   letterBoard: letterBoardProp,
+  previewCheck = null,
 }) {
   const db = supabaseClient ?? globalSupabase;
 
@@ -81,7 +82,7 @@ export default function AptitudeSuite({
   // Begin stays disabled until every question is answered correctly.
   const check = useComprehensionCheck({
     db, studyId, userId, scheduleId, game: 'aptitude_suite',
-    enabled: studyMode && !isSimMode,
+    enabled: studyMode && !isSimMode, preview: previewCheck,
   });
 
   // ── Supabase helpers ──────────────────────────────────────────────────────

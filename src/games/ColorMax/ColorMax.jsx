@@ -95,13 +95,13 @@ function mmss(secs) {
 }
 
 // ── ColorMax ───────────────────────────────────────────────────────────────
-export default function ColorMax({ session, studyMode = false, userId: userIdProp = null, onSessionComplete = null, supabaseClient: supabaseClientProp = null, studyId = null, scheduleId = null, isSimMode = false }) {
+export default function ColorMax({ session, studyMode = false, userId: userIdProp = null, onSessionComplete = null, supabaseClient: supabaseClientProp = null, studyId = null, scheduleId = null, isSimMode = false, previewCheck = null }) {
   const db = supabaseClientProp ?? supabase
   // The study's comprehension check, if it set one (studies.comprehension_checks):
   // Start stays disabled until every question is answered correctly.
   const check = useComprehensionCheck({
     db, studyId, userId: userIdProp ?? session?.user?.id ?? null, scheduleId, game: 'color_max',
-    enabled: studyMode && !isSimMode,
+    enabled: studyMode && !isSimMode, preview: previewCheck,
   })
   // Admin quick-demo (?demo=1) shortens the session; never honored in studies
   const totalSecs = !studyMode && isDemoMode() ? DEMO_SECS : TOTAL_SECS

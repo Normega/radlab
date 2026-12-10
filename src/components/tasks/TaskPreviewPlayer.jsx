@@ -21,7 +21,11 @@ const GAMES = {
   bcat_threshold_ab_pool: lazy(() => import('../../games/BcatThreshold/BcatThresholdAbPool')),
 }
 
-export default function TaskPreviewPlayer({ slug, name, quickDemo = false }) {
+// The lab's preview can also play a game with one study's settings (TaskPreview.jsx
+// reads them and renders the chooser as `controls`): Word Probe's letter board, and
+// the study's comprehension check on the start screen. The check runs but is never
+// saved; see useComprehensionCheck's `preview`.
+export default function TaskPreviewPlayer({ slug, name, quickDemo = false, controls = null, study = null }) {
   const client = useMemo(() => makePreviewClient(), [])
   const Game = GAMES[slug]
 
@@ -45,9 +49,16 @@ export default function TaskPreviewPlayer({ slug, name, quickDemo = false }) {
           {name ? `${name}. ` : ''}Nothing you do here is saved.
           {quickDemo ? ` The timer is cut to ${DEMO_SECS} seconds.` : ''}
         </span>
+        {controls}
       </div>
       <Suspense fallback={null}>
-        <Game supabaseClient={client} userId={PREVIEW_ROW_ID} />
+        <Game
+          key={study?.id ?? 'none'}
+          supabaseClient={client}
+          userId={PREVIEW_ROW_ID}
+          letterBoard={study ? study.letterBoard : undefined}
+          previewCheck={study?.check ?? null}
+        />
       </Suspense>
     </div>
   )

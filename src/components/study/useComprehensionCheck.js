@@ -23,7 +23,7 @@ import { useSubmitLock } from '../../lib/useSubmitLock'
 
 const VERSION = 'comprehension_check_v1'
 
-function validConfig(c) {
+export function validConfig(c) {
   return Array.isArray(c?.questions) && c.questions.length > 0 && c.questions.every(q =>
     q?.id && q?.text && Array.isArray(q.options) && q.options.length > 1 && q.options.some(o => o?.id === q.correct))
 }
@@ -42,14 +42,20 @@ async function loadCheck(db, studyId, game) {
   return data
 }
 
+// A lab preview (/admin/tasks/preview/:slug?study=…) passes the study's check as
+// `preview`, already read by the page: it runs as in a session, but nothing is read
+// through the game's client and nothing is saved.
+
 /**
  * @param enabled  false outside a live study session (previews, sim mode): no check
+ * @param preview  a lab preview's instrument row ({ id, slug, type, config }): shown, never saved
  * @returns status: 'off' | 'loading' | 'error' | 'open' | 'saving' | 'failed' | 'passed';
  *          cleared: true when the game may start
  */
-export function useComprehensionCheck({ db, studyId, userId, scheduleId = null, game, enabled }) {
-  const active = !!enabled && !!studyId
-  const [inst, setInst] = useState(undefined)        // undefined loading · null none · row
+export function useComprehensionCheck({ db, studyId, userId, scheduleId = null, game, enabled, preview = null }) {
+  const active = (!!enabled && !!studyId) || !!preview
+  const [loaded, setLoaded] = useState(undefined)    // undefined loading · null none · row
+  const inst = preview ?? loaded
   const [loadError, setLoadError] = useState(null)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [answers, setAnswers] = useState({})         // qid -> { wrong: [optionId], solved }
@@ -59,13 +65,13 @@ export function useComprehensionCheck({ db, studyId, userId, scheduleId = null, 
   const { submit, busy } = useSubmitLock(`comprehension:${game}`)
 
   useEffect(() => {
-    if (!active) return
+    if (!active || preview) return
     let live = true
     loadCheck(db, studyId, game)
       .then(row => {
         if (!live) return
         if (row && !shownAt.current) shownAt.current = new Date().toISOString()
-        setInst(row)
+        setLoaded(row)
       })
       .catch(err => {
         if (!live) return
@@ -73,12 +79,13 @@ export function useComprehensionCheck({ db, studyId, userId, scheduleId = null, 
         setLoadError(err.message ?? String(err))
       })
     return () => { live = false }
-  }, [db, studyId, game, active, loadAttempt])
+  }, [db, studyId, game, active, preview, loadAttempt])
 
   const questions = useMemo(() => inst?.config?.questions ?? [], [inst])
 
   const save = useCallback(async (final) => {
     setSaveError(null)
+    if (preview) { setSaved(true); return }
     await submit(async () => {
       if (!userId) throw new Error('no participant on this session')
       const qs = questions.map(q => {
@@ -108,7 +115,7 @@ export function useComprehensionCheck({ db, studyId, userId, scheduleId = null, 
       console.error('comprehension check save:', err)
       setSaveError(err.message ?? String(err))
     })
-  }, [submit, userId, questions, game, db, inst, scheduleId])
+  }, [submit, userId, questions, game, db, inst, scheduleId, preview])
 
   // Clicks are one at a time, so the next state is computed here rather than in
   // an updater, and the save starts from the click that answers the last question.

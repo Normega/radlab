@@ -577,7 +577,7 @@ export default function SessionBuilder() {
           )}
           {previewItem && (
             <Suspense fallback={null}>
-              <StepPreviewModal node={previewNode(previewItem)} onClose={() => setPreviewItem(null)} />
+              <StepPreviewModal node={previewNode(previewItem)} templateId={id} onClose={() => setPreviewItem(null)} />
             </Suspense>
           )}
           {totalMinutes > 0 && (
