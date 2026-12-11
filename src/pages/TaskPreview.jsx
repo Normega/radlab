@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import TaskPreviewPlayer from '../components/tasks/TaskPreviewPlayer'
@@ -17,7 +17,9 @@ import { validConfig } from '../components/study/useComprehensionCheck'
 // (studies.wordprobe_letter_board) and the study's comprehension check
 // (studies.comprehension_checks). They are read here with the lab's own client,
 // never through the game's stub. The session builder's step Preview passes the
-// study when its session belongs to exactly one.
+// study when its session belongs to exactly one. With no ?study=, the preview
+// uses the one active study that sets anything for this game, if there is
+// exactly one (Study 4 for the Aptitude Suite); ?study=none plays the defaults.
 
 // The study settings each game reads
 function studySetsGame(study, slug) {
@@ -25,7 +27,7 @@ function studySetsGame(study, slug) {
     (slug === 'aptitude_suite' && study.wordprobe_letter_board === true)
 }
 
-function useStudySettings(slug, studyId) {
+function useStudySettings(slug, requested) {
   const [studies, setStudies] = useState(null)       // null loading · [] · rows
   const [settings, setSettings] = useState(null)     // what the player gets
   const [listProblem, setListProblem] = useState(null)
@@ -38,10 +40,17 @@ function useStudySettings(slug, studyId) {
       .then(({ data, error }) => {
         if (!live) return
         if (error) { setListProblem('Study settings could not be read.'); setStudies([]); return }
-        setStudies((data ?? []).filter(st => studySetsGame(st, slug) || st.id === studyId))
+        setStudies((data ?? []).filter(st => studySetsGame(st, slug) || st.id === requested))
       })
     return () => { live = false }
-  }, [slug, studyId])
+  }, [slug, requested])
+
+  const studyId = useMemo(() => {
+    if (requested === 'none' || !studies) return null
+    if (requested) return requested
+    const active = studies.filter(st => st.active)
+    return active.length === 1 ? active[0].id : null
+  }, [requested, studies])
 
   useEffect(() => {
     setCheckProblem(null)
@@ -62,7 +71,7 @@ function useStudySettings(slug, studyId) {
     return () => { live = false }
   }, [slug, studyId, studies])
 
-  return { studies, settings, problem: listProblem ?? checkProblem }
+  return { studies, studyId, settings, problem: listProblem ?? checkProblem }
 }
 
 function StudyChooser({ studies, studyId, onChange, problem }) {
@@ -72,7 +81,7 @@ function StudyChooser({ studies, studyId, onChange, problem }) {
       {studies.length > 0 && (
         <label style={S.chooserLabel}>
           Settings from
-          <select style={S.select} value={studyId ?? ''} onChange={e => onChange(e.target.value || null)}>
+          <select style={S.select} value={studyId ?? ''} onChange={e => onChange(e.target.value || 'none')}>
             <option value="">No study (game defaults)</option>
             {studies.map(st => (
               <option key={st.id} value={st.id}>{st.name}{st.active ? '' : ' (inactive)'}</option>
@@ -95,11 +104,11 @@ const MESSAGES = {
 export default function TaskPreview() {
   const { token, slug } = useParams()
   const [params, setParams] = useSearchParams()
-  const studyId = slug ? params.get('study') : null
-  const { studies, settings, problem } = useStudySettings(slug, studyId)
+  const requested = slug ? params.get('study') : null
+  const { studies, studyId, settings, problem } = useStudySettings(slug, requested)
   function chooseStudy(id) {
     const next = new URLSearchParams(params)
-    if (id) next.set('study', id); else next.delete('study')
+    next.set('study', id)
     setParams(next, { replace: true })
   }
   // Lab route: nothing to look up.
