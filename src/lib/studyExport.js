@@ -244,6 +244,30 @@ function required(what, promise) {
   })
 }
 
+// Recorded schedule exceptions (participant_schedule.resend_note), as one
+// TRUE/FALSE column per note, per participant. These are facts about how a
+// participant's protocol ran, decided by Norm and written in a migration:
+//   baseline_catchup              -- 20261007_liliana_baseline_catchup
+//   reinstated_after_termination  -- 20261014_liliana3_reinstate_for_midpoint
+// The preregistered baseline-timing sensitivity analysis needs the first; it
+// was not in the export before 2026-12-15. A column appears only for a study
+// that has the note at all (decided per study, so every row has it), never
+// for one that does not.
+const SCHEDULE_NOTE_COLUMNS = ['baseline_catchup', 'reinstated_after_termination']
+
+export function scheduleNotesByProfile(schedule) {
+  const notesInStudy = new Set()
+  const byProfile = new Map()
+  for (const r of schedule ?? []) {
+    if (!r.resend_note || !SCHEDULE_NOTE_COLUMNS.includes(r.resend_note)) continue
+    notesInStudy.add(r.resend_note)
+    const key = String(r.participant_id)
+    if (!byProfile.has(key)) byProfile.set(key, new Set())
+    byProfile.get(key).add(r.resend_note)
+  }
+  return { columns: SCHEDULE_NOTE_COLUMNS.filter(c => notesInStudy.has(c)), byProfile }
+}
+
 export async function resolveStudyContext(studyId) {
   const [allEnrollments, allGameSessions, allLilParts, vasScales, instrumentDefs, schedule, sessions, studyRow, allStepRows, rescreenRows] = await Promise.all([
     // consent_scope and id feed the credit-only exclusion below; no .catch here,
@@ -277,7 +301,7 @@ export async function resolveStudyContext(studyId) {
     // be dropped, questionnaires would fall back to inferred labels, and
     // _export_integrity.csv would still read clean.
     required('the participant schedule', pageAll((f, t) => supabase.from('participant_schedule')
-      .select('id, participant_id, study_day, study_session_id')
+      .select('id, participant_id, study_day, study_session_id, resend_note')
       .eq('study_id', studyId).range(f, t))),
     required("the study's sessions", pageAll((f, t) => supabase.from('study_sessions')
       .select('id, label, day_number, session_template_id')
@@ -439,6 +463,7 @@ export async function resolveStudyContext(studyId) {
     fullIdSlugs,
     vasScaleSlugById: new Map(vasScales.map(s => [s.id, s.slug])),
     rescreenByEnrollment: new Map((rescreenRows ?? []).map(r => [r.enrollment_id, r])),
+    scheduleNotes: scheduleNotesByProfile(schedule),
     instrumentBySlug: new Map((instrumentDefs ?? []).map(i => [i.slug, i])),
   }
 }
@@ -1103,6 +1128,9 @@ export function buildMasterWithIntegrity(context, resultsByTable) {
       rescreen_flag:            context.rescreenByEnrollment?.get(e.id)?.rescreen_flag ?? '',
       rescreen_prior_fails_24h: context.rescreenByEnrollment?.get(e.id)?.prior_fails_24h ?? 0,
     }
+    for (const note of context.scheduleNotes?.columns ?? []) {
+      row[note] = context.scheduleNotes.byProfile.get(String(pid))?.has(note) ?? false
+    }
     // Every row of a participant-level table: the first under the plain prefix,
     // each further one under `<prefix>_r<n>`.
     const each = (map, prefix, table, merge) => {
@@ -1185,7 +1213,7 @@ export function integrityRows(context, integrity) {
 const TIMEPOINT_ORDER = { screener: 0, baseline: 1, midpoint: 2, final: 3 }
 
 function masterColumnRank(col) {
-  const lead = ['participant_external_id', 'profile_id', 'is_test', 'enrolled_at', 'consent_date', 'repository_consent', 'status', 'rescreen_flag', 'rescreen_prior_fails_24h']
+  const lead = ['participant_external_id', 'profile_id', 'is_test', 'enrolled_at', 'consent_date', 'repository_consent', 'status', 'rescreen_flag', 'rescreen_prior_fails_24h', ...SCHEDULE_NOTE_COLUMNS]
   const i = lead.indexOf(col)
   if (i !== -1) return [0, i, '', 0, 0]
   if (col.endsWith('_n'))            return [9, 0, col, 0, 0]
@@ -1272,6 +1300,8 @@ const COLUMN_NOTES = [
   [/^consent_date$/,            'Timestamp consent was recorded. Blank = consent not yet given.'],
   [/^rescreen_flag$/,           'Passed the screener after failed attempts from the same internet connection (paid/open route only). likely = 2+ failed attempts in the 3 h before; possible = 1+ in the 24 h before; blank = not flagged. Shared campus connections make it a flag for sensitivity analysis, not proof.'],
   [/^rescreen_prior_fails_24h$/, 'Number of failed screener attempts from the same connection in the 24 h before this participant passed (0 = none).'],
+  [/^baseline_catchup$/,         'TRUE = this participant did the baseline AFTER Phase 1 sessions had already been delivered (27 Liliana Study 3 participants let into Phase 1 before the baseline hold existed; recorded 2026-10-07). Their baseline is not pre-intervention. For the preregistered baseline-timing sensitivity analysis.'],
+  [/^reinstated_after_termination$/, 'TRUE = withdrawn by the Phase 1 adherence check, then reinstated for the midpoint assessment (recorded 2026-10-14). Their Phase 1 adherence was below threshold.'],
   [/^repository_consent$/,      'Separate optional consent to deposit de-identified data in the U of T Dataverse (Borealis). TRUE = agreed; FALSE = declined; blank = not asked. Deposit ONLY rows that are TRUE.'],
   [/^status$/,                  'Enrollment status: enrolled | withdrawn.'],
   [/^dem_/,                     'Demographics item (age, gender, racialized, ses_ladder).'],

@@ -9,6 +9,11 @@ import { buildEnrollmentSchedule } from '../../lib/enrollmentSchedule'
 // ── Simulate ──────────────────────────────────────────────────────────────────
 // Creates a throwaway enrollment + participant_schedule row for the first
 // study session, then navigates to the runner with ?sim=1.
+//
+// The enrollment is a real row in the study, so it MUST carry is_test or the
+// export counts it as a participant (one did, in Liliana Study 3 — Paid, Dec
+// 2026). A trigger (20261215_sim_is_test_and_close_liliana3) sets the flag on
+// any SIM_ insert as well; this is the first line, not the only one.
 export async function startSimulation({ study, navigate }) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Not signed in.')
@@ -27,6 +32,7 @@ export async function startSimulation({ study, navigate }) {
       enrolled_at: now,
       consent_date: now,
       status:      'enrolled',
+      is_test:     true,
     })
     .select('id')
     .single()
