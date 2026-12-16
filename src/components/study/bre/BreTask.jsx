@@ -5,6 +5,7 @@ import { loadBreMedia } from './breMedia'
 import { baselineScript, mainScript, positionFor } from './breScript'
 import { CLIP_PLAN, clipsFor, clipOrder } from './breClips'
 import { ALL_ITEMS, PERCENT_STEPS, STRATEGY_CHECK, BREAK_CUE, strategyCheckCorrect } from './breItems'
+import { TRAINING_LIVE, PRACTICE_PROMPTS, captionAt, trainingAudios } from './breTraining'
 import { MARKERS, CLIP_ONSET, sessionMarkerBus } from '../../../lib/physioMarkers'
 import { createSubmitLock } from '../../../lib/useSubmitLock'
 import { useScrollToTopOn } from '../../../lib/scrollToTop'
@@ -34,7 +35,7 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
     try {
       if (step === 'bre_baseline') return { ops: baselineScript(), clips: [], audios: [] }
       const ops = mainScript({ version, condition, sequence })
-      return { ops, clips: clipOrder(clipsFor({ version, sequence })), audios: [`bre_train_${condition}`, `bre_cue_${condition}`] }
+      return { ops, clips: clipOrder(clipsFor({ version, sequence })), audios: trainingAudios(condition) }
     } catch (err) { return { error: String(err?.message ?? err) } }
   }, [step, version, condition, sequence])
 
@@ -53,6 +54,7 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
   useScrollToTopOn(opIndex)
 
   const ctxDetail = { clip_plan: CLIP_PLAN.id, clip_plan_provisional: CLIP_PLAN.provisional }
+  const trainingDetail = step === 'bre_main' ? { training_captions: TRAINING_LIVE.captions, training_prompts: TRAINING_LIVE.prompts } : {}
   function log(event, detail = {}, tMs) { writer.event(event, { tMs, detail: { ...detail } }) }
   async function mark(name, code, detail = {}) {
     // no code (the gap between a pair's clips): logged with its time, no pulse
@@ -93,7 +95,7 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   function begin(detail = {}) {
-    log('task_start', { ...ctxDetail, ...detail, version, condition, sequence, n_ops: built.ops.length,
+    log('task_start', { ...ctxDetail, ...trainingDetail, ...detail, version, condition, sequence, n_ops: built.ops.length,
       clips: built.clips, marker_device: bus.device, marker_connected: bus.connected })
     currentRef.current = 0
     setOpIndex(0); setPhase('running')
@@ -135,7 +137,7 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
 
   const op = phase === 'running' ? built.ops?.[opIndex] : null
   const common = {
-    op, paused, media, mark, log, condition, writer, onDone: () => advanceFrom(opIndex),
+    op, paused, media, mark, log, condition, writer, training: TRAINING_LIVE, onDone: () => advanceFrom(opIndex),
     ratingCtx: { version, condition, detail: ctxDetail, step },
   }
 
@@ -147,12 +149,7 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
       {phase === 'stopped' && <p style={S.text}>The session has been stopped. The research assistant will take it from here.</p>}
       {phase === 'saving' && <p style={S.text}>{unsaved ? 'Please let the research assistant know.' : 'One moment…'}</p>}
 
-      {op?.kind === 'text'    && <TextOp key={op.id} {...common} />}
-      {op?.kind === 'segment' && <SegmentOp key={op.id} {...common} />}
-      {op?.kind === 'audio'   && <AudioOp key={op.id} {...common} />}
-      {op?.kind === 'clip'    && <ClipOp key={op.id} {...common} />}
-      {op?.kind === 'rating'  && <RatingOp key={op.id} {...common} />}
-      {op?.kind === 'check'   && <CheckOp key={op.id} {...common} />}
+      {op && <BreOp key={op.id} {...common} />}
 
       {paused && <div style={S.pause}><p style={{ ...S.text, color: '#fff' }}>Paused</p></div>}
 
@@ -187,6 +184,19 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
       </RaPanel>
     </div>
   )
+}
+
+/** One operation of the timeline. Also rendered by /admin/breath-attention-preview, with stand-in log functions. */
+export function BreOp(props) {
+  switch (props.op.kind) {
+    case 'text':    return <TextOp {...props} />
+    case 'segment': return <SegmentOp {...props} />
+    case 'audio':   return <AudioOp {...props} />
+    case 'clip':    return <ClipOp {...props} />
+    case 'rating':  return <RatingOp {...props} />
+    case 'check':   return <CheckOp {...props} />
+    default:        return null
+  }
 }
 
 // ── a pausable timer: fires once after `ms` of unpaused time ─────────────────
@@ -232,7 +242,7 @@ function useMediaPause(el, paused) {
   }, [el, paused])
 }
 
-function SegmentOp({ op, paused, media, mark, condition, onDone }) {
+function SegmentOp({ op, paused, media, mark, condition, training, onDone }) {
   const cueEl = op.cue ? media?.audios?.[`bre_cue_${condition}`] : null
   const [cueVisible, setCueVisible] = useState(!!op.cue)
   const plannedAt = useRef(performance.now())
@@ -261,9 +271,42 @@ function SegmentOp({ op, paused, media, mark, condition, onDone }) {
         {op.header && <p style={S.text}>{op.header}</p>}
         <p style={{ ...S.cue, visibility: op.cue && cueVisible ? 'visible' : 'hidden' }}>{BREAK_CUE[condition] ?? ''}</p>
       </div>
+      {op.id === 'guided_practice' && training?.prompts && PRACTICE_PROMPTS[condition].map(p =>
+        <PracticePrompt key={p.audio} prompt={p} paused={paused} media={media} mark={mark} />)}
       <Cross />
     </div>
   )
+}
+
+// One extra prompt during the practice: spoken and shown above the cross at its time (practice time, so a
+// pause delays it), and taken off the screen 1 s after the recording ends, like the cue at the start.
+function PracticePrompt({ prompt, paused, media, mark }) {
+  const el = media?.audios?.[prompt.audio]
+  const [visible, setVisible] = useState(false)
+  usePausableTimer(prompt.at, paused, () => {
+    setVisible(true)
+    const detail = { op: 'guided_practice', audio: prompt.audio, planned_ms: prompt.at }
+    el.currentTime = 0; el.dataset.started = '1'
+    el.play().then(() => mark('practice_prompt_on', null, detail)).catch(() => mark('practice_prompt_on', null, { ...detail, audio_failed: true }))
+  })
+  useEffect(() => {
+    if (!el) return
+    const hide = () => setTimeout(() => setVisible(false), 1000)
+    el.addEventListener('ended', hide)
+    return () => { el.removeEventListener('ended', hide); el.pause(); el.dataset.started = '0' }
+  }, [el])
+  useMediaPause(el, paused)
+  return visible ? <div style={S.aboveCross}><p style={S.cue}>{prompt.text}</p></div> : null
+}
+
+// The sentence being spoken, read from the recording's own clock, so it stays in time through a pause.
+function Caption({ el, audioKey }) {
+  const [text, setText] = useState(() => captionAt(audioKey, 0))
+  useEffect(() => {
+    const t = setInterval(() => setText(captionAt(audioKey, el.currentTime)), 100)
+    return () => clearInterval(t)
+  }, [el, audioKey])
+  return <div style={S.aboveCross}><p style={S.cue}>{text}</p></div>
 }
 
 // A stall is buffering AFTER the first frame: the element also fires 'waiting' during the seek to 0
@@ -293,7 +336,7 @@ function playThrough(el, { onStart, onEnd, onError }) {
   }
 }
 
-function AudioOp({ op, paused, media, mark, log, onDone }) {
+function AudioOp({ op, paused, media, mark, log, training, onDone }) {
   const el = media?.audios?.[op.audio]
   const [blocked, setBlocked] = useState(false)
   const start = () => {
@@ -309,6 +352,7 @@ function AudioOp({ op, paused, media, mark, log, onDone }) {
   useMediaPause(el, paused)
   return (
     <div style={S.col}>
+      {training?.captions && <Caption el={el} audioKey={op.audio} />}
       <Cross />
       {blocked && <button style={S.btn} onClick={() => { cleanupRef.current?.(); cleanupRef.current = start() }}>Play</button>}
     </div>
@@ -337,9 +381,9 @@ function ClipOp({ op, paused, media, mark, log, onDone }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useMediaPause(el, paused)
   return (
-    <div style={S.clipWrap}>
+    <div style={S.col}>
       <div ref={box} style={S.clipBox} />
-      {blocked && <button style={{ ...S.btn, marginTop: 16 }} onClick={start}>Play</button>}
+      {blocked && <button style={{ ...S.btn, position: 'relative', zIndex: 1 }} onClick={start}>Play</button>}
     </div>
   )
 }
@@ -425,7 +469,7 @@ function shuffled(arr) {
   return a
 }
 
-function CheckOp({ op, paused, media, mark, log, onDone }) {
+function CheckOp({ op, paused, media, mark, log, training, onDone }) {
   const [attempt, setAttempt] = useState(1)
   const [replaying, setReplaying] = useState(false)
   const order = useMemo(() => shuffled(STRATEGY_CHECK.options.map(o => o.key)), [attempt])
@@ -446,7 +490,7 @@ function CheckOp({ op, paused, media, mark, log, onDone }) {
 
   if (replaying) {
     return <AudioOp op={{ id: 'training_replay', audio: op.audio, markerOn: MARKERS.training_replay_on, markerOff: MARKERS.training_replay_off }}
-      paused={paused} media={media} mark={mark} log={log}
+      paused={paused} media={media} mark={mark} log={log} training={training}
       onDone={() => { setReplaying(false); setAttempt(2); setOnset(performance.now()) }} />
   }
   return (
@@ -482,8 +526,10 @@ const S = {
   optOn:    { background: 'var(--pk)', borderColor: 'var(--pk)', color: '#fff' },
   anchors:  { display: 'flex', justifyContent: 'space-between', fontSize: 14, color: 'var(--tx2)' },
   choice:   { textAlign: 'left', padding: '16px 24px', borderRadius: 24, border: '1px solid var(--bd)', background: '#fff', color: 'var(--tx)', fontSize: 16, lineHeight: 1.5, fontFamily: FONT, cursor: 'pointer' },
-  clipWrap: { width: '100%', maxWidth: 1280, display: 'flex', flexDirection: 'column', alignItems: 'center' },
-  clipBox:  { width: '100%', aspectRatio: '16 / 9', background: '#000' },
+  // Clips are pinned to the centre of the screen like the cross (testers, Dec 5 and 15: they sat too high
+  // in full screen, because the task area is 70vh tall and starts at the top of the page). Up to 1280 px
+  // wide, the clips' own size, and never taller than the screen less the step line above.
+  clipBox:  { position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(1280px, 100vw, calc((100vh - 80px) * 16 / 9))', aspectRatio: '16 / 9', background: '#000' },
   pause:    { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 900 },
   panel:    { display: 'flex', flexDirection: 'column', gap: 16 },
 }

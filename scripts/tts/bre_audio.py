@@ -9,7 +9,7 @@ mindfulness), and "you do not need to change your breathing" is cut from BOTH sc
 groups get the same (no) instruction about controlling the breath. The monitoring cue follows.
 
     python scripts/tts/bre_audio.py --models F:/models/kokoro --out "I:/Shared drives/Maya/Design/audio"
-        [--voice af_bella] [--speed 0.9]
+        [--voice af_bella] [--speed 0.9] [--only bre_practice]     # --only: keys starting with this
 
 Writes bre_train_sf.mp3, bre_train_em.mp3, bre_cue_sf.mp3, bre_cue_em.mp3 and manifest.json
 (text, words, seconds, voice, speed). Loudness-normalised to -16 LUFS so the four play at one
@@ -45,6 +45,13 @@ TEXTS = {
     ),
     "bre_cue_sf": "Explore the sensations of your breathing, following whatever catches your interest.",
     "bre_cue_em": "Keep judging whether your breathing is as calm and normal as it should be.",
+    # Dec 16, 2026 (Norm), PROTOTYPE: three prompts per condition during the 2-minute practice, at 30, 60 and 90 s.
+    "bre_practice_sf_1": "If your mind has wandered, please bring it back to exploring what you can notice about your breathing in this moment.",
+    "bre_practice_sf_2": "Can you notice your breathing in some part of your body that you haven't been paying attention to?",
+    "bre_practice_sf_3": "What is changing in your breathing right now? Explore whatever catches your interest.",
+    "bre_practice_em_1": "If your mind has wandered, please bring it back to judging whether you are breathing at a normal rate.",
+    "bre_practice_em_2": "Keep focusing on whether you are breathing calmly, and whether it is better or worse than a few moments ago.",
+    "bre_practice_em_3": "Is your breathing as calm as it should be right now? Keep judging how normal it is.",
 }
 
 LOUDNORM = "I=-16:TP=-1.5:LRA=11"
@@ -56,6 +63,7 @@ def main() -> None:
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--voice", default="af_bella")
     ap.add_argument("--speed", type=float, default=0.9)
+    ap.add_argument("--only", default="", help="render only the keys that start with this")
     args = ap.parse_args()
 
     kokoro = Kokoro(str(args.models / "kokoro-v1.0.onnx"), str(args.models / "voices-v1.0.bin"))
@@ -65,6 +73,8 @@ def main() -> None:
     clips = {}
     with tempfile.TemporaryDirectory() as tmp:
         for key, text in TEXTS.items():
+            if not key.startswith(args.only):
+                continue
             audio, sr = kokoro.create(text, voice=args.voice, speed=args.speed, lang=lang)
             wav = Path(tmp) / f"{key}.wav"
             sf.write(wav, audio, sr)

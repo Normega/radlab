@@ -49,6 +49,7 @@ const Withdraw       = lazy(() => import('./pages/Withdraw'))
 const BuddyCheckin   = lazy(() => import('./pages/BuddyCheckin'))
 const TaskPreview    = lazy(() => import('./pages/TaskPreview'))
 const PracticeTaskPreview = lazy(() => import('./pages/admin/PracticeTaskPreview'))
+const BreathAttentionPreview = lazy(() => import('./pages/admin/BreathAttentionPreview'))
 const PublicDisplay  = lazy(() => import('./pages/PublicDisplay'))
 const ConsentPage    = lazy(() => import('./pages/ConsentPage'))
 const Verified       = lazy(() => import('./pages/Verified'))
@@ -1069,6 +1070,8 @@ export default function App() {
             <Route path="/admin/tasks/preview/:slug" element={<TaskPreview />} />
             {/* No-save preview of a practice task step (Sandy Study 4's breathing / reading arms) */}
             <Route path="/admin/practice-preview" element={<PracticeTaskPreview />} />
+            {/* No-save preview of the Breath Attention study's training captions, practice prompts and clips */}
+            <Route path="/admin/breath-attention-preview" element={<BreathAttentionPreview />} />
 
             <Route element={<AdminLayout session={session} superAdmin={superAdmin} />}>
               <Route path="/admin"                  element={<AdminDashboard />} />

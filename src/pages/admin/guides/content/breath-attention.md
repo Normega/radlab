@@ -21,7 +21,12 @@ If **Create link** says the session is closed, the study is inactive or full. Do
 
 ## What the participant does before the sensors
 
-They read the consent form on screen and agree, then answer two short questionnaires and some background questions. Some participants are routed to a version with neutral films only, based on their answers. Nobody, including you, sees which version or which breathing instruction they got. **Don't ask, and don't guess from what they say.**
+They read the consent form on screen and agree, then answer two short questionnaires and some background questions. The platform then assigns them by itself. You don't choose or enter anything:
+
+- **Version.** High scores on the two short questionnaires give the version with neutral films only. Everyone else gets the main version.
+- **Breathing instruction** (sense foraging or breath monitoring) and **film order** are drawn at random, balanced across participants.
+
+You can see the assignment: the RA panel shows the version and the condition, and you will see the instructions on screen when the participant does. Use it to answer questions from the FAQ for that breathing approach. Don't tell the participant that there is another approach, what we expect to find, or why they got their version. The debriefing form covers all of that at the end.
 
 When they reach **"Please let the research assistant know you have finished."**, the screen holds until you unlock it.
 
@@ -67,15 +72,26 @@ The last screen thanks them and shows the **study code** in large type. They pre
 3. Debrief on paper and give them the resource sheet. Always ask **"How are you feeling right now?"** before they leave.
 4. Grant the credit in SONA by hand. The in-person link does not grant it.
 
-## Withdrawal
+## If a participant wants to stop
 
-Participants can withdraw their data within one week by emailing the study, quoting their study code.
+A participant can stop at any time, for any reason, and still gets **full credit**. Don't ask them why.
 
-1. Forward the email to Norm. He removes their data from the platform.
-2. You delete the AcqKnowledge file with that study code, and any copy of it.
-3. Note the withdrawal on the log sheet, by study code only.
+1. Open the RA panel (**Ctrl + Alt + R**) and press **Stop session**. If they are still on the questionnaires, just leave the page.
+2. On the log sheet, next to their study code, write **withdrew** and the **time**. You don't need to write down their SONA ID: the platform already links it to the study code, for one week.
+3. Finish as usual: save the AcqKnowledge recording, remove the sensors, debrief, give them the resource sheet, and ask how they are feeling.
+4. Grant the full credit in SONA.
 
-After a week the SONA link is deleted and the data can't be traced to anyone, so a later request can't be acted on.
+Stopping early does not delete anything. The data so far are kept unless the participant asks for them to be removed.
+
+## If a participant wants their data removed
+
+They can ask you before they leave, or email the study within one week with their **SONA ID** or the **date and time of their session**. They don't need to know their study code.
+
+1. Send Norm the request the same day, with the study code from the log sheet if you have it. Norm finds the code from the SONA ID or the session time and removes the data from the platform.
+2. Delete the AcqKnowledge file with that study code, and any copy of it.
+3. Write **data removed** on the log sheet, next to the study code.
+
+Removing their data does not affect their credit. After a week the SONA link is deleted and the data can't be traced to anyone, so a later request can't be acted on.
 
 ## If something goes wrong
 
