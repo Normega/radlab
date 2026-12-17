@@ -30,7 +30,7 @@ function gaugeColor(value) {
 const VIEW_TOP = -3;
 const VIEW_H = CY + 8; // down to y=68, leaving room below arc centre
 
-export default function PercentileGauge({ value = 0, label = '', size = SIZE }) {
+export default function PercentileGauge({ value = 0, label = '', size = SIZE, group = 'players' }) {
   const pct = value / 99;
   const { dasharray, dashoffset } = useMemo(() => describeArc(pct), [pct]);
   const arcColor = gaugeColor(value);
@@ -81,7 +81,7 @@ export default function PercentileGauge({ value = 0, label = '', size = SIZE }) 
         marginTop: '-2px',
         textAlign: 'center',
       }}>
-        better than {value}% of players
+        better than {value}% of {group}
       </div>
       {label && (
         <span style={{

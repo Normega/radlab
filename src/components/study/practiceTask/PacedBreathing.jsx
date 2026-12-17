@@ -3,6 +3,7 @@ import useBreathVoice from '../useBreathVoice'
 import { createAwayTracker } from './awayTracker'
 import { BREATH_DEFAULTS, breathAt } from './breathTiming'
 import { holdSummary } from './breathHold'
+import { holdPracticeConfig, holdPracticeOutcome, holdPracticePlan } from './holdPractice'
 import { useScrollToTopOn } from '../../../lib/scrollToTop'
 
 // The breathing arm of PracticeTaskStep: Sandy's paced slow breathing, about
@@ -37,7 +38,11 @@ import { useScrollToTopOn } from '../../../lib/scrollToTop'
 // the preview page uses it to show either version. Presses are timed on the
 // pacer's visible clock, so they line up with the phase on screen, and are
 // scored by breathHold.js. Leaving the page or the window lets go of the press.
-// Nothing tells the participant whether they are in time.
+// During the practice nothing tells the participant whether they are in time.
+//
+// Practice breaths (config `hold_practice_breaths`, holdPractice.js): before the
+// 4 minutes, a try of two breaths with feedback, up to three times. Every try is
+// saved under `hold_practice`, and `flagged` marks someone who never passed.
 
 // A phone or tablet: the primary pointer is a finger and nothing can hover.
 // A touchscreen laptop reports its trackpad or mouse, so it counts as a computer.
@@ -60,6 +65,16 @@ function HoldLabel({ held, idle }) {
   )
 }
 
+const PRACTICE_FEEDBACK = {
+  good:        ['That was in time.', () => 'Next is the full practice. It works the same way, and lasts about 4 minutes.'],
+  none:        ['Nothing was held that time.', t => t
+    ? 'Touch and hold the button as soon as the circle starts to grow. Let go when it starts to shrink.'
+    : 'Press and hold the spacebar as soon as the circle starts to grow. Let go when it starts to shrink.'],
+  through:     ['You held on while breathing out.', t => `Let go of the ${t ? 'button' : 'spacebar'} as soon as the circle starts to shrink.`],
+  little:      ['You let go before the breath in was finished.', t => `Keep holding the ${t ? 'button' : 'spacebar'} the whole time the circle is growing.`],
+  out_of_step: ['That was out of step with the circle.', t => `Hold the ${t ? 'button' : 'spacebar'} while the circle grows. Let go while it shrinks.`],
+}
+
 const CUES = {
   settle: 'Get comfortable',
   in:     'In through your nose',
@@ -72,8 +87,12 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
   const length = cfg.breathing_seconds < 60
     ? `${cfg.breathing_seconds} seconds`
     : `${Math.round(cfg.breathing_seconds / 60 * 10) / 10} minutes`
+  const plan = holdPracticePlan(cfg)
 
-  const [stage, setStage]   = useState('intro')   // intro → practice → finished
+  // intro → (warmup → feedback, up to plan.tries) → practice → finished
+  const [stage, setStage]   = useState('intro')
+  const [tries, setTries]   = useState([])        // the practice breaths so far
+  const [shownAt]           = useState(() => performance.now())
   const [cue, setCue]       = useState(CUES.settle)
   const [voiceOff, setVoiceOff] = useState(false)
   const [held, setHeld]     = useState(false)
@@ -81,6 +100,7 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
   const progRef   = useRef(null)
   const resultRef = useRef(null)
   const togglesRef = useRef(0)
+  const timesRef = useRef({})
   const clk  = useRef({ visible: 0, last: 0 })                  // the pacer's visible clock
   const hold = useRef({ down: null, list: [], input: new Set() })
   const holdOn = cfg.hold_to_inhale === true
@@ -115,11 +135,15 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
 
   function start() {
     voice.unlock()   // inside the tap: the only way a phone will start audio
-    setStage('practice')
+    timesRef.current = { started: performance.now(), startedAt: new Date().toISOString() }
+    setStage(plan ? 'warmup' : 'practice')
   }
 
   useEffect(() => {
-    if (stage !== 'practice') return
+    if (stage !== 'practice' && stage !== 'warmup') return
+    const warmup = stage === 'warmup'
+    const run    = warmup ? holdPracticeConfig(cfg, plan) : cfg
+    hold.current = { down: null, list: [], input: new Set() }
     const away = createAwayTracker()
     const t0 = performance.now()
     const c = clk.current
@@ -137,7 +161,7 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
       c.visible += dt
       if (voiceRef.current.offRef.current) voiceOffMs += dt
 
-      const b = breathAt(c.visible, cfg)
+      const b = breathAt(c.visible, run)
       if (pacerRef.current) pacerRef.current.style.transform = `scale(${b.scale.toFixed(3)})`
       if (progRef.current)  progRef.current.style.width = `${(b.progress * 100).toFixed(2)}%`
       if (b.phase !== phase) {
@@ -151,7 +175,28 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
         clearInterval(timer)
         const { hidden_ms, left_page_count } = away.stop()
         letGo(c.visible)
+        // a try ends exactly on a breath, and the last tick lands a few ms after it:
+        // scored to there, or the overshoot would count as the start of another breath
+        const scoredTo = warmup ? run.breathing_seconds * 1000 : c.visible
+        const summary = holdOn ? holdSummary(hold.current.list, cfg, scoredTo) : null
+        if (warmup) {
+          const outcome = holdPracticeOutcome(summary, plan)
+          setTries([...tries, {
+            try: tries.length + 1, outcome, passed: outcome === 'good',
+            hidden_ms, left_page_count,
+            input: [...hold.current.input].sort(), ...summary, events: hold.current.list,
+          }])
+          setCue(CUES.settle)
+          setStage('feedback')
+          return
+        }
+        const times = timesRef.current
+        times.finished = performance.now()
         resultRef.current = {
+          // the waits on either side of the task, for screening long gaps
+          started_at:           times.startedAt,
+          wait_before_start_ms: Math.round(times.started - shownAt),
+          finished_at:          new Date().toISOString(),
           planned_seconds: cfg.breathing_seconds,
           inhale_ms:       cfg.inhale_ms,
           exhale_ms:       cfg.exhale_ms,
@@ -169,8 +214,15 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
             mode:      holdMode.mode,
             mode_from: holdMode.from,
             input:  [...hold.current.input].sort(),
-            ...holdSummary(hold.current.list, cfg, c.visible),
+            ...summary,
             events: hold.current.list,
+          } : null,
+          hold_practice: plan ? {
+            ...plan,
+            tries_used: tries.length,
+            passed:     tries.some(t => t.passed),
+            flagged:    !tries.some(t => t.passed),
+            attempts:   tries,
           } : null,
         }
         setStage('finished')
@@ -182,7 +234,7 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
 
   // The spacebar, and letting go when the page or the window loses focus
   useEffect(() => {
-    if (stage !== 'practice' || !holdOn) return
+    if ((stage !== 'practice' && stage !== 'warmup') || !holdOn) return
     const isSpace = e => e.code === 'Space' || e.key === ' '
     const down = e => { if (!isSpace(e)) return; e.preventDefault(); if (!e.repeat) press('key') }
     const up   = e => { if (!isSpace(e)) return; e.preventDefault(); letGo() }
@@ -210,11 +262,30 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
     return (
       <div className="pt-card">
         <h2>Next: a breathing practice</h2>
-        <p>It takes about {length}. You will breathe slowly along with a circle that grows and shrinks. Please sit comfortably. Please stay on this page during the task, and do not switch tabs. Press Start to begin the task.</p>
+        <p>It takes about {plan && cfg.breathing_seconds >= 60 ? `${Math.round(cfg.breathing_seconds / 60) + 1} minutes` : length}. You will breathe slowly along with a circle that grows and shrinks. Please sit comfortably. Please stay on this page during the task, and do not switch tabs. Press Start to begin the task.</p>
         {holdOn && (touch
           ? <p>While you breathe in, touch and hold the button under the circle. Let go as you breathe out.</p>
           : <p>While you breathe in, press and hold the spacebar on your keyboard. Let go as you breathe out.</p>)}
+        {plan && <p>You will try it with {plan.breaths} breaths first.</p>}
         <div className="pt-actions"><button type="button" className="pt-btn" onClick={start}>Start</button></div>
+      </div>
+    )
+  }
+
+  if (stage === 'feedback') {
+    const last = tries[tries.length - 1]
+    const more = !last.passed && tries.length < plan.tries
+    const [heading, advice] = PRACTICE_FEEDBACK[last.outcome]
+    return (
+      <div className="pt-card" aria-live="polite">
+        <h3>{heading}</h3>
+        <p>{advice(touch)}</p>
+        {!last.passed && !more && <p>Next is the full practice, which lasts about 4 minutes. Follow the circle as well as you can.</p>}
+        <div className="pt-actions">
+          <button type="button" className="pt-btn" onClick={() => setStage(more ? 'warmup' : 'practice')}>
+            {more ? 'Try again' : 'Start the practice'}
+          </button>
+        </div>
       </div>
     )
   }
@@ -224,7 +295,10 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
       <div className="pt-card">
         <p>The breathing practice is finished.</p>
         <div className="pt-actions">
-          <button type="button" className="pt-btn" onClick={() => onDone(resultRef.current)}>Continue</button>
+          <button type="button" className="pt-btn" onClick={() => onDone({
+            ...resultRef.current,
+            wait_after_finish_ms: Math.round(performance.now() - timesRef.current.finished),
+          })}>Continue</button>
         </div>
       </div>
     )
@@ -232,6 +306,7 @@ export default function PacedBreathing({ config, demoMode = false, onDone }) {
 
   return (
     <div className="pt-card">
+      {stage === 'warmup' && <p className="pt-muted">Trying it out: {plan.breaths} breaths</p>}
       <div className="pt-stage">
         <div className="pt-pacer" ref={pacerRef} />
         <div className="pt-cue" aria-live="polite">{cue}</div>

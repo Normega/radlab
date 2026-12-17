@@ -14,6 +14,8 @@ import WordProbeBox from './components/WordProbeBox';
 import SessionComplete from './components/SessionComplete';
 import ComprehensionCheck from '../../components/study/ComprehensionCheck';
 import { useComprehensionCheck } from '../../components/study/useComprehensionCheck';
+import { useScoreNorms } from '../norms/useScoreNorms';
+import { ranks } from '../norms/scoreNorms';
 
 export default function AptitudeSuite({
   session,
@@ -26,6 +28,7 @@ export default function AptitudeSuite({
   isSimMode = false,
   letterBoard: letterBoardProp,
   previewCheck = null,
+  scoreNorms: scoreNormsProp,
 }) {
   const db = supabaseClient ?? globalSupabase;
 
@@ -68,13 +71,25 @@ export default function AptitudeSuite({
   // there is no page to leave, and therefore no navigation event to log.
   const focusedTask     = useRef(null);
 
-  const anagram   = useAnagram();
-  const fluency   = useFluency();
-  const wordProbe = useWordProbe();
+  const anagramGame   = useAnagram();
+  const fluencyGame   = useFluency();
+  const wordProbeGame = useWordProbe();
+
+  // Real ranks (studies.score_norms, 2026-12-17): where a study names norms, each
+  // score is ranked against that earlier sample, and the overall score is the rank
+  // of the average. With none, the games' own curves and the plain average, as before.
+  const norms = useScoreNorms({ db, studyId, game: 'aptitude_suite', enabled: studyMode, preview: scoreNormsProp });
+  const ranked = norms
+    ? ranks(norms, { unscramble: anagramGame.score, category: fluencyGame.score, wordprobe: wordProbeGame.score })
+    : null;
+  const rankGroup = 'earlier participants';
+  const anagram   = ranked ? { ...anagramGame,   percentile: ranked.each.unscramble, rankGroup } : anagramGame;
+  const fluency   = ranked ? { ...fluencyGame,   percentile: ranked.each.category,   rankGroup } : fluencyGame;
+  const wordProbe = ranked ? { ...wordProbeGame, percentile: ranked.each.wordprobe,  rankGroup } : wordProbeGame;
 
   // Keep latest scores/percentiles in refs so handleExpire is never stale
   const scoresRef = useRef({ anagram, fluency, wordProbe });
-  scoresRef.current = { anagram, fluency, wordProbe };
+  scoresRef.current = { anagram, fluency, wordProbe, overall: ranked?.overall ?? null, normsKey: norms?.key ?? null };
 
   const userId = userIdProp ?? session?.user?.id ?? null;
 
@@ -127,7 +142,7 @@ export default function AptitudeSuite({
 
   // Returns null on success, or the error. onSessionComplete runs only once the
   // results are saved.
-  async function finaliseSession(anagramScore, anagramPct, fluencyScore, fluencyPct, wordprobeScore, wordprobePct) {
+  async function finaliseSession(anagramScore, anagramPct, fluencyScore, fluencyPct, wordprobeScore, wordprobePct, overallPct, normsKey) {
     const avg = (anagramPct + fluencyPct + wordprobePct) / 3;
     if (sessionIdRef.current) {
       const { data: updated, error } = await db
@@ -142,6 +157,8 @@ export default function AptitudeSuite({
           wordprobe_pct: wordprobePct,
           avg_pct: avg.toFixed(2),
           task_switch_count: taskSwitchCount.current,
+          // which norms the ranks came from, and the overall rank shown
+          ...(normsKey ? { overall_pct: overallPct, score_norms: normsKey } : {}),
         })
         .eq('id', sessionIdRef.current)
         .select('id');
@@ -158,6 +175,7 @@ export default function AptitudeSuite({
       wordprobe_score:  wordprobeScore,
       wordprobe_pct:    wordprobePct,
       avg_pct:          +avg.toFixed(2),
+      ...(normsKey ? { overall_pct: overallPct } : {}),
       task_switch_count: taskSwitchCount.current,
     });
     return null;
@@ -169,9 +187,9 @@ export default function AptitudeSuite({
     // Closes the final focus segment. Logged before finalise so the timeline is
     // complete even if the session update later fails.
     logEvent('aptitude_suite', 'game_end', null, null, null);
-    const { anagram: a, fluency: f, wordProbe: w } = scoresRef.current;
+    const { anagram: a, fluency: f, wordProbe: w, overall, normsKey } = scoresRef.current;
     // Frozen at expiry, so a retry saves exactly what the participant scored.
-    finalScoresRef.current = [a.score, a.percentile, f.score, f.percentile, w.score, w.percentile];
+    finalScoresRef.current = [a.score, a.percentile, f.score, f.percentile, w.score, w.percentile, overall, normsKey];
     saveResults();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -319,6 +337,7 @@ export default function AptitudeSuite({
           categoryLabel={fluency.categoryLabel}
           wordprobeScore={wordProbe.score} wordprobePct={wordProbe.percentile}
           taskSwitchCount={taskSwitchCount.current}
+          overallPct={ranked?.overall ?? null}
           saveStatus={db.isPreviewClient ? 'preview' : saving ? 'saving' : saveError ? 'failed' : 'saved'}
         />
         {saveError && <SaveRetryBanner message={saveError.message} busy={saving} onRetry={saveResults} />}
@@ -365,9 +384,9 @@ export default function AptitudeSuite({
             You have 8 minutes to work across three tasks. Keep going until the time runs
             out and manage your time: you can switch between tasks freely. This assessment
             measures the following skills that distinguish high cognitive performance: verbal
-            fluency, attention to detail, and mental flexibility. Each task scores you against
-            other participants — aim for the top 10%. Your overall score is the average of
-            your three percentile ranks.
+            fluency, attention to detail, and mental flexibility. {norms
+              ? 'Each task ranks you against people who did it in an earlier study. Aim for the top 10%. Your overall score ranks you on all three tasks together.'
+              : 'Each task scores you against other participants — aim for the top 10%. Your overall score is the average of your three percentile ranks.'}
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '2rem', textAlign: 'left' }}>
@@ -458,6 +477,7 @@ export default function AptitudeSuite({
           pct1={anagram.percentile}
           pct2={fluency.percentile}
           pct3={wordProbe.percentile}
+          overall={ranked?.overall ?? null}
         />
         <div style={{ width: '120px', display: 'flex', justifyContent: 'flex-end' }}>
           <SessionTimer secondsRemaining={timer.secondsRemaining} />

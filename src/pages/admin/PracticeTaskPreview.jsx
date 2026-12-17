@@ -14,7 +14,14 @@ import '../../components/study/practiceTask/practiceTask.css'
 // It is the real participant step in demoMode, so nothing is written, and at the
 // end it shows the record a participant's session would have saved.
 
-const SHORT = { breathing_seconds: 30 }
+// Study 4's settings (composable instrument 'breathing-or-reading'), repeated here
+// because the step reads no settings in demoMode.
+const STUDY4 = {
+  inhale_ms: 4000, exhale_ms: 5000, settle_ms: 3100, breathing_seconds: 237,
+  hold_practice_breaths: 2, hold_practice_pass: 70, hold_practice_tries: 3,
+  passage: 'how_mail_is_sorted', reading_min_seconds: 120,
+}
+const SHORT = { breathing_seconds: 30, reading_min_seconds: 10 }
 const DEVICES = [
   { k: 'detected', label: 'As this device', input: null },
   { k: 'computer', label: 'As a computer',  input: 'key' },
@@ -43,7 +50,7 @@ export default function PracticeTaskPreview() {
             <button type="button" className="pt-btn-quiet" aria-pressed={arm === 'reading'} onClick={() => pick('reading')}>Reading task</button>
             <label className="pt-muted" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <input type="checkbox" checked={short} onChange={e => { setShort(e.target.checked); setRun(r => r + 1) }} />
-              Short breathing practice (30 seconds, preview only; the study runs 4 minutes)
+              Short version, preview only: 30 seconds of breathing, and 10 seconds before the reading button opens (the study uses 4 minutes and 2 minutes)
             </label>
             <label className="pt-muted" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <input type="checkbox" checked={hold} onChange={e => { setHold(e.target.checked); setRun(r => r + 1) }} />
@@ -67,6 +74,7 @@ export default function PracticeTaskPreview() {
           demoMode
           previewArm={arm}
           previewConfig={{
+            ...STUDY4,
             ...(short ? SHORT : {}),
             hold_to_inhale: hold,
             ...(DEVICES.find(d => d.k === device)?.input ? { hold_input: DEVICES.find(d => d.k === device).input } : {}),

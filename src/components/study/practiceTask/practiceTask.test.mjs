@@ -8,6 +8,7 @@ import { breathAt, BREATH_DEFAULTS } from './breathTiming.js'
 import { createAwayTracker } from './awayTracker.js'
 import { PASSAGES } from './readingPassages.js'
 import { holdSummary } from './breathHold.js'
+import { holdPracticeConfig, holdPracticeOutcome, holdPracticePlan } from './holdPractice.js'
 
 let pass = 0, fail = 0
 function check(name, cond) {
@@ -69,6 +70,34 @@ check('natural meets the end points', near(breathAt(6500).scale, 1) && near(outA
   check('eight paragraphs and three questions', p.paragraphs.length === 8 && p.questions.length === 3)
   check('every question has four options and a valid key', p.questions.every(q => q.o.length === 4 && q.o[q.correct] !== undefined))
   check('keys match section 2c', p.questions.map(q => q.correct).join() === '0,1,1')
+}
+
+{
+  const p = PASSAGES.how_mail_is_sorted
+  const words = p.paragraphs.join(' ').split(/\s+/).length
+  check(`the 4-minute passage is 4 minutes at 238 words a minute (${words} words)`, Math.abs(words / 238 - 4) < 0.25)
+  check('it has three questions with four options and a valid key', p.questions.length === 3 && p.questions.every(q => q.o.length === 4 && q.o[q.correct] !== undefined))
+  check('its right answers are not in one place or the longest by far', new Set(p.questions.map(q => q.correct)).size === 3 &&
+    p.questions.every(q => q.o[q.correct].length <= Math.max(...q.o.filter((_, i) => i !== q.correct).map(o => o.length)) + 5))
+}
+
+// ── 3a. Practice breaths before the 4 minutes ──────────────────────────────────
+{
+  const S4 = { inhale_ms: 4000, exhale_ms: 5000, settle_ms: 3100, breathing_seconds: 237, hold_to_inhale: true, hold_practice_breaths: 2 }
+  const plan = holdPracticePlan(S4)
+  check('off without the setting or without the hold check', holdPracticePlan({ hold_to_inhale: true }) === null && holdPracticePlan({ hold_practice_breaths: 2 }) === null)
+  check('two breaths, above 70, three tries', plan.breaths === 2 && plan.pass === 70 && plan.tries === 3)
+  const run = holdPracticeConfig(S4, plan), end = run.breathing_seconds * 1000
+  check('a try is the settle and two whole breaths', end === 21100 && breathAt(end - 1, run).cycle === 2 && breathAt(end, run).done)
+  const ins = [3100, 12100]
+  const score = presses => holdSummary(presses, S4, end)
+  const out = presses => holdPracticeOutcome(score(presses), plan)
+  check('scored over both breaths only', score([]).breaths === 2)
+  check('in time passes, with a lag of 0.8 s on each side too', out(ins.map(s => ({ down: s, up: s + 4000 }))) === 'good' && out(ins.map(s => ({ down: s + 800, up: s + 4800 }))) === 'good')
+  check('never pressing and holding throughout do not pass', out([]) === 'none' && out([{ down: 0, up: end }]) === 'through')
+  check('tapping is too little', out(ins.map(s => ({ down: s, up: s + 400 }))) === 'little')
+  check('holding on the out-breath is out of step', out(ins.map(s => ({ down: s + 4000, up: s + 9000 }))) === 'out_of_step')
+  check('exactly 70 is not above 70', holdPracticeOutcome({ balanced_pct: 70, presses: 2, inhale_held_pct: 50, exhale_held_pct: 10 }, plan) === 'little')
 }
 
 // ── 4. The hold-while-breathing-in check ───────────────────────────────────────

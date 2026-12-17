@@ -21,6 +21,17 @@ import { POOL_STUDY_WELCOME } from '../games/BcatThreshold/texts.js'
 export const WELCOME_PAGES = Object.freeze({
   // The BCAT two-part study for the participant pool ("Sensory Attention Study"; Norm, 2026-12-03)
   bcat_pool: Object.freeze({ ...POOL_STUDY_WELCOME, deviceCheck: true }),
+  // Sandy Study 4 (2026-12-17): computers only, because the hold check uses the spacebar and the word and colouring
+  // tasks need a keyboard and a full-size screen
+  study4: Object.freeze({
+    heading: 'Welcome to the study',
+    paragraphs: Object.freeze([
+      'This study takes about 55 minutes and is done in one sitting.',
+      'You need a desktop or laptop computer with a physical keyboard. It cannot be done on a phone or tablet.',
+      'Please find a quiet place where you will not be interrupted, and close other programs and tabs.',
+    ]),
+    deviceCheck: true,
+  }),
 })
 
 /**

@@ -45,7 +45,7 @@ export default function FluencyBox({ hook, onInteract, disabled }) {
       gap: '1rem',
       minWidth: 0,
     }}>
-      <PercentileGauge value={percentile} label="Word Storm" />
+      <PercentileGauge value={percentile} label="Word Storm" group={hook.rankGroup} />
 
       <div style={{
         fontFamily: "'Space Mono', monospace",

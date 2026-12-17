@@ -21,6 +21,7 @@ import { processAdherenceWithdrawal } from '../_shared/processAdherenceWithdrawa
 import { todayInLabTz } from '../_shared/labDate.ts'
 import { isPlaceholderExternalId, normalizeExternalId } from '../_shared/externalIdGuard.ts'
 import { surrogateFor } from '../_shared/externalIdentity.ts'
+import { PRIOR_STUDY_MESSAGE, tookPriorStudy } from '../_shared/priorStudy.ts'
 import { issueLink } from '../_shared/issueLink.ts'
 import { enterSingleShotStudy, ALREADY_COMPLETED } from '../_shared/singleShotEntry.ts'
 import { accountForJoin, enrollForJoin } from '../_shared/joinRace.ts'
@@ -208,7 +209,7 @@ Deno.serve(async (req) => {
     // 1. Verify the study exists and permits external enrollment from this source.
     const { data: study, error: studyErr } = await admin
       .from('studies')
-      .select('id, active, allow_external_enrollment, external_enrollment_source, design_graph, exclusion_group, separate_external_identity')
+      .select('id, active, allow_external_enrollment, external_enrollment_source, design_graph, exclusion_group, separate_external_identity, excludes_study_ids')
       .eq('id', study_id)
       .single()
 
@@ -238,6 +239,7 @@ Deno.serve(async (req) => {
     //     every log line see only the surrogate. A lookup error refuses the join
     //     rather than fall back to storing the id. Exclusion groups match on
     //     external_id, so they cannot span separate-identity studies.
+    const platform_id = external_id   // for the earlier-study check only, never written
     if (study.separate_external_identity) {
       const surrogate = await surrogateFor(admin, study_id, external_id)
       if (!surrogate) return json({ error: 'Enrollment failed. Please contact the study team.' }, 500)
@@ -367,6 +369,17 @@ Deno.serve(async (req) => {
 
       // Existing enrollment but link expired — fall through to create a new link.
     } else {
+      // 2. Earlier studies that keep someone out of this one for good
+      //    (_shared/priorStudy.ts). New joiners only, after the lookup limit.
+      //    The database function also drops the identity row 1a just made, so a
+      //    refused person leaves nothing behind.
+      const prior = await tookPriorStudy(admin, study.excludes_study_ids, study_id, platform_id)
+      if (prior === 'unknown') return json({ error: 'Enrollment failed. Please try again in a moment, or contact the study team.' }, 500)
+      if (prior === 'yes') {
+        console.log(`auto-enroll: refused a ${source} joiner for study ${study_id}: took an excluded study`)
+        return json({ error: PRIOR_STUDY_MESSAGE }, 403)
+      }
+
       // 2a. Exclusion group — NEW enrollments only. Checked before the rate
       //     limiter and before anything is created, so a refused participant
       //     leaves no account, enrollment or schedule behind. Someone already

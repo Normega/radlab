@@ -20,11 +20,13 @@ import { validConfig } from '../components/study/useComprehensionCheck'
 // study when its session belongs to exactly one. With no ?study=, the preview
 // uses the one active study that sets anything for this game, if there is
 // exactly one (Study 4 for the Aptitude Suite); ?study=none plays the defaults.
+// ?norms=<key> ranks scores against those norms (src/games/norms) whatever the study sets.
 
 // The study settings each game reads
 function studySetsGame(study, slug) {
   return !!study.comprehension_checks?.[slug] ||
-    (slug === 'aptitude_suite' && study.wordprobe_letter_board === true)
+    (slug === 'aptitude_suite' && study.wordprobe_letter_board === true) ||
+    (['aptitude_suite', 'color_max'].includes(slug) && !!study.score_norms)
 }
 
 function useStudySettings(slug, requested) {
@@ -36,7 +38,10 @@ function useStudySettings(slug, requested) {
   useEffect(() => {
     if (!slug) return
     let live = true
-    supabase.from('studies').select('id, name, active, wordprobe_letter_board, comprehension_checks').order('name')
+    const read = cols => supabase.from('studies').select(cols).order('name')
+    const COLS = 'id, name, active, wordprobe_letter_board, comprehension_checks'
+    // 42703: studies.score_norms is not on this database yet (20261217_study4_prelaunch.sql)
+    read(`${COLS}, score_norms`).then(r => r.error?.code === '42703' ? read(COLS) : r)
       .then(({ data, error }) => {
         if (!live) return
         if (error) { setListProblem('Study settings could not be read.'); setStudies([]); return }
@@ -59,7 +64,7 @@ function useStudySettings(slug, requested) {
     if (!st) { setSettings(null); return }
     let live = true
     const checkSlug = st.comprehension_checks?.[slug]
-    const base = { id: st.id, name: st.name, letterBoard: st.wordprobe_letter_board === true, check: null }
+    const base = { id: st.id, name: st.name, letterBoard: st.wordprobe_letter_board === true, scoreNorms: st.score_norms ?? null, check: null }
     if (!checkSlug) { setSettings(base); return }
     supabase.from('composable_instruments').select('id, slug, type, config').eq('slug', checkSlug).maybeSingle()
       .then(({ data, error }) => {
@@ -143,6 +148,7 @@ export default function TaskPreview() {
       name={taskInfo(link.game_slug).name}
       quickDemo={!!link.quick_demo}
       study={settings}
+      scoreNorms={slug ? params.get('norms') : null}
       controls={slug ? <StudyChooser studies={studies} studyId={studyId} onChange={chooseStudy} problem={problem} /> : null}
     />
   )

@@ -22,10 +22,11 @@ const GAMES = {
 }
 
 // The lab's preview can also play a game with one study's settings (TaskPreview.jsx
-// reads them and renders the chooser as `controls`): Word Probe's letter board, and
+// reads them and renders the chooser as `controls`): Word Probe's letter board, the
+// norms its ranks come from (src/games/norms), and
 // the study's comprehension check on the start screen. The check runs but is never
 // saved; see useComprehensionCheck's `preview`.
-export default function TaskPreviewPlayer({ slug, name, quickDemo = false, controls = null, study = null }) {
+export default function TaskPreviewPlayer({ slug, name, quickDemo = false, controls = null, study = null, scoreNorms = null }) {
   const client = useMemo(() => makePreviewClient(), [])
   const Game = GAMES[slug]
 
@@ -58,6 +59,7 @@ export default function TaskPreviewPlayer({ slug, name, quickDemo = false, contr
           userId={PREVIEW_ROW_ID}
           letterBoard={study ? study.letterBoard : undefined}
           previewCheck={study?.check ?? null}
+          scoreNorms={scoreNorms ?? study?.scoreNorms ?? null}
         />
       </Suspense>
     </div>

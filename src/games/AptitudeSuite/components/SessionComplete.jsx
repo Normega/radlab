@@ -15,6 +15,7 @@ export default function SessionComplete({
   fluencyScore, fluencyPct, categoryLabel,
   wordprobeScore, wordprobePct,
   saveStatus,
+  overallPct = null,
 }) {
 
   return (
@@ -47,7 +48,7 @@ export default function SessionComplete({
       </p>
 
       <div style={{ marginBottom: '2rem' }}>
-        <GlobalAverage pct1={anagramPct} pct2={fluencyPct} pct3={wordprobePct} />
+        <GlobalAverage pct1={anagramPct} pct2={fluencyPct} pct3={wordprobePct} overall={overallPct} />
       </div>
 
       <div style={{
@@ -73,7 +74,7 @@ export default function SessionComplete({
             alignItems: 'center',
             gap: '0.5rem',
           }}>
-            <PercentileGauge value={pct} size={100} />
+            <PercentileGauge value={pct} size={100} group={overallPct === null ? undefined : 'earlier participants'} />
             <div style={{
               fontFamily: "'Space Mono', monospace",
               fontSize: '18px',

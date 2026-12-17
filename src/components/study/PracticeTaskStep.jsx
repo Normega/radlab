@@ -27,6 +27,9 @@ import './practiceTask/practiceTask.css'
  *                        check (breathHold.js): the spacebar on a computer, a
  *                        button on a phone or tablet (detected, recorded as hold.mode)
  *     hold_input         'key' or 'touch': skip the detection (the preview uses it)
+ *     hold_practice_breaths  hold_practice_pass  hold_practice_tries
+ *                        practice breaths before the 4 minutes (holdPractice.js); off by default
+ *     reading_min_seconds  visible seconds before "I have finished reading" can be pressed (0)
  *     passage            reading passage key           (default 'mail_sorting_centre')
  *
  * Saved as ONE instrument_responses row (instrument type 'practice_task',

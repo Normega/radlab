@@ -26,12 +26,12 @@ export const GAME_OUTPUTS = {
     'anagram_score', 'anagram_pct',
     'fluency_score', 'fluency_pct',
     'wordprobe_score', 'wordprobe_pct',
-    'avg_pct', 'task_switch_count',
+    'avg_pct', 'overall_pct', 'task_switch_count',   // overall_pct only where the study sets score_norms
   ],
   word_max:  ['total_score', 'sets_completed', 'duration_ms'],
   // redemption_score isn't in ColorMax's own onSessionComplete payload — SessionEntry
   // derives it as aptitude_suite.avg_pct + color_max.avg_pct once both steps have run.
-  color_max: ['avg_coverage', 'avg_precision', 'avg_pct', 'redemption_score', 'images_attempted', 'total_secs'],
+  color_max: ['avg_coverage', 'avg_precision', 'avg_pct', 'overall_pct', 'redemption_score', 'images_attempted', 'total_secs'],
   pond_watch: [],    // metrics land in pond_watch_results (nested payload, not flat step outputs)
   still_water: [],   // reports no outputs
   breath_belt: [],   // physio data lands in belt_sessions, not step outputs

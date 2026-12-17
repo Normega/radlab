@@ -127,7 +127,7 @@ export default function WordProbeBox({ hook, onInteract, disabled, letterBoard =
     }}>
       {showReveal && <RevealAnswer word={revealWord} solved={roundSolved} />}
 
-      <PercentileGauge value={percentile} label="Word Probe" />
+      <PercentileGauge value={percentile} label="Word Probe" group={hook.rankGroup} />
 
       <div style={{
         fontFamily: "'Space Mono', monospace",

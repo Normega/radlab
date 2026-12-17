@@ -2,6 +2,8 @@ import { useState, useRef, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { DEMO_SECS, isDemoMode } from '../../lib/demoMode'
 import { COLORS, W, H, drawPage } from './drawings'
+import { useScoreNorms } from '../norms/useScoreNorms'
+import { ranks } from '../norms/scoreNorms'
 import { COVERAGE_MIDPOINT, COVERAGE_K, PRECISION_MIDPOINT, PRECISION_K, logisticPercentile } from './constants'
 import SaveRetryBanner from '../../components/study/SaveRetryBanner'
 import ComprehensionCheck from '../../components/study/ComprehensionCheck'
@@ -95,7 +97,7 @@ function mmss(secs) {
 }
 
 // ── ColorMax ───────────────────────────────────────────────────────────────
-export default function ColorMax({ session, studyMode = false, userId: userIdProp = null, onSessionComplete = null, supabaseClient: supabaseClientProp = null, studyId = null, scheduleId = null, isSimMode = false, previewCheck = null }) {
+export default function ColorMax({ session, studyMode = false, userId: userIdProp = null, onSessionComplete = null, supabaseClient: supabaseClientProp = null, studyId = null, scheduleId = null, isSimMode = false, previewCheck = null, scoreNorms: scoreNormsProp }) {
   const db = supabaseClientProp ?? supabase
   // The study's comprehension check, if it set one (studies.comprehension_checks):
   // Start stays disabled until every question is answered correctly.
@@ -103,6 +105,11 @@ export default function ColorMax({ session, studyMode = false, userId: userIdPro
     db, studyId, userId: userIdProp ?? session?.user?.id ?? null, scheduleId, game: 'color_max',
     enabled: studyMode && !isSimMode, preview: previewCheck,
   })
+  // Real ranks (studies.score_norms, 2026-12-17). In a ref: handleEnd runs from the
+  // countdown's closure, which is made before the setting may have loaded.
+  const norms = useScoreNorms({ db, studyId, game: 'color_max', enabled: studyMode, preview: scoreNormsProp })
+  const normsRef = useRef(null)
+  normsRef.current = norms
   // Admin quick-demo (?demo=1) shortens the session; never honored in studies
   const totalSecs = !studyMode && isDemoMode() ? DEMO_SECS : TOTAL_SECS
   // ── React state (drives re-renders) ─────────────────────────────────────
@@ -376,8 +383,10 @@ export default function ColorMax({ session, studyMode = false, userId: userIdPro
       : 0
     const imagesAttempted = scores.filter(r => r.cov > 0).length
 
-    const coveragePct  = logisticPercentile(avgCoverage,  COVERAGE_MIDPOINT,  COVERAGE_K)
-    const precisionPct = logisticPercentile(avgPrecision, PRECISION_MIDPOINT, PRECISION_K)
+    const n = normsRef.current
+    const ranked = n ? ranks(n, { coverage: avgCoverage, precision: avgPrecision }) : null
+    const coveragePct  = ranked?.each.coverage  ?? logisticPercentile(avgCoverage,  COVERAGE_MIDPOINT,  COVERAGE_K)
+    const precisionPct = ranked?.each.precision ?? logisticPercentile(avgPrecision, PRECISION_MIDPOINT, PRECISION_K)
     const avgPct        = +((coveragePct + precisionPct) / 2).toFixed(2)
 
     const results = {
@@ -385,6 +394,7 @@ export default function ColorMax({ session, studyMode = false, userId: userIdPro
       avgCoverage,
       avgPrecision,
       avgPct,
+      ...(n ? { coveragePct, precisionPct, overallPct: ranked.overall, scoreNorms: n.key } : {}),
       imagesAttempted,
       toolTime:       { ...toolTimeRef.current },
       toolTimeByPage: toolTimeByPgRef.current.map(t => ({ ...t })),
@@ -407,7 +417,10 @@ export default function ColorMax({ session, studyMode = false, userId: userIdPro
     if (sessionIdRef.current && results) {
       const { data: updated, error } = await db
         .from('aptitude_sessions')
-        .update({ session_end: new Date().toISOString(), results, avg_pct: results.avgPct })
+        .update({
+          session_end: new Date().toISOString(), results, avg_pct: results.avgPct,
+          ...(results.scoreNorms ? { overall_pct: results.overallPct, score_norms: results.scoreNorms } : {}),
+        })
         .eq('id', sessionIdRef.current)
         .select('id')
       if (error || !updated?.length) {
@@ -610,7 +623,7 @@ export default function ColorMax({ session, studyMode = false, userId: userIdPro
                   <div className="cm-stat-lbl">Precision</div>
                 </div>
                 <div className="cm-stat">
-                  <div className="cm-stat-val">{r.avgPct}%</div>
+                  <div className="cm-stat-val">{r.overallPct ?? r.avgPct}%</div>
                   <div className="cm-stat-lbl">Percentile</div>
                 </div>
                 <div className="cm-stat">
@@ -618,6 +631,10 @@ export default function ColorMax({ session, studyMode = false, userId: userIdPro
                   <div className="cm-stat-lbl">Images</div>
                 </div>
               </div>
+
+              {r.scoreNorms && (
+                <p className="cm-results-sub">You did better than {r.overallPct}% of people who did this task in an earlier study.</p>
+              )}
 
               <div className="cm-breakdown-header">
                 <span className="cm-breakdown-section-title">Per image</span>
@@ -645,7 +662,7 @@ export default function ColorMax({ session, studyMode = false, userId: userIdPro
 
               {saveError && <SaveRetryBanner message={saveError.message} busy={saving} onRetry={saveResults} />}
               {onSessionComplete && (
-                <button className="cm-start-btn" disabled={saving || !!saveError} onClick={() => onSessionComplete({ avg_coverage: r.avgCoverage, avg_precision: r.avgPrecision, avg_pct: r.avgPct, images_attempted: r.imagesAttempted, total_secs: r.totalSecs })}>
+                <button className="cm-start-btn" disabled={saving || !!saveError} onClick={() => onSessionComplete({ avg_coverage: r.avgCoverage, avg_precision: r.avgPrecision, avg_pct: r.avgPct, ...(r.scoreNorms ? { overall_pct: r.overallPct } : {}), images_attempted: r.imagesAttempted, total_secs: r.totalSecs })}>
                   Continue
                 </button>
               )}

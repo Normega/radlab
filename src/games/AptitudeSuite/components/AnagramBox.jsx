@@ -40,7 +40,7 @@ export default function AnagramBox({ hook, onInteract, disabled }) {
       gap: '1rem',
       minWidth: 0,
     }}>
-      <PercentileGauge value={percentile} label="Unscramble" />
+      <PercentileGauge value={percentile} label="Unscramble" group={hook.rankGroup} />
 
       <div style={{
         fontFamily: "'Space Mono', monospace",
