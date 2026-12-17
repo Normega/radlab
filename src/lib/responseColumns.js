@@ -105,6 +105,19 @@ export function repeatedVasScalesFromRows(rows, { scaleOf, phaseOf }) {
   return out
 }
 
+// Questionnaire slugs (sliders included) answered at more than one step of a
+// single session, read off the responses themselves. The step log names a slider
+// only when it is its own step; a slider inside a rating bundle is logged as
+// `vas_pkg_<bundle>`, so the log alone never marked it repeated and its ratings
+// fell back to `_r2`..`_r7` in the order answered (Sandy Study 4, found 2026-12-17:
+// its stress, calm and emotionality ratings). Same rules as
+// repeatedVasScalesFromRows: distinct recorded steps within one schedule row,
+// decided per study.
+export function repeatedQuestionnairesFromRows(rows) {
+  const keys = repeatedVasScalesFromRows(rows, { scaleOf: r => r.questionnaire_slug, phaseOf: () => '' })
+  return new Set([...keys].map(k => k.slice(0, k.indexOf('\u0000'))))
+}
+
 // The phase a package's ratings belong to, read off its slug (WP-L1).
 export const vasPhaseOf = packageSlug => {
   const pkg = String(packageSlug ?? '')

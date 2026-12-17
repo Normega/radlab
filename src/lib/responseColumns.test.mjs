@@ -16,7 +16,7 @@
 // pinned by 20260910_dedupe_by_step_index.sql.
 
 import { repeatedSubcatsFromSteps, administrationSuffix, vasRepeats, vasCellValue,
-  repeatedVasScalesFromRows, vasPhaseOf, usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
+  repeatedVasScalesFromRows, repeatedQuestionnairesFromRows, vasPhaseOf, usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -172,6 +172,28 @@ check('vasRepeats tolerates a missing set', !vasRepeats(null, 'calm', 'pre_ratin
   check('the same step logged twice is one administration', !rep.has('focus\u0000'))
   check('vasPhaseOf reads pre / post / none off the package slug',
     vasPhaseOf('x_pre_y') === '_pre' && vasPhaseOf('post') === '_post' && vasPhaseOf(null) === '')
+}
+
+// ── Sliders inside rating bundles (Sandy Study 4, 2026-12-17) ─────────────────
+// The step log says `vas_pkg_s4_ratings`, never `slider_stress_slider`, so the
+// log rule missed them and they exported as _r2.._r7 in the order answered.
+{
+  const q = (schedule_id, questionnaire_slug, step_index) => ({ schedule_id, questionnaire_slug, step_index })
+  const rep = repeatedQuestionnairesFromRows([
+    q('sch1', 'slider_stress_slider', 4), q('sch1', 'slider_stress_slider', 8), q('sch1', 'slider_stress_slider', 11),
+    q('sch2', 'slider_stress_slider', 4),
+    q('sch1', 'slider_attention_on_task', 12),
+    q('sch1', 'aps-r', 0), q('sch1', 'aps-r', 0),
+    q('day1', 'gad7', 3), q('day14', 'gad7', 5),
+    q('sch1', 'legacy', null), q('sch1', 'legacy', null),
+  ])
+  check('a bundled slider answered at three steps is repeated', rep.has('slider_stress_slider'))
+  check('a slider asked once is not repeated', !rep.has('slider_attention_on_task'))
+  check('a questionnaire re-answered at the same step is not repeated', !rep.has('aps-r'))
+  check('the same form in separate sessions is not repeated (Liliana names unchanged)', !rep.has('gad7'))
+  check('responses without a step never make a form repeated', !rep.has('legacy'))
+  check('no rows, no repeats', repeatedQuestionnairesFromRows(undefined).size === 0)
+  check('T2 stress is named by its step', administrationSuffix({ repeats: rep.has('slider_stress_slider'), stepIndex: 11, ordinal: 3 }) === '_s11')
 }
 
 // ── A declined rating (20261013_rating_prefer_not_to_answer) ─────────────────

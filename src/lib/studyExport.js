@@ -25,7 +25,7 @@
 
 import { supabase } from './supabase'
 import { repeatedSubcatsFromSteps, administrationSuffix, vasRepeats, vasCellValue,
-  repeatedVasScalesFromRows, vasPhaseOf, usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
+  repeatedVasScalesFromRows, repeatedQuestionnairesFromRows, vasPhaseOf, usesFullIdColumns, questionnaireItemSuffix, questionnairePositionSuffix } from './responseColumns.js'
 import { splitResubmissions, createRepeatNamer, putCell } from './exportIntegrity.js'
 import { instrumentColumns } from './instrumentColumns'
 import { CREDIT_ONLY, partitionCreditOnly, scheduleIdsForEnrollments, dropExcludedRows } from './creditOnlyExport.js'
@@ -790,6 +790,10 @@ function questionnaireWideByProfile(qRows, ctx, tools) {
     timeOf:    r => new Date(r.received_at ?? r.completed_at ?? 0).getTime(),
   })
   noteOmitted(tools, 'questionnaire_responses', omitted, r => r.user_id)
+  // Sliders inside rating bundles never appear in the step log under their own
+  // name, so repeats are also read off this study's responses.
+  const repeatedSlugs = repeatedQuestionnairesFromRows(
+    rows.filter(r => r.schedule_id && ctx?.scheduleById?.get(r.schedule_id)))
   const byProfile = {}
   const occ = {}
   for (const r of rows) {
@@ -825,7 +829,7 @@ function questionnaireWideByProfile(qRows, ctx, tools) {
     // the same protocol point for every participant; where no step was recorded
     // the marker is explicitly non-committal rather than a plausible guess.
     const stepSuffix = administrationSuffix({
-      repeats:   ctx?.repeatedSubcats?.has(slug) ?? false,
+      repeats:   (ctx?.repeatedSubcats?.has(slug) ?? false) || repeatedSlugs.has(slug),
       stepIndex: r.step_index,
       ordinal:   n,
     })
