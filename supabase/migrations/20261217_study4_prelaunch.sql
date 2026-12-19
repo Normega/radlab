@@ -1,4 +1,4 @@
--- NOT YET APPLIED. Sandy Study 4, before recruitment (Norm and Sandy, 2026-12-17). Schema only: no study row is
+-- APPLIED 2026-12-19. Sandy Study 4, before recruitment (Norm and Sandy, 2026-12-17). Schema only: no study row is
 -- changed here, so every study behaves as before until its own columns are set.
 --
 --   1. studies.score_norms: which earlier sample the Aptitude Suite and ColourMax rank scores against
