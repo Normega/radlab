@@ -59,6 +59,9 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 @media(hover:hover){#pad small{display:block}}
 #pad button.down{transform:translateY(5px);box-shadow:0 1px 0 var(--ink)}
 #pad button.next{border-color:#fff;box-shadow:0 6px 0 var(--ink),0 0 0 3px #fff}
+#pad button{position:relative}
+#pad button.hint::after{content:'Now';position:absolute;top:-16px;left:50%;transform:translateX(-50%);background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:8px;padding:0 9px;font-size:14px;line-height:22px}
+#pad button.hint{border-color:#fff}
 #pad button.worn{background:#4d3b38}
 #pad.dull button{background:#56686e}
 #pad.dull button.order{background:#e2fbff}
@@ -112,7 +115,7 @@ const PH={
   groundswell:{n:'Groundswell',s:['stomp','stomp','step','stomp'],d:'A huge shockwave. Right after Corkscrew, it becomes The Drop.'},
   lasso:{n:'Lasso',s:['reach','reach','spin','reach'],d:'Strikes the five nearest targets. Great against Loops.'},
   mirror:{n:'Mirror',s:['step','reach','reach','step'],d:'Flips you across the floor and freezes everything near you.',secret:1},
-  freestyle:{n:'Freestyle',s:null,d:'Any four different moves, in an order you have not used yet. Restores one Clarity.',secret:1}
+  freestyle:{n:'Freestyle',s:null,d:'Any four different moves, in an order you have not used yet. Restores one health.'}
 };
 const UP={
   boots:{n:'Heavy boots',d:'Stomp reaches further.'},
@@ -121,21 +124,38 @@ const UP={
   breath:{n:'Deep breath',d:'One more Clarity, and restore two now.'}
 };
 const WAVES=[null,
-  {n:'Pings',bars:8,mite:13,loop:0,sides:0},
-  {n:'Reminders',bars:11,mite:28,loop:2,sides:1},
-  {n:'Overtime',bars:13,mite:46,loop:6,sides:1,burst:1},
-  {n:'Performance review',bars:14,mite:66,loop:10,sides:1,burst:1},
-  {n:'Total compliance',bars:15,mite:88,loop:14,sides:1,burst:1}];
+  {n:'Pings',bars:8,mite:9,loop:0,sides:0},
+  {n:'Reminders',bars:11,mite:20,loop:1,sides:1},
+  {n:'Overtime',bars:13,mite:32,loop:4,sides:1,burst:1},
+  {n:'Performance review',bars:14,mite:46,loop:7,sides:1,burst:1},
+  {n:'Total compliance',bars:15,mite:62,loop:10,sides:1,burst:1}];
 const CODA=32,CROWD=12;
+// Opening lessons, far to near. The enemy stops at distance d and waits until the right move is used; nothing can hurt you.
+const LESSONS=[{m:'reach',d:3.5,t:'Far away? Reach',s:'It hits anything outside the orange ring'},
+  {m:'spin',d:2.2,t:'Between the rings? Spin',s:'It misses anything right beside you'},
+  {m:'stomp',d:1.25,t:'Right beside you? Stomp',s:'It also pushes them back'},
+  {m:'step',d:.95,t:'About to be hit? Step',s:'It dodges for one beat'}];
 class Sim{
   constructor(){this.x=0;this.y=0;this.foot=1;this.max=5;this.hp=5;this.foes=[];this.buf=[];this.rests=0;this.known=['twostep'];this.found=[];this.ups=[];
     this.phase='title';this.wave=0;this.wb=0;this.acted=false;this.dodge=false;this.run=0;this.inv=0;this.last=null;this.recent=[];this.rep=0;this.lastM=null;this.pat=[];this.since=99;this.orders=[];this.fsWait=0;
-    this.queue=[];this.ev=[];this.bonus=0;this.id=0;this.freed=0;this.obeyed=0;
+    this.queue=[];this.ev=[];this.bonus=0;this.id=0;this.freed=0;this.obeyed=0;this.lesson=-1;this.taught=false;this.ready=false;
     this.st={moves:0,on:0,phrases:0,drops:0,hurt:0,uniq:{}}}
   emit(t,o){this.ev.push(Object.assign({t},o))}
   dist(f){return Math.hypot(f.x-this.x,f.y-this.y)}
   begin(){this.phase='shift';this.wb=0;this.foes=[];this.emit('shift')}
-  startWave(n){this.wave=n;this.phase='wave';this.wb=-8;this.foes=[];this.buf=[];this.pat=[];this.rep=0;this.lastM=null;this.queue=this.plan(WAVES[n]);this.inv=0;this.emit('wave',{n})}
+  startWave(n){this.wave=n;this.phase='wave';this.wb=-8;this.foes=[];this.buf=[];this.pat=[];this.rep=0;this.lastM=null;this.queue=this.plan(WAVES[n]);this.inv=0;this.ready=false;this.lesson=n==1&&!this.taught?0:-1;this.lw=4;this.told=-1;if(this.lesson<0)this.emit('wave',{n})}
+  teach(){const L=LESSONS[this.lesson];if(this.lw-->0)return;
+    if(this.told!=this.lesson){this.told=this.lesson;this.emit('lesson',{title:L.t,s:L.s})}
+    const f=this.foes[0];if(!f){const n=this.spawn('mite',0);const sd=this.x>0?-1:1;n.x=n.px=this.x+4*sd;n.y=n.py=this.y-3;this.ready=false;return}
+    f.px=f.x;f.py=f.y;f.moved=0;const d=this.dist(f),gap=d-L.d;if(Math.abs(gap)>.05){const g=Math.min(1,Math.abs(gap))*Math.sign(gap)/(d||1);f.x+=(this.x-f.x)*g;f.y+=(this.y-f.y)*g;f.moved=1}
+    this.ready=Math.abs(this.dist(f)-L.d)<.06}
+  passed(){for(const f of this.foes)this.emit('kill',{x:f.x,y:f.y,k:f.k});this.foes=[];this.ready=false;this.lw=1;
+    if(++this.lesson==LESSONS.length){this.lesson=-1;this.taught=true;this.wb=-8;this.buf=[];this.pat=[];this.rep=0;this.lastM=null;this.emit('taught')}}
+  // The single move that best fits the nearest threat. Lit on the buttons through wave 1
+  suggest(){if(this.lesson>=0)return this.ready?LESSONS[this.lesson].m:null;if(this.phase!='wave'||this.wave!=1)return null;
+    const ds=this.foes.map(f=>this.dist(f)),ok=m=>this.worn(m)==1;
+    if(ds.some(d=>d<=this.stompR)){if(ok('stomp'))return'stomp';if(ds.some(d=>d<=1.02))return'step'}
+    if(ds.some(d=>d>=1.4&&d<=this.spinR)&&ok('spin'))return'spin';return ds.some(d=>d>=1.5&&d<6)&&ok('reach')?'reach':null}
   plan(w){const q=[],N=w.bars*4;
     for(let i=0;i<w.mite;i++){let b=i/w.mite*N;if(w.burst)b=b*.55+Math.floor(b/8)*8*.45;q.push({b:Math.floor(b),k:'mite'})}
     for(let i=0;i<w.loop;i++)q.push({b:Math.floor((i+.7)/w.loop*N*.95),k:'loop'});
@@ -153,14 +173,17 @@ class Sim{
   get spinR(){return 2.6+(this.ups.includes('arms')?.7:0)}
   // It learns single moves too. Third of the same move in a row: weak; after that: nothing.
   // Six moves using only two buttons: weak; eight: nothing. A move you have not used lately is always fresh. A finished routine clears it.
-  worn(m){if(this.phase!='wave')return 1;const n=m!=this.lastM?0:this.rep,two=k=>this.pat.length>=k&&this.pat.slice(-k).includes(m)&&new Set([...this.pat.slice(-k),m]).size<3;
+  worn(m){if(this.phase!='wave'||this.lesson>=0)return 1;const n=m!=this.lastM?0:this.rep,two=k=>this.pat.length>=k&&this.pat.slice(-k).includes(m)&&new Set([...this.pat.slice(-k),m]).size<3;
     return n>2||two(7)?0:n==2||two(5)?.35:1}
   // The virus learns: a routine is stale until you finish others (one other in waves 2-3, two from wave 4)
   stale(k){const n=this.phase!='wave'?0:this.wave<2?0:this.wave<4?1:2;return this.recent.slice(0,n).includes(k)}
   // Which moves would continue a known routine right now: {move:[routine ids]}
-  live(){const o={};for(const k of this.seen()){const s=PH[k].s;if(!s)continue;const n=this.prog(k);if(n)(o[s[n]]=o[s[n]]||[]).push({k,n})}return o}
+  live(){const o={};if(this.mix()==3){const l=this.buf.slice(-3),m=['step','stomp','spin','reach'].find(q=>!l.includes(q));if(!this.orders.includes([...l,m].join()))o[m]=[{k:'freestyle',n:3}]}
+    for(const k of this.seen()){const s=PH[k].s;if(!s)continue;const n=this.prog(k);if(n)(o[s[n]]=o[s[n]]||[]).push({k,n})}return o}
   prog(k){const s=PH[k].s;if(!s)return 0;for(let n=Math.min(s.length-1,this.buf.length);n>0;n--){let ok=true;for(let i=0;i<n;i++)if(this.buf[this.buf.length-n+i]!==s[i]){ok=false;break}if(ok)return n}return 0}
-  seen(){return[...this.known,...this.found]}
+  seen(){return[...this.known,...this.found,'freestyle']}
+  // How many different moves in a row you have, up to three, if the next one would heal
+  mix(){if(this.fsWait>1)return 0;for(let n=3;n>0;n--){const l=this.buf.slice(-n);if(l.length==n&&new Set(l).size==n)return n}return 0}
   press(m,q,bar){ // q: 1 on the beat, .5 off it. bar: 0-3, the beat within the bar
     if(this.acted)return false;
     this.acted=true;this.rests=0;this.since++;this.fsWait--;this.st.moves++;if(q==1)this.st.on++;
@@ -177,6 +200,7 @@ class Sim{
       for(const f of c.slice(0,this.ups.includes('hand')?2:1)){hits.push([f.x,f.y]);this.hurtFoe(f,3*q,0)}}
     this.emit('atom',{m,q:raw,w,ox,oy,x:this.x,y:this.y,hits,dir:this.dir});
     this.buf.push(m);if(this.buf.length>6)this.buf.shift();
+    if(this.lesson>=0){if(this.ready&&m==LESSONS[this.lesson].m)this.passed();this.sweep();return true}
     this.check(raw,bar);this.sweep();return true}
   check(q,bar){
     const end=s=>s.length<=this.buf.length&&s.every((v,i)=>v===this.buf[this.buf.length-s.length+i]);
@@ -201,6 +225,7 @@ class Sim{
   free(r){if(this.phase!='coda')return;for(const f of this.foes)if(!f.free&&this.dist(f)<=r){f.free=1;this.freed++;this.emit('free',{x:f.x,y:f.y})}}
   hop(){ // runs on the "and" after every beat: the swarm answers
     if(!this.acted){if(++this.rests>=2)this.buf=[];this.run=0}
+    if(this.lesson>=0){this.teach();this.acted=false;this.dodge=false;return}
     const P=this.phase;this.wb++;
     if(P=='shift'||P=='wave')for(const f of this.foes){
       f.px=f.x;f.py=f.y;f.moved=0;f.age++;
@@ -399,13 +424,17 @@ function draw(){const t=now(),bf=beatAt(t),ph=bf-Math.floor(bf),near=Math.abs(bf
   const vk=ease((t-V.at)/.16);const dx=lerp(V.fx,V.x,vk),dy=lerp(V.fy,V.y,vk),px=X(dx),py=Y(dy);
   const play=['shift','wave','coda'].includes(S.phase);
   if(play){ // how far Stomp and Spin reach, the next foot, the beat ring
-    g.lineWidth=2.5;g.setLineDash([7,8]);if(S.phase!='shift'){g.globalAlpha=.75;g.strokeStyle=C.stomp;g.beginPath();g.arc(px,py,S.stompR*T,0,7);g.stroke();g.strokeStyle=C.spin;g.beginPath();g.arc(px,py,S.spinR*T,0,7);g.stroke()}g.setLineDash([]);g.globalAlpha=1;
+    if(S.phase!='shift'){const band=(lo,hi)=>S.foes.some(f=>f.k!='zom'&&S.dist(f)>=lo&&S.dist(f)<=hi);
+      for(const[m,lo,hi]of[['stomp',0,S.stompR],['spin',1.4,S.spinR]]){const on=band(lo,hi);g.lineWidth=on?5:2.5;g.setLineDash(on?[]:[7,8]);g.globalAlpha=on?1:.7;g.strokeStyle=C[m];g.beginPath();g.arc(px,py,hi*T,0,7);g.stroke()}
+      g.setLineDash([]);g.globalAlpha=1;if(S.wave<3){g.font='700 14px Barlow,sans-serif';g.textAlign='center';g.textBaseline='middle';for(const[m,d]of[['stomp',S.stompR],['spin',S.spinR],['reach',S.spinR+.62]]){const w=g.measureText(LAB[m]).width+12;g.fillStyle=INK;g.fillRect(px-w/2,py+d*T-10,w,20);g.fillStyle=C[m];g.fillText(LAB[m],px,py+d*T+1)}g.textBaseline='alphabetic'}}
+    g.setLineDash([]);g.globalAlpha=1;
     if(S.phase!='shift'){const nx=cl(S.x+S.foot,-2,2);if(nx!=S.x){g.save();g.globalAlpha=.9;g.translate(X(nx),Y(S.y));g.scale(S.foot,1);glyph('step',0,0,T*.34);g.restore()}
-      const lv=S.live();for(const m in lv)for(const e of lv[m])if(e.n==PH[e.k].s.length-1){let gx=S.x,gy=S.y;if(m=='step')gx+=S.foot;if(e.k=='twostep')gx-=S.foot;if(e.k=='corkscrew')gy--;if(e.k=='groundswell')gy++;if(e.k=='mirror')gx=-cl(gx,-2,2);gx=cl(gx,-2,2);gy=cl(gy,-1,1);g.strokeStyle='#fff';g.lineWidth=4;g.strokeRect(X(gx-.5)+5,Y(gy-.5)+5,T-10,T-10)}}
+      const lv=S.live();for(const m in lv)for(const e of lv[m])if(PH[e.k].s&&e.n==PH[e.k].s.length-1){let gx=S.x,gy=S.y;if(m=='step')gx+=S.foot;if(e.k=='twostep')gx-=S.foot;if(e.k=='corkscrew')gy--;if(e.k=='groundswell')gy++;if(e.k=='mirror')gx=-cl(gx,-2,2);gx=cl(gx,-2,2);gy=cl(gy,-1,1);g.strokeStyle='#fff';g.lineWidth=4;g.strokeRect(X(gx-.5)+5,Y(gy-.5)+5,T-10,T-10)}}
     const to=1-ph,hot=near*spb<.12;ring(px,py,T*(.5+to*1.0),hot?6:3,hot?'#fff':mix(base,'#ffffff',.6),S.acted&&ph>.5?.25:.9)}
   drawFx(t);
   // everyone, sorted by depth
-  const L=S.foes.map(f=>({y:f.y,f}));L.push({y:dy});if(S.phase=='title'||S.phase=='dead')for(const f of deco)L.push({y:f.y,f});L.sort((a,b)=>a.y-b.y);
+  const L=S.foes.map(f=>({y:f.y,f}));L.push({y:dy});if(S.phase=='title'||S.phase=='dead')for(const f of deco)L.push({y:f.y,f});L.sort((a,b)=>a.y-b.y+((a.f&&a.f.k!='zom'?99:0)-(b.f&&b.f.k!='zom'?99:0))); // the swarm is always drawn in front, so the dancer never hides it
+
   const even=Math.floor(bf)&1,bob=ease(ph*3);
   for(const e of L){const f=e.f;
     if(f&&f.k=='zom'){const k=ease((t-hopAt)/(f.free?.2:.45)),x=X(lerp(f.px,f.x,k)),y=Y(lerp(f.py,f.y,k)),dn=[PO.win,PO.step,PO.idle1,PO.reach][(f.id+Math.floor(bf))%4],pd=[PO.win,PO.step,PO.idle1,PO.reach][(f.id+Math.floor(bf)+3)%4];
@@ -444,10 +473,12 @@ function events(){const t=now();if(!S.ev.length)return;const ev=S.ev;S.ev=[];
       if(e.drop){shake=.5;dropAt=t}else shake=Math.max(shake,.12);phraseSound(e);hitStrip=e.k;hitT=t}
     if(e.t=='kill')burst(e.x,e.y,e.k=='loop'?ICE:COLD,e.k=='loop'?11:6);
     if(e.t=='free'){burst(e.x,e.y-.8,WARM[Math.floor(Math.random()*5)][0],14)}
-    if(e.t=='hurt'){hurtAt=t;shake=.35;hurtSound();burst(e.x,e.y,'#fff',8)}
+    if(e.t=='hurt'){if(!toldHeal){toldHeal=1;say('Freestyle heals','Any four different moves, in a new order',4600)}hurtAt=t;shake=.35;hurtSound();burst(e.x,e.y,'#fff',8)}
     if(e.t=='secret')say('Secret: '+PH[e.k].n,PH[e.k].d,4200);
     if(e.t=='shift')say('Follow the light','Stomp on every beat. Stay productive.',4200);
-    if(e.t=='broke'){$('pad').className='';fx.push({k:'wave',x:S.x,y:S.y,r:8,c:'#fff',at:t,d:.8});shake=.3;free=.35;S.startWave(1);say('You broke the pattern','First routine: Step, Step, Stomp',4600);S.ev=S.ev.filter(q=>q.t!='wave');layers=1;phraseSound({})}
+    if(e.t=='broke'){$('pad').className='';fx.push({k:'wave',x:S.x,y:S.y,r:8,c:'#fff',at:t,d:.8});shake=.3;free=.35;S.startWave(1);say('You broke the pattern',S.lesson<0?'First routine: Step, Step, Stomp':'Now learn to fight back',S.lesson<0?4600:2300);S.ev=S.ev.filter(q=>q.t!='wave');layers=1;phraseSound({})}
+    if(e.t=='lesson')say(e.title,e.s,60000);
+    if(e.t=='taught')say('Now chain them','First routine: Step, Step, Stomp',4600);
     if(e.t=='wave')say(WAVES[e.n].n,e.n==2?'The virus learns. Repeat a routine and it goes stale.':e.n==3?'Rings are Loops. They shrug off Stomp. Use Reach.':e.n==4?'It learns faster. Mix in two others to refresh a routine.':e.n==5?'Wave 5. Hold on.':'Wave '+e.n,3600);
     if(e.t=='clear'&&e.n<5)setTimeout(openPick,650);
     if(e.t=='coda'){layers=5;say('Your head is clear','Now finish routines near the others to free them',5000)}
@@ -459,13 +490,13 @@ let hitStrip=null,hitT=0,sKey='',hKey='',pKey='';
 function hud(){const k=S.hp+'/'+S.max;if(k!=hKey){hKey=k;$('hp').innerHTML=Array.from({length:S.max},(_,i)=>`<i class="${i<S.hp?'':'off'}"></i>`).join('');$('hp').ariaLabel='Clarity '+S.hp+' of '+S.max}
   $('hp').hidden=S.phase=='shift';
   const w=S.phase=='shift'?'On shift':S.phase=='coda'||S.phase=='end'?`Freed ${S.freed} of ${CROWD}`:S.wave?'Wave '+Math.min(5,S.wave)+' of 5':'';if($('wave').textContent!=w)$('wave').textContent=w;
-  const show=S.phase!='title'&&S.phase!='shift',t=now(),key=show?S.seen().map(q=>q+S.prog(q)+S.stale(q)+(hitStrip==q&&t-hitT<.5)).join():'-';
-  if(key!=sKey){sKey=key;$('strip').innerHTML=show?S.seen().map(q=>{const n=S.prog(q),s=PH[q].s;return`<div class="${hitStrip==q&&t-hitT<.5?'hit':''}${S.stale(q)?' stale':''}">${PH[q].n}${S.stale(q)?', stale':''}<p>${s?s.map((m,i)=>svg(m,C[m],i<n?'on':'')).join(''):'New mix of 4'}</p></div>`}).join(''):''}
-  const lv=show?S.live():{},ord=S.phase=='shift'&&Math.abs(beatAt(t)-Math.round(beatAt(t)))<.22,wn=show?M.filter(m=>S.worn(m)<1&&!lv[m]?.some(e=>e.n==PH[e.k].s.length-1)):[],pk=Object.keys(lv).join()+ord+wn;
-  if(pk!=pKey){pKey=pk;for(const m of M){$('b-'+m).classList.toggle('worn',wn.includes(m));$('b-'+m).classList.toggle('next',!!lv[m]);$('b-'+m).classList.toggle('order',m=='stomp'&&ord)}}}
+  const show=S.phase!='title'&&S.phase!='shift'&&S.lesson<0,t=now(),key=show?S.seen().map(q=>q+S.prog(q)+S.stale(q)+(hitStrip==q&&t-hitT<.5)).join():'-';
+  if(key!=sKey){sKey=key;$('strip').innerHTML=show?S.seen().map(q=>{const n=S.prog(q),s=PH[q].s;return`<div class="${hitStrip==q&&t-hitT<.5?'hit':''}${S.stale(q)?' stale':''}">${s?PH[q].n:'Freestyle heals'}${S.stale(q)?', stale':''}<p>${s?s.map((m,i)=>svg(m,C[m],i<n?'on':'')).join(''):'4 different moves'}</p></div>`}).join(''):''}
+  const lv=show?S.live():{},ord=S.phase=='shift'&&Math.abs(beatAt(t)-Math.round(beatAt(t)))<.22,wn=show?M.filter(m=>S.worn(m)<1&&!lv[m]?.some(e=>e.n==(PH[e.k].s||[0,0,0,0]).length-1)):[],hi=S.suggest(),pk=Object.keys(lv).join()+ord+wn+hi;
+  if(pk!=pKey){pKey=pk;for(const m of M){$('b-'+m).classList.toggle('worn',wn.includes(m));$('b-'+m).classList.toggle('next',!!lv[m]);$('b-'+m).classList.toggle('hint',m==hi);$('b-'+m).classList.toggle('order',m=='stomp'&&ord)}}}
 
 /* ---------- Loop and input ---------- */
-let idleB=0,toldStale=0;
+let idleB=0,toldStale=0,toldHeal=0;
 function frame(){if(!paused){const bf=beatAt(now());while(bf>=nextHop+.5){step();nextHop++}events();hud();draw()}requestAnimationFrame(frame)}
 function step(){hopAt=timeOf(nextHop+.5);
   if(S.phase=='title'||S.phase=='end'||S.phase=='pick'){const m=M[Math.floor(Math.random()*4)],d=S.phase=='title'&&idleB++%4!=3?'idle':m;V={...V,fx:V.x,fy:V.y,at:timeOf(nextHop+1),mv:d,dir:Math.random()<.5?1:-1,side:Math.random()-.5}}
@@ -505,7 +536,7 @@ function menu(){$('tempo').innerHTML=[90,100,110,120,130].map(n=>`<button aria-p
 function jump(n){$('pad').className='';const k=['corkscrew','groundswell','lasso'];S.known=['twostep',...k.slice(0,Math.max(n-1,S.known.length-1))];S.hp=S.max;S.bonus=0;S.doneAt=0;if(n>5)S.startCoda();else S.startWave(n)}
 function over(won){const s=S.st;$('ot').textContent=won?(S.freed==CROWD?'Everybody out':'Off the clock'):'Back to work';
   $('op').textContent=won?`You freed ${S.freed} of ${CROWD}. They are still dancing.`:`The virus took you in wave ${S.wave}, ${WAVES[S.wave].n}.`;
-  const secrets=S.found.length;$('stats').innerHTML=[['Routines finished',s.phrases],['Different routines used',Object.keys(s.uniq).length],['Moves on the beat',s.moves?Math.round(s.on/s.moves*100)+'%':'0%'],['Drops landed',s.drops],['Secrets found',secrets+' of 2']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  const secrets=S.found.length;$('stats').innerHTML=[['Routines finished',s.phrases],['Different routines used',Object.keys(s.uniq).length],['Moves on the beat',s.moves?Math.round(s.on/s.moves*100)+'%':'0%'],['Drops landed',s.drops],['Secrets found',secrets+' of 1']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
   $('again').textContent=won?'Dance again':'Try wave '+S.wave+' again';$('fresh').hidden=won;$('over').hidden=false;$('over').dataset.won=won?1:''}
 $('start').onclick=start;$('pause').onclick=pause;$('resume').onclick=resume;$('fresh').onclick=start;
 $('again').onclick=()=>{if($('over').dataset.won)return start();A?.resume?.();$('over').hidden=true;S.hp=S.max;S.startWave(S.wave);events()};
