@@ -5,7 +5,7 @@
 <title>Off the clock: RADlab prototype</title>
 <meta name="description" content="Dance in time with the music to shake off the virus. A RADlab rhythm game prototype.">
 <!-- Off the clock: rhythm game prototype (website.md 29b). One self-contained static file: no network calls
-     beyond Google Fonts, no login, nothing stored. Game rules sit between SIM-START and SIM-END with no
+     beyond Google Fonts, no login, nothing sent (only the sound-sync setting is kept, in this browser). Game rules sit between SIM-START and SIM-END with no
      drawing or sound in them, so simulated players can run them in node to balance the waves. ?dev exposes window.__t. -->
 <link rel="icon" type="image/svg+xml" href="/RADlab_Logo.svg">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -75,7 +75,8 @@ button:focus-visible{outline:4px solid #fff;outline-offset:2px}
 .sheet h2{font-size:32px;margin-bottom:6px}.sheet p{margin:0 0 14px;font-weight:500}
 .go{background:var(--stomp);color:var(--ink);border:4px solid var(--ink);border-radius:8px;min-height:54px;padding:8px 20px;font-size:19px;font-weight:700;width:100%;box-shadow:0 5px 0 var(--ink)}
 .go.alt{background:#ffe9dc;margin-top:12px}
-#title a{color:#ffd08a}
+#title a,.lk{color:#ffd08a}
+.lk{background:none;padding:4px 0;text-decoration:underline;font-weight:500}
 #title{justify-content:space-between;background:none}
 #title h1{font-size:clamp(52px,15vw,96px);color:#fff;-webkit-text-stroke:12px var(--ink);paint-order:stroke fill;text-align:center;margin-top:2vh;transform:rotate(-4deg)}
 .card{display:block;width:100%;text-align:left;background:#3d1411;border:2px solid #7c2d20;border-radius:8px;padding:10px 14px;margin-top:10px;font-weight:500;line-height:1.3}
@@ -93,7 +94,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:0 0 16px;font
   <div>
     <p>The virus keeps you working to its beat. Dance in time with the music to shake it off. Moves do the dodging, so you never steer.</p>
     <button class="go" id="start">Clock in</button>
-    <p style="margin:14px 0 0;font-size:14px">Best with sound on. Keys: D F J K, or the arrow keys. <a href="/prototypes/">More prototypes</a></p>
+    <p style="margin:14px 0 0;font-size:14px">Best with sound on. Keys: D F J K, or the arrow keys. <button class="lk" id="syncT">Check sound sync</button> <a href="/prototypes/">More prototypes</a></p>
   </div>
 </section>
 <section class="sheet" id="pick" hidden><div><h2>Pick one to learn</h2><div id="cards"></div></div></section>
@@ -101,9 +102,13 @@ dl{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:0 0 16px;font
   <h2>On a break</h2>
   <p>Tempo (beats per minute)</p><div class="row" id="tempo"></div>
   <p>Jump to a wave, for testing</p><div class="row" id="jump"></div>
-  <div class="row"><button id="mute" aria-pressed="true">Sound on</button></div>
+  <div class="row"><button id="mute" aria-pressed="true">Sound on</button><button id="syncM">Check sound sync</button></div>
   <button class="go" id="resume">Back to the floor</button>
 </div></section>
+<section class="sheet" id="syn" hidden><div><h2>Sound sync</h2><p id="synt" aria-live="polite"></p>
+  <button class="go" id="tap" style="min-height:96px;touch-action:none">Tap</button>
+  <div class="row" style="margin-top:16px"><button id="sE">Sound earlier</button><button id="sL">Sound later</button></div>
+  <button class="go alt" id="sD">Done</button></div></section>
 <section class="sheet" id="over" hidden><div><h2 id="ot"></h2><p id="op"></p><dl id="stats"></dl>
   <button class="go" id="again"></button><button class="go alt" id="fresh">Start from the beginning</button></div></section>
 
@@ -149,7 +154,7 @@ class Sim{
     const f=this.foes[0];if(!f){const n=this.spawn('mite',0);const sd=this.x>0?-1:1;n.x=n.px=this.x+4*sd;n.y=n.py=this.y-3;this.ready=false;return}
     f.px=f.x;f.py=f.y;f.moved=0;const d=this.dist(f),gap=d-L.d;if(Math.abs(gap)>.05){const g=Math.min(1,Math.abs(gap))*Math.sign(gap)/(d||1);f.x+=(this.x-f.x)*g;f.y+=(this.y-f.y)*g;f.moved=1}
     this.ready=Math.abs(this.dist(f)-L.d)<.06}
-  passed(){for(const f of this.foes)this.emit('kill',{x:f.x,y:f.y,k:f.k});this.foes=[];this.ready=false;this.lw=1;
+  passed(){for(const f of this.foes)this.emit('kill',{x:f.x,y:f.y,k:f.k,f});this.foes=[];this.ready=false;this.lw=1;
     if(++this.lesson==LESSONS.length){this.lesson=-1;this.taught=true;this.wb=-8;this.buf=[];this.pat=[];this.rep=0;this.lastM=null;this.emit('taught')}}
   // The single move that best fits the nearest threat. Lit on the buttons through wave 1
   suggest(){if(this.lesson>=0)return this.ready?LESSONS[this.lesson].m:null;if(this.phase!='wave'||this.wave!=1)return null;
@@ -164,8 +169,8 @@ class Sim{
     if(!sides||r<.46){x=u*6-3;y=-6.6}else{x=r<.73?-4.3:4.3;y=u*5-4}
     const f={id:++this.id,k,x,y,px:x,py:y,hp:k=='loop'?3:1,max:k=='loop'?3:1,hold:0,age:0};this.foes.push(f);return f}
   hurtFoe(f,d,kb){if(f.hp<=0||f.k=='zom')return;f.hp-=d;f.hit=1;
-    if(f.hp<=.01){this.emit('kill',{x:f.x,y:f.y,k:f.k});return}
-    if(kb&&f.k!='loop'){const r=this.dist(f)||1;f.px=f.x;f.py=f.y;f.x+=(f.x-this.x)/r*kb;f.y+=(f.y-this.y)/r*kb;f.moved=1}}
+    if(f.hp<=.01){this.emit('kill',{x:f.x,y:f.y,k:f.k,f});return}
+    if(kb&&f.k!='loop'){const r=this.dist(f)||1;f.px=f.x;f.py=f.y;f.x+=(f.x-this.x)/r*kb;f.y+=(f.y-this.y)/r*kb;f.kick=1}}
   sweep(){this.foes=this.foes.filter(f=>f.hp>0)}
   area(a,b,d,kb){for(const f of this.foes){const r=this.dist(f);if(r>=a&&r<=b)this.hurtFoe(f,d,kb)}}
   go(dx,dy){this.x=Math.max(-2,Math.min(2,this.x+dx));this.y=Math.max(-1,Math.min(1,this.y+dy))}
@@ -213,7 +218,7 @@ class Sim{
     const one=bar==3,tired=this.stale(k);
     let p=q*(one?1.5:1)*(tired?.5:1),r=3;const drop=k=='groundswell'&&this.last=='corkscrew'&&this.since==4;
     if(k=='twostep'){this.go(this.dir,0);r=tired?1.9:2.5;this.area(0,r,1.6*p,1.4*p)}
-    if(k=='corkscrew'){this.go(0,-1);r=tired?2.6:4.2;for(const f of this.foes){const d=this.dist(f);if(d<=r&&f.hp>0){f.px=f.x;f.py=f.y;f.moved=1;const c=1.45/(d||1);f.x=this.x+(f.x-this.x)*c;f.y=this.y+(f.y-this.y)*c;f.hold=tired?1:2}}}
+    if(k=='corkscrew'){this.go(0,-1);r=tired?2.6:4.2;for(const f of this.foes){const d=this.dist(f);if(d<=r&&f.hp>0){f.px=f.x;f.py=f.y;f.kick=1;const c=1.45/(d||1);f.x=this.x+(f.x-this.x)*c;f.y=this.y+(f.y-this.y)*c;f.hold=tired?1:2}}}
     if(k=='groundswell'){this.go(0,1);r=drop?(tired?4:5.8):tired?2.2:3.4;this.area(0,r,drop&&!tired?6:1.7*p,2*p)}
     const hits=[];
     if(k=='lasso')for(const f of this.foes.filter(f=>f.hp>0).sort((a,b)=>this.dist(a)-this.dist(b)).slice(0,tired?2:5)){hits.push([f.x,f.y]);this.hurtFoe(f,3*p,0)}
@@ -233,8 +238,8 @@ class Sim{
       if(f.k=='loop'&&(f.age+f.id)%2&&!(this.wave==5&&this.queue.length<18))continue;
       const d=this.dist(f);f.moved=1;
       if(d<=1.02){
-        if(this.dodge||this.inv>0||P=='shift'){const c=.95/(d||1);f.x=this.x+(f.x-this.x)*c;f.y=this.y+(f.y-this.y)*c;f.miss=1;if(P=='shift')f.hp=0}
-        else{f.hp=0;this.hp--;this.inv=2;this.st.hurt++;this.emit('hurt',{x:f.x,y:f.y})}
+        if(this.dodge||this.inv>0||P=='shift'){const c=.95/(d||1);f.x=this.x+(f.x-this.x)*c;f.y=this.y+(f.y-this.y)*c;f.miss=1;if(P=='shift'){f.hp=0;this.emit('bump',{f})}}
+        else{f.hp=0;this.hp--;this.inv=2;this.st.hurt++;this.emit('hurt',{x:f.x,y:f.y,f})}
       }else{f.x+=(this.x-f.x)/d;f.y+=(this.y-f.y)/d}}
     this.sweep();this.part();
     if(this.inv>0)this.inv--;
@@ -247,7 +252,7 @@ class Sim{
     this.acted=false;this.dodge=false}
   part(){const a=this.foes;for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++){const dx=a[j].x-a[i].x,dy=a[j].y-a[i].y,d=Math.hypot(dx,dy);if(d<.5){const c=(.5-d)/2/(d||1),ux=d?dx:.3,uy=d?dy:.1;a[i].x-=ux*c;a[i].y-=uy*c;a[j].x+=ux*c;a[j].y+=uy*c}}}
   cleared(){this.hp=Math.min(this.max,this.hp+1);this.emit('clear',{n:this.wave});if(this.wave<5)this.phase='pick';else this.startCoda()}
-  startCoda(){this.wave=6;this.phase='coda';this.wb=-4;this.buf=[];this.foes=[];this.freed=0;this.x=0;this.y=0;
+  startCoda(){this.lesson=-1;this.wave=6;this.phase='coda';this.wb=-4;this.buf=[];this.foes=[];this.freed=0;this.x=0;this.y=0;
     for(let i=0;i<CROWD;i++){const a=i/CROWD*Math.PI*2+.26,R=i%2?2.1:3.05;const f={id:++this.id,k:'zom',x:Math.cos(a)*7,y:Math.sin(a)*8-1,tx:Math.max(-3.1,Math.min(3.1,Math.cos(a)*R*1.1)),ty:Math.sin(a)*R*1.15-.2,hp:1,max:1,hold:0,age:0};f.px=f.x;f.py=f.y;this.foes.push(f)}
     this.emit('coda')}
   codaStep(){for(const f of this.foes){f.px=f.x;f.py=f.y;const dx=f.tx-f.x,dy=f.ty-f.y,d=Math.hypot(dx,dy),s=Math.min(d,f.free?1:.8);f.moved=s>.02;if(d>.01){f.x+=dx/d*s;f.y+=dy/d*s}}
@@ -257,6 +262,29 @@ class Sim{
   take(k){if(PH[k])this.known.push(k);else{this.ups.push(k);if(k=='breath'){this.max++;this.hp=Math.min(this.max,this.hp+2)}}}
 }
 /*SIM-END*/
+</script>
+
+<script>
+/*SYNC-START  Timing rules, no drawing or sound. Everything seen must LAND on a beat that is heard; nothing may start on it.
+  Tested in CI by src/lib/offTheClockSync.test.mjs. After any change to this game also run: npm run sync:off-the-clock */
+const SYNC={
+  // 0 to 1 between two times: at 1 the thing has landed
+  travel:(t,a,b)=>b<=a?1:Math.max(0,Math.min(1,(t-a)/(b-a))),
+  // The swarm sets off on the "and" of beat n and lands on beat n+1
+  hop:(n,timeOf)=>[timeOf(n+.5),timeOf(n+1)],
+  lift:k=>k<=0||k>=1?0:Math.sin(Math.PI*k),
+  // Dance poses move in the second half of a beat and arrive exactly as the next one sounds (ph: 0 to 1 through the beat)
+  groove:ph=>ph<=.5?0:((ph-.5)*2)**2,
+  ring:ph=>1-ph,
+  pulse:ph=>Math.max(0,1-ph*2.6),
+  // When a press takes effect: at once if it is on a sixteenth (or up to 35 ms after), otherwise on the next sixteenth
+  impact:(press,beat,six)=>{const n=Math.floor((press-beat)/six+1e-6),late=press-beat-n*six;return late<=.035?press:beat+(n+1)*six},
+  // When its sound is heard: with the impact, or as soon after as the device's sound delay allows
+  heard:(press,impact,delay)=>Math.max(impact,press+delay),
+  // The audio-clock time to schedule a sound so that it leaves the speaker at time t
+  schedule:(t,offset,delay)=>t+offset-delay
+};
+/*SYNC-END*/
 </script>
 
 <script>
@@ -283,7 +311,12 @@ function audio(){
   const cp=A.createDynamicsCompressor();mg=A.createGain();bus=A.createGain();mg.gain.value=muted?0:.8;bus.connect(mg);mg.connect(cp);cp.connect(A.destination);
   nz=A.createBuffer(1,A.sampleRate,A.sampleRate);const d=nz.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
 }
-const lat=()=>Math.min(.25,(A.outputLatency||A.baseLatency||0));
+let Ls=null,dev=0,syncing=false;try{dev=+localStorage.getItem('otc-sync')||0}catch(e){}
+function measureDelay(){let d=A.outputLatency||0;if(!d&&A.getOutputTimestamp){const q=A.getOutputTimestamp(),i=A.currentTime-(q.contextTime+(performance.now()-q.performanceTime)/1000);if(q.contextTime>0&&i>0&&i<.4)d=i}
+  if(!d)d=A.baseLatency||.02;Ls=Ls==null?d:Ls+(d-Ls)*.05}
+const lat=()=>Math.max(0,Math.min(.5,(Ls==null?.02:Ls)+dev));
+const ctxAt=t=>Math.max(A.currentTime+.002,SYNC.schedule(t,aoff==null?A.currentTime-now():aoff,lat())); // t: when it should be heard
+const canPlay=()=>A&&A.state=='running';
 function env(t,a,v,d,out=bus){const g=A.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);g.connect(out);return g}
 function tone(t,ty,f,v,d,o={}){const s=A.createOscillator(),g=env(t,o.a||.004,v,d,o.out);s.type=ty;s.frequency.setValueAtTime(f,t);if(o.to)s.frequency.exponentialRampToValueAtTime(o.to,t+(o.sl||d));
   if(o.lp){const l=A.createBiquadFilter();l.type='lowpass';l.frequency.setValueAtTime(o.lp,t);l.frequency.exponentialRampToValueAtTime(Math.max(120,o.lp*.3),t+d);l.Q.value=o.q||2;s.connect(l);l.connect(g)}else s.connect(g);s.start(t);s.stop(t+d+.08)}
@@ -294,6 +327,7 @@ const BS=[1,0,0,1,0,0,1,0,0,0,1,0,1,0,0,1],BO=[0,0,0,12,0,0,7,0,0,0,10,0,12,0,0,
 const LD=[76,0,0,79,0,0,76,0,74,0,72,0,74,0,0,0, 0,0,69,0,72,0,74,0,76,0,0,74,0,0,72,0, 76,0,0,79,0,0,81,0,79,0,76,0,74,0,0,0, 0,0,74,0,71,0,74,0,78,0,0,74,0,0,71,0];
 function step16(i,t){
   const b=((i%16)+16)%16,bar=((Math.floor(i/16)%4)+4)%4,c=CH[bar],L=layers;
+  if(syncing){if(b%4==0){tone(t,'sine',150,.75,.2,{to:44,sl:.11});hiss(t,'highpass',5000,.4,.03)}return}
   if(b%4==0)tone(t,'sine',150,.75,.2,{to:44,sl:.11});
   if(L<3&&b%4==0)tone(t,'square',b?196:147,.06,.07,{lp:900});
   if(L<2&&b%2==0)hiss(t,'bandpass',b%8==6?3200:2100,.2-.05*L,.04,{q:9});
@@ -306,21 +340,21 @@ function step16(i,t){
   if(L>=5){const n=LD[bar*16+b];if(n){tone(t,'triangle',hz(n+12),.16,.22);tone(t,'sawtooth',hz(n),.04,.2,{lp:2400})}
     if([2,5,7,10,13,15].includes(b))tone(t,'sine',b%3?330:247,.14,.09,{to:b%3?290:210})}
 }
-function pump(){if(!A||paused||A.state!='running')return;const t=now(),est=A.currentTime-t;
+function pump(){if(!A||paused||A.state!='running')return;measureDelay();const t=now(),est=A.currentTime-t;
   if(aoff==null||Math.abs(est-aoff)>.08){aoff=est;s16=Math.ceil(beatAt(t+.03)*4)}else aoff+=(est-aoff)*.03;
   const L=lat(),lim=t+L+.14;
-  while(timeOf(s16/4)<lim){const at=timeOf(s16/4)+aoff-L;if(at>A.currentTime)step16(s16,at);s16++}}
+  while(timeOf(s16/4)<lim){const at=SYNC.schedule(timeOf(s16/4),aoff,L);if(at>A.currentTime)step16(s16,at);s16++}}
 setInterval(pump,25);
 let mel=0;
-function moveSound(m,q){if(!A||A.state!='running')return;const t=A.currentTime+.002,bar=((Math.floor(beatAt(now())/4)%4)+4)%4,c=CH[bar],v=q==1?1:.45,o={out:mg};mel++;
+function moveSound(m,q,at){if(!canPlay())return;const t=ctxAt(at),bar=((Math.floor(beatAt(now())/4)%4)+4)%4,c=CH[bar],v=q==1?1:.45,o={out:mg};mel++;
   if(m=='step'){hiss(t,'highpass',5200,.2*v,.05,o);tone(t,'triangle',hz(c[mel%4]+12),.3*v,.14,o)}
   if(m=='stomp'){tone(t,'sine',190,.8*v,.2,{to:62,out:mg});hiss(t,'lowpass',900,.4*v,.08,o)}
   if(m=='spin'){hiss(t,'bandpass',600,.45*v,.24,{to:5200,q:3,out:mg});tone(t,'triangle',hz(c[0]+12),.2*v,.22,{to:hz(c[0]+24),out:mg})}
   if(m=='reach'){tone(t,'square',hz(c[3]+24),.1*v,.28,{lp:5200,out:mg});tone(t,'sine',hz(c[2]+24),.22*v,.35,o)}}
-function phraseSound(e){if(!A||A.state!='running')return;const t=A.currentTime+.01,bar=((Math.floor(beatAt(now())/4)%4)+4)%4,c=CH[bar];
-  if(e.drop){bus.gain.cancelScheduledValues(t);bus.gain.setValueAtTime(.0001,t);bus.gain.setValueAtTime(1,t+spb);tone(t+spb,'sine',120,1,.9,{to:30,out:mg});hiss(t+spb,'lowpass',4200,.7,.7,{to:200,out:mg});hiss(t,'bandpass',500,.3,spb,{to:6000,q:2,out:mg});return}
+function phraseSound(e,at,boom){if(!canPlay())return;const t=ctxAt(at),bar=((Math.floor(beatAt(now())/4)%4)+4)%4,c=CH[bar];
+  if(e.drop){const B=ctxAt(boom),d=Math.max(.05,B-t);bus.gain.cancelScheduledValues(t);bus.gain.setValueAtTime(.0001,t);bus.gain.setValueAtTime(1,B);tone(B,'sine',120,1,.9,{to:30,out:mg});hiss(B,'lowpass',4200,.7,.7,{to:200,out:mg});hiss(t,'bandpass',500,.3,d,{to:6000,q:2,out:mg});return}
   c.forEach((n,i)=>tone(t+i*spb/8,'sawtooth',hz(n+12),.12,.3,{lp:4200,out:mg}));if(e.one)tone(t+spb/2,'triangle',hz(c[0]+36),.18,.4,{out:mg})}
-function hurtSound(){if(!A||A.state!='running')return;const t=A.currentTime;tone(t,'sawtooth',160,.4,.3,{to:60,lp:900,out:mg});hiss(t,'bandpass',300,.4,.2,{out:mg})}
+function hurtSound(at){if(!canPlay())return;const t=ctxAt(at);tone(t,'sawtooth',160,.4,.3,{to:60,lp:900,out:mg});hiss(t,'bandpass',300,.4,.2,{out:mg})}
 
 /* ---------- View state ---------- */
 const cv=$('cv'),g=cv.getContext('2d');let W=0,H=0,T=50,ox=0,oy=0,DPR=1;
@@ -337,7 +371,10 @@ const fit=()=>{const r=cv.parentNode.getBoundingClientRect();DPR=Math.min(2,devi
 const ro=new ResizeObserver(fit);ro.observe($('stage'));fit();
 const X=x=>ox+x*T,Y=y=>oy+y*T,cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,p)=>a+(b-a)*p,ease=p=>1-(1-cl(p))**3;
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),mix=(a,b,p)=>{const u=rgb(a),v=rgb(b);return'#'+u.map((n,i)=>Math.round(lerp(n,v[i],cl(p))).toString(16).padStart(2,'0')).join('')};
-let hv=1,fx=[],bits=[],V={x:0,y:0,fx:0,fy:0,at:-9,mv:'idle',dir:1,q:1},free=0,shake=0,hopAt=0,label=null,dropAt=-9,hurtAt=-9;
+let hv=1,fx=[],bits=[],V={x:0,y:0,fx:0,fy:0,at:-9,mv:'idle',dir:1,q:1},free=0,shake=0,label=null,hurtAt=-9,T0=null,later=[],dying=[],hpv=5,pend=0;
+V.hit=-9;
+const when=(t,f)=>{t<=now()+.004?f():later.push([t,f])}; // do something when its beat arrives
+const vis=(f,t)=>{const k=f.a1?SYNC.travel(t,f.a0,f.a1):1,e=f.arc?k:ease(k);return[lerp(f.px,f.x,e),lerp(f.py,f.y,e),f.arc?SYNC.lift(k):0,k]};
 const PO={
   idle0:{l:[-12,-6],r:[12,6],a:[-28,-12],b:[28,12],n:0},
   idle1:{l:[-36,12],r:[36,-12],a:[-52,30],b:[52,-30],n:0},
@@ -386,8 +423,8 @@ function body(x,y,s,p,v,b,o={}){
   if(c>0){const q=.06*s*c;glow([[h[0]-q,h[1]-.012*s],[h[0]+q,h[1]-.012*s]],COLD,ICE,.013)}
   g.restore();cables(true);g.restore()}
 function glyph(m,x,y,s,f=C[m],ln=INK){g.save();g.translate(x-s/2,y-s/2);g.scale(s/24,s/24);g.lineJoin='round';if(ln){g.strokeStyle=ln;g.lineWidth=5;g.stroke(P2[m])}g.fillStyle=f;g.fill(P2[m],'evenodd');g.restore()}
-function foe(f,bf,t){const k=ease((t-hopAt)/.17),on=f.moved?k:1,x=X(lerp(f.px,f.x,on)),yy=Y(lerp(f.py,f.y,on)),up=f.moved?Math.sin(Math.PI*cl((t-hopAt)/.17))*T*.28:0,y=yy-up,r=T*(f.k=='loop'?.44:.3),a=cl((t-(f.b=f.b||t))/.2);
-  const sq=1+.1*Math.sin(bf*Math.PI*2);
+function foe(f,bf,t){const[wx,wy,up,k]=vis(f,t),x=X(wx),yy=Y(wy),y=yy-up*T*.34,r=T*(f.k=='loop'?.44:.3),a=cl((t-(f.b=f.b||t))/.2);
+  const sq=1+.1*Math.cos(bf*Math.PI*2); // squashed on the beat
   g.save();g.globalAlpha=a;g.fillStyle='rgb(23 21 28/.3)';g.beginPath();g.ellipse(x,yy+r*.9,r*.9,r*.28,0,0,7);g.fill();g.translate(x,y);g.scale(sq,2-sq);
   const ang=Math.atan2(Y(V.y)-y,X(V.x)-x),ex=Math.cos(ang)*r*.14,ey=Math.sin(ang)*r*.14;g.lineJoin='round';
   if(f.k=='mite'){g.strokeStyle=COLD;g.lineWidth=r*.16;g.beginPath();for(const s of[-1,1])for(const j of[-.4,.25]){g.moveTo(s*r*.7,j*r);g.lineTo(s*r*1.25,j*r+r*.35)}g.stroke();
@@ -400,9 +437,9 @@ function foe(f,bf,t){const k=ease((t-hopAt)/.17),on=f.moved?k:1,x=X(lerp(f.px,f.
   g.restore()}
 function ring(x,y,r,w,c,a){if(r<=0)return;g.globalAlpha=a;g.lineWidth=w+7;g.strokeStyle=INK;g.beginPath();g.arc(x,y,r,0,7);g.stroke();g.lineWidth=w;g.strokeStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.stroke();g.globalAlpha=1}
 function word(s,x,y,z,c='#fff',a=1){g.globalAlpha=a;g.font=`${z}px "Saira Stencil One",Stencil,Impact,sans-serif`;g.textAlign='center';g.lineJoin='round';g.lineWidth=z*.24;g.strokeStyle=INK;g.strokeText(s,x,y);g.fillStyle=c;g.fillText(s,x,y);g.globalAlpha=1}
-function burst(x,y,c,n=7){if(calm)n=2;for(let i=0;i<n;i++){const a=Math.random()*7,v=2+Math.random()*4;bits.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.5,c,t:now(),r:.06+Math.random()*.08})}if(bits.length>240)bits.splice(0,bits.length-240)}
+function burst(x,y,c,n=7,at=now()){if(calm)n=2;for(let i=0;i<n;i++){const a=Math.random()*7,v=2+Math.random()*4;bits.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.5,c,t:at,r:.06+Math.random()*.08})}if(bits.length>240)bits.splice(0,bits.length-240)}
 
-function drawFx(t){fx=fx.filter(e=>t-e.at<e.d);for(const e of fx){const p=cl((t-e.at)/e.d),q=ease(p),x=X(e.x),y=Y(e.y),a=1-p*p;
+function drawFx(t){fx=fx.filter(e=>t-e.at<e.d);for(const e of fx){if(t<e.at)continue;const p=cl((t-e.at)/e.d),q=ease(p),x=X(e.x),y=Y(e.y),a=1-p*p;
   if(e.k=='stomp'){g.globalAlpha=a*.55;g.fillStyle=C.stomp;g.beginPath();g.arc(x,y,e.r*T*q,0,7);g.fill();g.globalAlpha=1;ring(x,y,e.r*T*q,5*e.q,C.stomp,a)}
   if(e.k=='spin'){g.globalAlpha=a*.6;g.lineWidth=(e.r-1.4)*T;g.strokeStyle=C.spin;g.beginPath();g.arc(x,y,(e.r+1.4)/2*T,p*6,p*6+5.2*q);g.stroke();g.globalAlpha=1}
   if(e.k=='beam'){g.globalAlpha=a;g.lineCap='round';for(const[c,w]of[[INK,17],[C.reach,10],['#fff',3]]){g.strokeStyle=c;g.lineWidth=w*(1-p*.7);g.beginPath();g.moveTo(x,y-T*1.2);g.lineTo(X(e.tx),Y(e.ty));g.stroke()}g.globalAlpha=1}
@@ -411,7 +448,7 @@ function drawFx(t){fx=fx.filter(e=>t-e.at<e.d);for(const e of fx){const p=cl((t-
   if(e.k=='pull'){for(let i=0;i<3;i++)ring(x,y,e.r*T*(1-((p+i/3)%1)),5,C.spin,a*.9)}
   if(e.k=='word')word(e.s,cl(x,W*.22,W*.78),y-q*T*.8,e.z,e.c,p<.7?1:(1-p)/.3)}}
 
-function draw(){const t=now(),bf=beatAt(t),ph=bf-Math.floor(bf),near=Math.abs(bf-Math.round(bf)),pulse=Math.max(0,1-ph*2.6);
+function draw(){const t=now(),bf=beatAt(t),ph=bf-Math.floor(bf),near=Math.abs(bf-Math.round(bf)),pulse=SYNC.pulse(ph),gv=SYNC.groove(ph),n0=Math.floor(bf);
   const goal=S.phase=='title'?.0:S.phase=='shift'?0:S.phase=='dead'?0:cl((layers+1)/6,.3,1);free+=(goal-free)*.03;
   const base=mix('#263236','#5c1d17',free),deep=mix('#141b1e','#2a0b0a',free);
   if(draw.c!=deep){document.documentElement.style.setProperty('--deep',draw.c=deep)}
@@ -421,8 +458,9 @@ function draw(){const t=now(),bf=beatAt(t),ph=bf-Math.floor(bf),near=Math.abs(bf
   for(let i=x0;i<=Math.ceil((W-ox)/T)+1;i++)for(let j=y0;j<=Math.ceil((H-oy)/T)+1;j++){const o=(i+j+Math.floor(bf))&1,inn=Math.abs(i)<=2&&Math.abs(j)<=1;if(!o&&!inn)continue;g.fillStyle=o?(inn?hi:lo):mix(base,'#ffffff',.05);g.fillRect(X(i-.5)+1.5,Y(j-.5)+1.5,T-3,T-3)}
   g.drawImage(grit,0,0,W,H);
   // dancer position
-  const vk=ease((t-V.at)/.16);const dx=lerp(V.fx,V.x,vk),dy=lerp(V.fy,V.y,vk),px=X(dx),py=Y(dy);
+  const vk=V.hit>V.at+.02?SYNC.travel(t,V.at,V.hit)**2:ease((t-V.at)/.09);const dx=lerp(V.fx,V.x,vk),dy=lerp(V.fy,V.y,vk),px=X(dx),py=Y(dy);
   const play=['shift','wave','coda'].includes(S.phase);
+  if(syncing)ring(px,py,T*(.5+SYNC.ring(ph)),6,'#fff',.9);
   if(play){ // how far Stomp and Spin reach, the next foot, the beat ring
     if(S.phase!='shift'){const band=(lo,hi)=>S.foes.some(f=>f.k!='zom'&&S.dist(f)>=lo&&S.dist(f)<=hi);
       for(const[m,lo,hi]of[['stomp',0,S.stompR],['spin',1.4,S.spinR]]){const on=band(lo,hi);g.lineWidth=on?5:2.5;g.setLineDash(on?[]:[7,8]);g.globalAlpha=on?1:.7;g.strokeStyle=C[m];g.beginPath();g.arc(px,py,hi*T,0,7);g.stroke()}
@@ -430,26 +468,27 @@ function draw(){const t=now(),bf=beatAt(t),ph=bf-Math.floor(bf),near=Math.abs(bf
     g.setLineDash([]);g.globalAlpha=1;
     if(S.phase!='shift'){const nx=cl(S.x+S.foot,-2,2);if(nx!=S.x){g.save();g.globalAlpha=.9;g.translate(X(nx),Y(S.y));g.scale(S.foot,1);glyph('step',0,0,T*.34);g.restore()}
       const lv=S.live();for(const m in lv)for(const e of lv[m])if(PH[e.k].s&&e.n==PH[e.k].s.length-1){let gx=S.x,gy=S.y;if(m=='step')gx+=S.foot;if(e.k=='twostep')gx-=S.foot;if(e.k=='corkscrew')gy--;if(e.k=='groundswell')gy++;if(e.k=='mirror')gx=-cl(gx,-2,2);gx=cl(gx,-2,2);gy=cl(gy,-1,1);g.strokeStyle='#fff';g.lineWidth=4;g.strokeRect(X(gx-.5)+5,Y(gy-.5)+5,T-10,T-10)}}
-    const to=1-ph,hot=near*spb<.12;ring(px,py,T*(.5+to*1.0),hot?6:3,hot?'#fff':mix(base,'#ffffff',.6),S.acted&&ph>.5?.25:.9)}
+    const to=SYNC.ring(ph),hot=near*spb<.12;ring(px,py,T*(.5+to*1.0),hot?6:3,hot?'#fff':mix(base,'#ffffff',.6),S.acted&&ph>.5?.25:.9)}
   drawFx(t);
   // everyone, sorted by depth
-  const L=S.foes.map(f=>({y:f.y,f}));L.push({y:dy});if(S.phase=='title'||S.phase=='dead')for(const f of deco)L.push({y:f.y,f});L.sort((a,b)=>a.y-b.y+((a.f&&a.f.k!='zom'?99:0)-(b.f&&b.f.k!='zom'?99:0))); // the swarm is always drawn in front, so the dancer never hides it
+  dying=dying.filter(d=>d.until>t);const L=S.foes.map(f=>({y:f.y,f}));for(const d of dying)L.push({y:d.f.y,f:d.f});L.push({y:dy});if(S.phase=='title'||S.phase=='dead')for(const f of deco)L.push({y:f.y,f});L.sort((a,b)=>a.y-b.y+((a.f&&a.f.k!='zom'?99:0)-(b.f&&b.f.k!='zom'?99:0))); // the swarm is always drawn in front, so the dancer never hides it
 
-  const even=Math.floor(bf)&1,bob=ease(ph*3);
+  const G=(a,n)=>a[((n%a.length)+a.length)%a.length],idle=[PO.idle0,PO.idle1],work=[PO.work0,PO.work1],crowd=[PO.win,PO.step,PO.idle1,PO.reach],move=(a,n)=>pm(G(a,n),G(a,n+1),gv);
   for(const e of L){const f=e.f;
-    if(f&&f.k=='zom'){const k=ease((t-hopAt)/(f.free?.2:.45)),x=X(lerp(f.px,f.x,k)),y=Y(lerp(f.py,f.y,k)),dn=[PO.win,PO.step,PO.idle1,PO.reach][(f.id+Math.floor(bf))%4],pd=[PO.win,PO.step,PO.idle1,PO.reach][(f.id+Math.floor(bf)+3)%4];
-      f.v=f.v==null?1:f.free?Math.max(0,f.v-.035):f.v;let p=pm(pd,dn,bob);if(f.id%2)p=flip(p);const wk=(Math.floor(bf)+f.id)%2?PO.work1:PO.work0;
+    if(f&&f.k=='zom'){const[wx,wy]=vis(f,t),x=X(wx),y=Y(wy);
+      f.v=f.v==null?1:f.free?Math.max(0,f.v-.035):f.v;let p=move(crowd,n0+f.id);if(f.id%2)p=flip(p);const wk=move(work,n0+f.id);
       body(x,y,T*1.6,pm(p,wk,f.v),f.v,bf,{lite:1,hue:f.id%5})}
     else if(f)foe(f,bf,t);
-    else{const el=t-V.at,m=V.mv;let sx=1,p=pm(even?PO.idle0:PO.idle1,even?PO.idle1:PO.idle0,bob),tg=null;
-      const host=S.phase=='title'||S.phase=='shift'||S.phase=='dead',goV=host?1:S.phase=='end'||S.phase=='coda'?0:cl(1-S.hp/S.max,0,.94);hv+=(goV-hv)*.07;
+    else{const el=t-V.hit,m=V.mv,gone=S.phase=='dead'&&!pend;let sx=1,p=move(idle,n0),tg=null;
+      const host=S.phase=='title'||S.phase=='shift'||gone,goV=host?1:S.phase=='end'||S.phase=='coda'?0:cl(1-hpv/S.max,0,.94);hv+=(goV-hv)*.07;
       const jolt=t-hurtAt<.45?(1-(t-hurtAt)/.45)*.35:0,vv=cl(hv+jolt*Math.abs(Math.sin(t*38)));
-      p=pm(p,even?PO.work1:PO.work0,vv**1.4);if(S.phase=='dead')p=PO.work0;
-      else if(el<.36&&m!='idle'){tg=m=='stomp'?(el<.07?PO.up:PO.stomp):m=='step'?(V.dir>0?PO.step:flip(PO.step)):PO[m];if(m=='reach'&&V.side<0)tg=flip(tg);if(m=='spin'&&!calm)sx=Math.cos(Math.PI*2*ease(el/.36))||.05;p=el<.24?tg:pm(tg,p,(el-.24)/.12)}
+      p=pm(p,move(work,n0),vv**1.4);if(gone)p=PO.work0;
+      else if(t>=V.at&&el<.36&&m!='idle'){const w=V.hit>V.at+.02?SYNC.travel(t,V.at,V.hit)**2:1; // wind up, then strike as the hit lands
+        tg=m=='stomp'?(el<0?PO.up:PO.stomp):m=='step'?(V.dir>0?PO.step:flip(PO.step)):PO[m];if(m=='reach'&&V.side<0)tg=flip(tg);if(m=='spin'&&!calm)sx=Math.cos(Math.PI*2*ease(cl((t-V.at)/Math.max(.36,V.hit-V.at+.1))))||.05;p=el<0?pm(p,tg,w):el<.24?tg:pm(tg,p,(el-.24)/.12)}
       const blink=S.inv>0&&Math.floor(t*14)&1;g.globalAlpha=blink?.5:1;
       body(px,py,T*2.1,p,vv,bf,{sx:Math.abs(sx)<.12?.12:sx});g.globalAlpha=1}}
   if(play&&S.phase!='shift'){const b=S.buf.slice(-4);for(let i=0;i<4;i++){const q=px+(i-1.5)*T*.42,yy=py+T*.5+(1-Math.abs(i-1.5)/1.5)*T*.12;if(b[i])glyph(b[i],q,yy,T*.34);else{g.fillStyle='rgb(255 255 255/.4)';g.beginPath();g.arc(q,yy,T*.07,0,7);g.fill()}}}
-  bits=bits.filter(b=>t-b.t<.6);for(const b of bits){const p=t-b.t;g.globalAlpha=1-p/.6;g.fillStyle=b.c;const s=b.r*T*2;g.fillRect(X(b.x+b.vx*p)-s/2,Y(b.y+b.vy*p+5*p*p)-s/2,s,s)}g.globalAlpha=1;
+  bits=bits.filter(b=>t-b.t<.6);for(const b of bits){const p=t-b.t;if(p<0)continue;g.globalAlpha=1-p/.6;g.fillStyle=b.c;const s=b.r*T*2;g.fillRect(X(b.x+b.vx*p)-s/2,Y(b.y+b.vy*p+5*p*p)-s/2,s,s)}g.globalAlpha=1;
   if(label&&t-label.t<.35&&play)word(label.s,px,py-T*2.15,T*.3,label.c);
   if(t-hurtAt<.3){g.globalAlpha=.45*(1-(t-hurtAt)/.3);g.fillStyle=COLD;g.fillRect(-20,-20,W+40,H+40);g.globalAlpha=1}
 }
@@ -459,24 +498,26 @@ const deco=[[-2.6,-2.9],[2.4,-3.2],[-1,-3.6],[3.1,-1.6],[-3.2,-.9],[1,-2.7],[-2.
 let sayT=0;
 function say(b,s='',d=2600){$('say').children[0].textContent=b;$('say').children[1].textContent=s;$('say').children[1].hidden=!s;$('say').style.opacity=1;clearTimeout(sayT);sayT=setTimeout(()=>$('say').style.opacity=0,d)}
 function setLayers(){const n={title:0,shift:0,dead:0,coda:5,end:5}[S.phase];layers=n!=null?n:Math.min(5,Math.min(4,S.wave)+S.bonus)}
-function events(){const t=now();if(!S.ev.length)return;const ev=S.ev;S.ev=[];
+function events(at){const t=at??now();if(!S.ev.length)return;const ev=S.ev;S.ev=[];
+  const drop=ev.some(e=>e.drop),boom=drop?timeOf(nextHop+1):t,jolt=v=>when(boom,()=>shake=Math.max(shake,v)); // The Drop: silence for a beat, then it all lands on the next one
   for(const e of ev){
-    if(e.t=='atom'){V={fx:e.ox,fy:e.oy,x:e.x,y:e.y,at:t,mv:e.m,dir:e.dir,q:e.q,side:e.hits[0]?e.hits[0][0]-e.x:1};
-      if(e.m=='stomp'){fx.push({k:'stomp',x:e.x,y:e.y,r:S.stompR*(e.w<1?.45:1),q:e.q,at:t,d:.3});shake=Math.max(shake,.07)}
+    if(e.t=='atom'){V={fx:e.ox,fy:e.oy,x:e.x,y:e.y,at:now(),hit:t,mv:e.m,dir:e.dir,q:e.q,side:e.hits[0]?e.hits[0][0]-e.x:1};
+      if(e.m=='stomp'){fx.push({k:'stomp',x:e.x,y:e.y,r:S.stompR*(e.w<1?.45:1),q:e.q,at:t,d:.3});jolt(.07)}
       if(e.m=='spin')e.w&&fx.push({k:'spin',x:e.x,y:e.y,r:e.w<1?1.7:S.spinR,at:t,d:.32});
       if(e.m=='step')fx.push({k:'ghost',x:e.ox,y:e.oy,at:t,d:.35});
       for(const h of e.hits)fx.push({k:'beam',x:e.x,y:e.y,tx:h[0],ty:h[1],at:t,d:.26});
-      moveSound(e.m,e.w<1?.5:e.q)}
+      moveSound(e.m,e.w<1?.5:e.q,SYNC.heard(now(),t,lat()))}
     if(e.t=='phrase'){V.x=e.x;V.y=e.y;const c={twostep:C.step,corkscrew:C.spin,groundswell:C.stomp,lasso:C.reach,mirror:'#fff',freestyle:'#fff'}[e.k];
-      fx.push({k:e.k=='corkscrew'?'pull':'wave',x:e.x,y:e.y,r:e.r,c,at:t,d:e.drop?.8:.5});for(const h of e.hits||[])fx.push({k:'beam',x:e.x,y:e.y,tx:h[0],ty:h[1],at:t,d:.4});
-      fx.push({k:'word',x:e.x,y:e.y-2.3,s:e.drop?'The Drop!':(e.tired?'Stale ':'')+PH[e.k].n+(e.tired?'':e.one?'!':''),z:e.drop?T*.95:T*.58,c:e.tired?'#b9bdbd':c,at:t,d:1});
-      if(e.drop){shake=.5;dropAt=t}else shake=Math.max(shake,.12);phraseSound(e);hitStrip=e.k;hitT=t}
-    if(e.t=='kill')burst(e.x,e.y,e.k=='loop'?ICE:COLD,e.k=='loop'?11:6);
-    if(e.t=='free'){burst(e.x,e.y-.8,WARM[Math.floor(Math.random()*5)][0],14)}
-    if(e.t=='hurt'){if(!toldHeal){toldHeal=1;say('Freestyle heals','Any four different moves, in a new order',4600)}hurtAt=t;shake=.35;hurtSound();burst(e.x,e.y,'#fff',8)}
+      fx.push({k:e.k=='corkscrew'?'pull':'wave',x:e.x,y:e.y,r:e.r,c,at:boom,d:e.drop?.8:.5});for(const h of e.hits||[])fx.push({k:'beam',x:e.x,y:e.y,tx:h[0],ty:h[1],at:t,d:.4});
+      fx.push({k:'word',x:e.x,y:e.y-2.3,s:e.drop?'The Drop!':(e.tired?'Stale ':'')+PH[e.k].n+(e.tired?'':e.one?'!':''),z:e.drop?T*.95:T*.58,c:e.tired?'#b9bdbd':c,at:boom,d:1});
+      jolt(e.drop?.5:.12);phraseSound(e,SYNC.heard(now(),t,lat()),boom);hitStrip=e.k;hitT=t}
+    if(e.t=='kill'){if(e.f)dying.push({f:e.f,until:boom});burst(e.x,e.y,e.k=='loop'?ICE:COLD,e.k=='loop'?11:6,boom)}
+    if(e.t=='hurt'||e.t=='bump'){const f=e.f;f.px=f.x;f.py=f.y;f.x=S.x;f.y=S.y-.3;f.a0=now();f.a1=t;f.arc=1;dying.push({f,until:t});burst(S.x,S.y-.6,e.t=='hurt'?'#fff':COLD,e.t=='hurt'?8:4,t)}
+    if(e.t=='free'){burst(e.x,e.y-.8,WARM[Math.floor(Math.random()*5)][0],14,t)}
+    if(e.t=='hurt'){if(!toldHeal){toldHeal=1;say('Freestyle heals','Any four different moves, in a new order',4600)}hurtSound(t);pend++;const hp=S.hp;when(t,()=>{pend--;hpv=hp;hurtAt=t;shake=.35})}
     if(e.t=='secret')say('Secret: '+PH[e.k].n,PH[e.k].d,4200);
     if(e.t=='shift')say('Follow the light','Stomp on every beat. Stay productive.',4200);
-    if(e.t=='broke'){$('pad').className='';fx.push({k:'wave',x:S.x,y:S.y,r:8,c:'#fff',at:t,d:.8});shake=.3;free=.35;S.startWave(1);say('You broke the pattern',S.lesson<0?'First routine: Step, Step, Stomp':'Now learn to fight back',S.lesson<0?4600:2300);S.ev=S.ev.filter(q=>q.t!='wave');layers=1;phraseSound({})}
+    if(e.t=='broke'){$('pad').className='';fx.push({k:'wave',x:S.x,y:S.y,r:8,c:'#fff',at:t,d:.8});jolt(.3);free=.35;S.startWave(1);say('You broke the pattern',S.lesson<0?'First routine: Step, Step, Stomp':'Now learn to fight back',S.lesson<0?4600:2300);S.ev=S.ev.filter(q=>q.t!='wave');layers=1;phraseSound({},SYNC.heard(now(),t,lat()))}
     if(e.t=='lesson')say(e.title,e.s,60000);
     if(e.t=='taught')say('Now chain them','First routine: Step, Step, Stomp',4600);
     if(e.t=='wave')say(WAVES[e.n].n,e.n==2?'The virus learns. Repeat a routine and it goes stale.':e.n==3?'Rings are Loops. They shrug off Stomp. Use Reach.':e.n==4?'It learns faster. Mix in two others to refresh a routine.':e.n==5?'Wave 5. Hold on.':'Wave '+e.n,3600);
@@ -487,7 +528,7 @@ function events(){const t=now();if(!S.ev.length)return;const ev=S.ev;S.ev=[];
   }
   setLayers();hud()}
 let hitStrip=null,hitT=0,sKey='',hKey='',pKey='';
-function hud(){const k=S.hp+'/'+S.max;if(k!=hKey){hKey=k;$('hp').innerHTML=Array.from({length:S.max},(_,i)=>`<i class="${i<S.hp?'':'off'}"></i>`).join('');$('hp').ariaLabel='Clarity '+S.hp+' of '+S.max}
+function hud(){if(!pend)hpv=S.hp;const k=hpv+'/'+S.max;if(k!=hKey){hKey=k;$('hp').innerHTML=Array.from({length:S.max},(_,i)=>`<i class="${i<hpv?'':'off'}"></i>`).join('');$('hp').ariaLabel='Clarity '+hpv+' of '+S.max}
   $('hp').hidden=S.phase=='shift';
   const w=S.phase=='shift'?'On shift':S.phase=='coda'||S.phase=='end'?`Freed ${S.freed} of ${CROWD}`:S.wave?'Wave '+Math.min(5,S.wave)+' of 5':'';if($('wave').textContent!=w)$('wave').textContent=w;
   const show=S.phase!='title'&&S.phase!='shift'&&S.lesson<0,t=now(),key=show?S.seen().map(q=>q+S.prog(q)+S.stale(q)+(hitStrip==q&&t-hitT<.5)).join():'-';
@@ -496,32 +537,39 @@ function hud(){const k=S.hp+'/'+S.max;if(k!=hKey){hKey=k;$('hp').innerHTML=Array
   if(pk!=pKey){pKey=pk;for(const m of M){$('b-'+m).classList.toggle('worn',wn.includes(m));$('b-'+m).classList.toggle('next',!!lv[m]);$('b-'+m).classList.toggle('hint',m==hi);$('b-'+m).classList.toggle('order',m=='stomp'&&ord)}}}
 
 /* ---------- Loop and input ---------- */
-let idleB=0,toldStale=0,toldHeal=0;
-function frame(){if(!paused){const bf=beatAt(now());while(bf>=nextHop+.5){step();nextHop++}events();hud();draw()}requestAnimationFrame(frame)}
-function step(){hopAt=timeOf(nextHop+.5);
-  if(S.phase=='title'||S.phase=='end'||S.phase=='pick'){const m=M[Math.floor(Math.random()*4)],d=S.phase=='title'&&idleB++%4!=3?'idle':m;V={...V,fx:V.x,fy:V.y,at:timeOf(nextHop+1),mv:d,dir:Math.random()<.5?1:-1,side:Math.random()-.5}}
-  if(S.phase=='end'){S.codaStep();S.ev=S.ev.filter(e=>e.t!='end');S.phase='end';return}
-  if(['shift','wave','coda'].includes(S.phase)){S.hop();if(S.phase=='shift'&&S.wb==14)say('Or don\'t','Try any other move',5000)}}
-function hit(m){if(paused||!['shift','wave','coda'].includes(S.phase))return;const b=$('b-'+m);b.classList.add('down');setTimeout(()=>b.classList.remove('down'),110);
+let idleB=0,toldStale=0,toldHeal=0,toldSync=0;const raws=[];
+function frame(){if(!paused){if(later.length){const t=now(),due=later.filter(q=>q[0]<=t);later=later.filter(q=>q[0]>t);for(const q of due)q[1]()}const bf=beatAt(now());while(bf>=nextHop+.5){step();nextHop++}events();hud();draw()}requestAnimationFrame(frame)}
+function step(){if(syncing)return;const[a0,a1]=SYNC.hop(nextHop,timeOf),fly=()=>{for(const f of S.foes){f.a0=a0;f.a1=a1;f.arc=f.moved&&f.k!='zom'?1:0}};
+  if(S.phase=='title'||S.phase=='end'||S.phase=='pick'){const m=M[Math.floor(Math.random()*4)],d=S.phase=='title'&&idleB++%4!=3?'idle':m;V={...V,fx:V.x,fy:V.y,at:a0,hit:a1,mv:d,dir:Math.random()<.5?1:-1,side:Math.random()-.5}}
+  if(S.phase=='end'){S.codaStep();fly();S.ev=S.ev.filter(e=>e.t!='end');S.phase='end';return}
+  if(['shift','wave','coda'].includes(S.phase)){S.hop();fly();events(a1);if(S.phase=='shift'&&S.wb==14)say('Or don\'t','Try any other move',5000)}}
+function hit(m){if(paused||syncing||!['shift','wave','coda'].includes(S.phase))return;const b=$('b-'+m);b.classList.add('down');setTimeout(()=>b.classList.remove('down'),110);
   let bf=beatAt(now());while(bf>=nextHop+.5){step();nextHop++}events();if(!['shift','wave','coda'].includes(S.phase))return;
+  const tp=now(),land=SYNC.impact(tp,timeOf(nextHop),spb/4);
   const raw=(bf-nextHop)*spb,err=raw-cal,ok=Math.abs(err)<=.12;
   if(S.acted){burst(S.x,S.y-.2,'#9a9d9d',3);return} // one move per beat: extra taps just fizzle
   if(Math.abs(raw)<.22)cal=cl(cal+(raw-cal)*.06,-.12,.12); // slowly learns this player's and device's delay
   label=ok?{s:Math.abs(err)<.05?'Perfect':'Good',c:C[m],t:now()}:{s:err<0?'Early':'Late',c:'#c9cccc',t:now()};
   const w=S.worn(m);if(w<1)label={s:w?'Getting stale':'Stale: no effect',c:ICE,t:now()};
-  S.press(m,ok?1:.5,((nextHop%4)+4)%4);events();
+  for(const f of S.foes)f.was=vis(f,tp);
+  S.press(m,ok?1:.5,((nextHop%4)+4)%4);
+  for(const f of S.foes)if(f.kick){f.kick=0;f.px=f.was[0];f.py=f.was[1];f.a0=tp;f.a1=land+.11;f.arc=0}
+  events(land);
+  if(raws.push(raw)>12)raws.shift();if(raws.length==12&&!toldSync&&[...raws].sort((a,b)=>a-b)[6]>.07){toldSync=1;say('Sound out of step?','Pause and run the sync check',5000)}
+ 
   if(!w&&!toldStale){toldStale=1;say('It learned that move','Switch it up, or finish a routine',3600)}}
 $('pad').innerHTML=M.map(m=>`<button id="b-${m}" style="--c:${C[m]}">${svg(m,INK)}${LAB[m]}<small>${KEY[m]}</small></button>`).join('');
 for(const m of M){$('b-'+m).addEventListener('pointerdown',e=>{e.preventDefault();hit(m)});$('b-'+m).addEventListener('click',e=>{if(e.detail===0)hit(m)})}
 const KM={d:'step',f:'stomp',j:'spin',k:'reach',arrowleft:'step',arrowdown:'stomp',arrowright:'spin',arrowup:'reach'};
 addEventListener('keydown',e=>{if(e.repeat)return;const k=e.key.toLowerCase();
+  if(syncing)return;
   if(k=='escape'||k=='p'){if(!$('menu').hidden)resume();else if(!$('hud').hidden&&$('over').hidden&&$('pick').hidden)pause();return}
   if(!$('pick').hidden&&'123'.includes(k)&&!$('pick').classList.contains('wait')){$('cards').children[+k-1]?.click();return}
   if(KM[k]){if(k.startsWith('arrow'))e.preventDefault();hit(KM[k])}});
 
 /* ---------- Screens ---------- */
 function sync(){t0=now();b0=-1;nextHop=0;s16=0;aoff=null} // count starts one beat from now
-function start(){audio();A?.resume?.();$('title').hidden=true;$('over').hidden=true;$('hud').hidden=false;$('pad').className='dull';S=new Sim();sync();S.begin();events()}
+function start(){audio();A?.resume?.();$('title').hidden=true;$('over').hidden=true;$('hud').hidden=false;$('pad').className='dull';S=new Sim();later=[];dying=[];pend=0;sync();S.begin();events()}
 function openPick(){const o=S.offer(),p=$('pick');$('cards').innerHTML=o.map(k=>{const q=PH[k]||UP[k];return`<button class="card" data-k="${k}"><b>${q.n} ${q.s?`<span>${q.s.map(m=>svg(m,C[m])).join(' ')}</span>`:''}</b>${q.s?`<em>${q.s.map(m=>LAB[m]).join(', ')}.</em> `:''}${q.d}</button>`}).join('');
   p.hidden=false;p.classList.add('wait');setTimeout(()=>p.classList.remove('wait'),700);
   for(const b of $('cards').children)b.onclick=()=>{const k=b.dataset.k,w=S.wave+1;p.hidden=true;S.take(k);S.startWave(w);events();if(PH[k]&&w!=2&&w!=4)say(PH[k].n,PH[k].s.map(m=>LAB[m]).join(', '),4200)}}
@@ -533,16 +581,30 @@ function menu(){$('tempo').innerHTML=[90,100,110,120,130].map(n=>`<button aria-p
   for(const b of $('tempo').children)b.onclick=()=>{const t=now(),c=beatAt(t);b0=c;t0=t;bpm=+b.textContent;spb=60/bpm;aoff=null;menu()};
   $('jump').innerHTML=['1','2','3','4','5','Finale'].map(n=>`<button>${n}</button>`).join('');
   [...$('jump').children].forEach((b,i)=>b.onclick=()=>{jump(i+1);resume();events()})}
-function jump(n){$('pad').className='';const k=['corkscrew','groundswell','lasso'];S.known=['twostep',...k.slice(0,Math.max(n-1,S.known.length-1))];S.hp=S.max;S.bonus=0;S.doneAt=0;if(n>5)S.startCoda();else S.startWave(n)}
+function jump(n){$('pad').className='';const k=['corkscrew','groundswell','lasso'];S.known=['twostep',...k.slice(0,Math.max(n-1,S.known.length-1))];S.hp=S.max;S.bonus=0;S.doneAt=0;later=[];dying=[];pend=0;if(n>5)S.startCoda();else S.startWave(n)}
 function over(won){const s=S.st;$('ot').textContent=won?(S.freed==CROWD?'Everybody out':'Off the clock'):'Back to work';
   $('op').textContent=won?`You freed ${S.freed} of ${CROWD}. They are still dancing.`:`The virus took you in wave ${S.wave}, ${WAVES[S.wave].n}.`;
   const secrets=S.found.length;$('stats').innerHTML=[['Routines finished',s.phrases],['Different routines used',Object.keys(s.uniq).length],['Moves on the beat',s.moves?Math.round(s.on/s.moves*100)+'%':'0%'],['Drops landed',s.drops],['Secrets found',secrets+' of 1']].map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
   $('again').textContent=won?'Dance again':'Try wave '+S.wave+' again';$('fresh').hidden=won;$('over').hidden=false;$('over').dataset.won=won?1:''}
 $('start').onclick=start;$('pause').onclick=pause;$('resume').onclick=resume;$('fresh').onclick=start;
 $('again').onclick=()=>{if($('over').dataset.won)return start();A?.resume?.();$('over').hidden=true;S.hp=S.max;S.startWave(S.wave);events()};
+/* Sync check: speakers and headphones add a delay that browsers often don't report. Tapping to the sound alone measures it. */
+let taps=[],fromMenu=false;const ms=()=>Math.round(dev*1000),note=x=>$('synt').textContent=x,saveDev=d=>{dev=cl(d,-.15,.4);cal=0;raws.length=0;try{localStorage.setItem('otc-sync',dev)}catch(e){}};
+const ASK='Close your eyes and tap along with the beat you hear, 12 times.';
+function openSync(m){fromMenu=m;audio();if(m){$('menu').hidden=true;thaw()}else{A?.resume?.();$('title').hidden=true}syncing=true;taps=[];note(ASK);$('syn').hidden=false}
+function tapped(){const t=now();taps.push(t-timeOf(Math.round(beatAt(t))));if(taps.length<12)return note(taps.length<4?ASK:`Keep going: ${12-taps.length} more.`);
+  const s=taps.slice(4).sort((a,b)=>a-b),med=(s[3]+s[4])/2,spread=s.map(x=>Math.abs(x-med)).sort((a,b)=>a-b)[4];taps=[];
+  if(spread>.045)return note('Those taps were uneven, so nothing was changed. Try 12 more.');
+  if(Math.abs(med)<.02)return note('In sync. Nothing to fix.');
+  saveDev(dev+med);note(`The sound was ${Math.abs(Math.round(med*1000))} ms ${med>0?'late':'early'}. Fixed. Watch the dancer land on the beat, or tap 12 more to check.`)}
+const nudge=d=>{saveDev(dev+d);note(`Sound moved. Adjustment is now ${ms()} ms.`)};
+$('tap').addEventListener('pointerdown',e=>{e.preventDefault();tapped()});$('tap').addEventListener('click',e=>{if(e.detail===0)tapped()});
+$('sE').onclick=()=>nudge(.01);$('sL').onclick=()=>nudge(-.01);
+$('sD').onclick=()=>{syncing=false;$('syn').hidden=true;if(fromMenu){freeze();$('menu').hidden=false}else $('title').hidden=false};
+$('syncT').onclick=()=>openSync(false);$('syncM').onclick=()=>openSync(true);
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sound off':'Sound on';$('mute').ariaPressed=String(!muted);if(mg)mg.gain.value=muted?0:.8};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('hud').hidden&&!paused&&$('over').hidden&&$('pick').hidden)pause();else if(document.hidden&&!paused)freeze();else if(!document.hidden&&paused&&$('menu').hidden)thaw()});
-if(new URLSearchParams(location.search).has('dev'))window.__t={get S(){return S},hit,now,beatAt,jump,events,get nextHop(){return nextHop}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!syncing&&!$('hud').hidden&&!paused&&$('over').hidden&&$('pick').hidden)pause();else if(document.hidden&&!paused)freeze();else if(!document.hidden&&paused&&$('menu').hidden)thaw()});
+if(new URLSearchParams(location.search).has('dev'))window.__t={get dev(){return dev},lat,get S(){return S},hit,now,beatAt,jump,events,get nextHop(){return nextHop}};
 sync();frame();
 }
 </script>
