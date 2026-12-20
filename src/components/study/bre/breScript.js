@@ -35,6 +35,10 @@ export const TEXT = {
 
 const SEC = 1000
 export const DUR = { baseline: 180 * SEC, practice: 120 * SEC, break: 60 * SEC, recoveryMinute: 60 * SEC, clipGap: 3 * SEC }
+// The written reminder at the start of a break, recovery minute or the practice stays up this long (segment
+// time, so a pause holds it), then the cross is left alone. Norm, Dec 20, 2026: 10 s, long enough to read,
+// short enough that participants are left to self-regulate (or ruminate) for most of the break.
+export const CUE_SHOWN_MS = 10 * SEC
 
 const EMOTIONS = ['emo_stressed', 'emo_anxious', 'emo_sad', 'emo_angry', 'emo_calm']
 const STRATEGY = ['strat_explore', 'strat_evaluate']

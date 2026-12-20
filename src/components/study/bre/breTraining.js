@@ -1,8 +1,8 @@
 // Captions for the spoken training and the extra prompts during the 2-minute practice.
-// PROTOTYPE (Norm, Dec 16, 2026): built for review at /admin/breath-attention-preview and OFF in the study
-// until Norm and Maya decide. Turning one on changes what every participant sees, so set it before
-// recruitment starts, never part way through. task_start logs which were on.
-export const TRAINING_LIVE = Object.freeze({ captions: false, prompts: false })
+// Prototyped Dec 16, 2026; both turned ON for the study by Norm on Dec 20, before recruitment. Changing
+// either changes what every participant sees, so never change them part way through recruitment.
+// task_start logs which were on. /admin/breath-attention-preview can still toggle them for review.
+export const TRAINING_LIVE = Object.freeze({ captions: true, prompts: true })
 
 // One entry per sentence: [second it starts in the recording, text]. The starts are the pauses ffmpeg
 // silencedetect finds in the Dec 7 recordings, so a re-rendered recording needs new times.

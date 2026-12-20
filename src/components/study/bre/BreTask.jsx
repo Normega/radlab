@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import RaPanel, { useRaShortcut, RA_STYLES as R } from './RaPanel'
 import { createBreWriter } from './breLog'
 import { loadBreMedia } from './breMedia'
-import { baselineScript, mainScript, positionFor } from './breScript'
+import { baselineScript, mainScript, positionFor, CUE_SHOWN_MS } from './breScript'
 import { CLIP_PLAN, clipsFor, clipOrder } from './breClips'
 import { ALL_ITEMS, PERCENT_STEPS, STRATEGY_CHECK, BREAK_CUE, strategyCheckCorrect } from './breItems'
 import { TRAINING_LIVE, PRACTICE_PROMPTS, captionAt, trainingAudios } from './breTraining'
@@ -252,13 +252,13 @@ function SegmentOp({ op, paused, media, mark, condition, training, onDone }) {
     mark(`${op.id}_on`, op.markerOn, detail)
     if (cueEl) {
       cueEl.currentTime = 0; cueEl.dataset.started = '1'
-      const hide = () => setTimeout(() => setCueVisible(false), 1000)
-      cueEl.addEventListener('ended', hide, { once: true })
       cueEl.play().then(() => mark('cue_on', MARKERS.cue_on, { op: op.id })).catch(() => mark('cue_on', MARKERS.cue_on, { op: op.id, audio_failed: true }))
-      return () => { cueEl.removeEventListener('ended', hide); cueEl.pause() }
+      return () => { cueEl.pause() }
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useMediaPause(cueEl, paused)
+  // The written reminder stays up for CUE_SHOWN_MS of segment time (the spoken cue is about 5 s), then goes.
+  usePausableTimer(op.cue ? CUE_SHOWN_MS : null, paused, () => setCueVisible(false))
 
   usePausableTimer(op.ms, paused, (activeMs) => {
     mark(`${op.id}_off`, op.markerOff, { op: op.id, planned_ms: op.ms, active_ms: Math.round(activeMs), wall_ms: Math.round(performance.now() - plannedAt.current) })
