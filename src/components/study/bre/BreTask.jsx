@@ -6,7 +6,8 @@ import { baselineScript, mainScript, positionFor, CUE_SHOWN_MS } from './breScri
 import { CLIP_PLAN, clipsFor, clipOrder } from './breClips'
 import { ALL_ITEMS, PERCENT_STEPS, STRATEGY_CHECK, BREAK_CUE, strategyCheckCorrect } from './breItems'
 import { TRAINING_LIVE, PRACTICE_PROMPTS, captionAt, trainingAudios } from './breTraining'
-import { MARKERS, CLIP_ONSET, sessionMarkerBus } from '../../../lib/physioMarkers'
+import { MARKERS, CLIP_ONSET, sessionMarkerBus, isOutOfLab } from '../../../lib/physioMarkers'
+import MarkerConnect from './MarkerConnect'
 import { createSubmitLock } from '../../../lib/useSubmitLock'
 import { useScrollToTopOn } from '../../../lib/scrollToTop'
 
@@ -22,6 +23,11 @@ import { useScrollToTopOn } from '../../../lib/scrollToTop'
  * skip to the final questions (the Distress Protocol's "skip the rest of the clips"; 252), stop (255).
  * A task already started once for this session row (a reload) does not silently start again: the RA
  * chooses to restart it or skip it, and either choice is logged.
+ *
+ * Markers: a reload loses the connection to the parallel-port helper, so if the session was not set up
+ * as out of lab the task holds until the RA reconnects and passes the count test again (Biopac markers
+ * plan, Dec 20, 2026). A marker a connected rig fails to take is counted and shown in the RA panel and
+ * by a small dot in the corner.
  */
 export default function BreTask({ step, enrollment, scheduleId, assignments, supabaseClient, onComplete, isSimMode = false }) {
   const db = supabaseClient
@@ -50,6 +56,8 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
   const [paused, setPaused] = useState(false)
   const [raOpen, setRaOpen] = useState(false)
   const [unsaved, setUnsaved] = useState(0)
+  const [markerHold, setMarkerHold] = useState(() => !isSimMode && !bus.connected && !isOutOfLab(scheduleId))
+  const [markerFails, setMarkerFails] = useState(0)
   useRaShortcut(() => setRaOpen(true))
   useScrollToTopOn(opIndex)
 
@@ -61,12 +69,15 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
     if (code == null) { writer.event(name, { tMs: performance.now(), detail }); return null }
     const entry = await bus.send(code, name, detail)
     writer.event(name, { tMs: entry.requestedAt, marker: entry, detail })
+    if (!entry.sent && entry.device !== 'none') setMarkerFails(n => n + 1)
     return entry
   }
 
   // ── start: refuse a bad assignment, check for an earlier run, load the media ──
+  // (after the marker hold, if there is one)
   useEffect(() => {
     if (isSimMode) { onComplete({}); return }
+    if (markerHold) { log('marker_hold', { marker_device: bus.device }); return }
     if (built.error) {
       setErrorMsg(`This task cannot start: ${built.error}.`); setPhase('error')
       log('task_error', { error: built.error, version, condition, sequence })
@@ -92,11 +103,12 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
       begin()
     })()
     return () => { cancelled = true }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [markerHold]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function begin(detail = {}) {
     log('task_start', { ...ctxDetail, ...trainingDetail, ...detail, version, condition, sequence, n_ops: built.ops.length,
-      clips: built.clips, marker_device: bus.device, marker_connected: bus.connected })
+      clips: built.clips, marker_device: bus.device, marker_connected: bus.connected,
+      physio_mode: bus.connected ? 'lab' : (isOutOfLab(scheduleId) ? 'out_of_lab' : 'not_connected') })
     currentRef.current = 0
     setOpIndex(0); setPhase('running')
   }
@@ -143,7 +155,7 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
 
   return (
     <div style={S.page}>
-      {phase === 'loading' && <p style={S.text}>Getting the next part ready…</p>}
+      {phase === 'loading' && <p style={S.text}>{markerHold ? 'Please let the research assistant know.' : 'Getting the next part ready…'}</p>}
       {phase === 'error' && <p style={S.text}>{errorMsg}</p>}
       {phase === 'prior_run' && <p style={S.text}>Please let the research assistant know.</p>}
       {phase === 'stopped' && <p style={S.text}>The session has been stopped. The research assistant will take it from here.</p>}
@@ -152,12 +164,21 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
       {op && <BreOp key={op.id} {...common} />}
 
       {paused && <div style={S.pause}><p style={{ ...S.text, color: '#fff' }}>Paused</p></div>}
+      {markerFails > 0 && bus.failures > 0 && <div style={S.failDot} aria-hidden="true" />}
 
       <RaPanel open={raOpen} onClose={() => setRaOpen(false)} studyId={studyId} db={db} title={step === 'bre_main' ? 'Clip task' : 'Baseline'}
         onUnlock={() => log('ra_unlock', { op: op?.id ?? phase })} onPinFailed={() => log('ra_pin_failed')}>
         <div style={S.panel}>
           <p style={R.note}>Study code <b>{enrollment?.study_code ?? '—'}</b> · version <b>{version ?? '—'}</b> · condition <b>{condition ?? '—'}</b>{sequence ? <> · sequence <b>{sequence}</b></> : null}</p>
-          <p style={R.note}>Now: <b>{op?.id ?? phase}</b> ({opIndex + 1} of {built.ops?.length ?? 0}). Markers: {bus.connected ? bus.device : 'not connected'}. Unsaved records: {writer.pending()}.</p>
+          <p style={R.note}>Now: <b>{op?.id ?? phase}</b> ({opIndex + 1} of {built.ops?.length ?? 0}). Markers: {bus.connected ? bus.device : (isOutOfLab(scheduleId) ? 'out of lab' : 'not connected')}. Unsaved records: {writer.pending()}.</p>
+          {markerFails > 0 && <p style={R.bad}>{markerFails} marker(s) did not reach the rig this task{bus.failures > 0 ? `, the last ${bus.failures} in a row (${bus.lastError})` : ', but they are getting through again'}. Check the parallel-port helper and AcqKnowledge; the task carries on, and every marker is in the log.</p>}
+          {markerHold && (
+            <div style={S.panel}>
+              <p style={R.bad}>The marker connection was lost (the page was reloaded). Reconnect and repeat the count test before going on.</p>
+              <MarkerConnect bus={bus} log={(event, opts = {}) => writer.event(event, opts)} scheduleId={scheduleId}
+                actionLabel="Continue" onReady={(info) => { log('markers_reconnected', info); setRaOpen(false); setMarkerHold(false) }} />
+            </div>
+          )}
           {CLIP_PLAN.provisional && step === 'bre_main' && <p style={R.bad}>PROVISIONAL CLIP PLAN ({CLIP_PLAN.id}): dry runs only.</p>}
           {phase === 'prior_run' && (
             <div style={R.row}>
@@ -532,4 +553,6 @@ const S = {
   clipBox:  { position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: 'min(1280px, 100vw, calc((100vh - 80px) * 16 / 9))', aspectRatio: '16 / 9', background: '#000' },
   pause:    { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 900 },
   panel:    { display: 'flex', flexDirection: 'column', gap: 16 },
+  // markers failing: small enough not to draw the participant's eye, there for the RA to see
+  failDot:  { position: 'fixed', right: 8, bottom: 8, width: 8, height: 8, borderRadius: '50%', background: 'var(--err-tx)', zIndex: 950 },
 }

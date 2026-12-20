@@ -92,3 +92,69 @@ test('on a Biopac seat every code fits its own four lines, and the event types s
   assert.notEqual(compactCode(MARKERS.rating_shown), compactCode(MARKERS.rating_answered))
   assert.equal(compactCode(MARKERS.sync), 1)
 })
+
+// ── Biopac markers plan, Dec 20, 2026 ──────────────────────────────────────
+
+test('the RA is offered only the two Biopac rigs, with the same addresses Breath Belt uses', async () => {
+  const { LAB_RIGS } = await import('./physioMarkers.js')
+  const { TRIGGER_DEVICES } = await import('../games/BreathBelt/constants.js')
+  assert.deepEqual(LAB_RIGS.map(d => d.value), ['biopac_left', 'biopac_right'])
+  const bb = Object.fromEntries(TRIGGER_DEVICES.filter(d => d.address != null).map(d => [d.value, [d.address, d.shift]]))
+  assert.deepEqual(bb.Biopac_Left, [LAB_RIGS[0].address, LAB_RIGS[0].shift])
+  assert.deepEqual(bb.Biopac_Right, [LAB_RIGS[1].address, LAB_RIGS[1].shift])
+  assert.deepEqual([bb.Biopac_Left, bb.Biopac_Right], [[0xDFF8, 16], [0xD030, 1]])
+})
+
+test('nothing preselects or remembers a rig between participants', async () => {
+  const fs = await import('node:fs')
+  for (const f of ['../components/study/bre/BrePhysioSetupStep.jsx', '../components/study/bre/MarkerConnect.jsx']) {
+    const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8')
+    assert.doesNotMatch(src, /localStorage/, `${f} must not remember the rig`)
+  }
+  const mc = fs.readFileSync(new URL('../components/study/bre/MarkerConnect.jsx', import.meta.url), 'utf8')
+  assert.match(mc, /useState\(''\)/, 'the rig starts unchosen')
+})
+
+test('pulses are held 25 ms and log when the line went up', async () => {
+  const c = fakeClock(); const r = recorder()
+  const bus = createMarkerBus({ device: 'biopac_right', transport: r.transport, ...c })
+  c.sleep(7)
+  const e = await bus.send(MARKERS.sync, 'sync')
+  assert.equal(e.requestedAt, 7)
+  assert.equal(e.onsetAt, 7)
+  assert.equal(e.sentAt, 32)
+  assert.equal(e.wire, 1)
+  assert.deepEqual(r.writes.map(w => w.value), [1, 0])
+})
+
+test('a run of failed markers is counted, and clears once one gets through', async () => {
+  let fail = true
+  const tx = { write: async () => { if (fail) throw new Error('parallel helper answered 500') } }
+  const bus = createMarkerBus({ device: 'biopac_left', transport: tx, ...fakeClock() })
+  await bus.send(1); await bus.send(2)
+  assert.equal(bus.failures, 2)
+  assert.match(bus.lastError, /500/)
+  fail = false
+  await bus.send(3)
+  assert.equal(bus.failures, 0)
+  // out of lab: not sent, but not a failure
+  const none = createMarkerBus({ device: 'none', ...fakeClock() })
+  await none.send(1)
+  assert.equal(none.failures, 0)
+})
+
+test('the count test sends 3 to 6 test pulses, spaced out, each logged', async () => {
+  const { pulseCountChallenge, sendPulseTrain, testPulseValue } = await import('./physioMarkers.js')
+  assert.equal(pulseCountChallenge(() => 0), 3)
+  assert.equal(pulseCountChallenge(() => 0.999), 6)
+  for (let i = 0; i < 50; i++) { const n = pulseCountChallenge(); assert.ok(n >= 3 && n <= 6) }
+  const c = fakeClock(); const r = recorder(); const log = []
+  const bus = createMarkerBus({ device: 'biopac_left', transport: r.transport, onLog: e => log.push(e), ...c })
+  const entries = await sendPulseTrain(bus, 4, { gapMs: 600, sleep: c.sleep })
+  assert.equal(entries.length, 4)
+  assert.ok(entries.every(e => e.sent && e.code === MARKERS.test_pulse))
+  assert.deepEqual(r.writes.map(w => w.value), [240, 0, 240, 0, 240, 0, 240, 0])
+  assert.ok(entries[1].onsetAt - entries[0].onsetAt >= 600)
+  assert.equal(testPulseValue('biopac_left'), 240)
+  assert.equal(testPulseValue('biopac_right'), 15)
+})

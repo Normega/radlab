@@ -45,3 +45,15 @@ test('a write that keeps failing stays queued, in front of later writes', async 
   assert.deepEqual(db.rows.map(([, r]) => r.event), ['a', 'b'])
   assert.equal(w.pending(), 0)
 })
+
+test('a marker row keeps what went on the lines, when the line went up, and any error', async () => {
+  const db = fakeDb(); const w = createBreWriter(opts(db))
+  w.event('clip_on', { tMs: 5, marker: { code: 31, sent: true, device: 'biopac_left', wire: 128, onsetAt: 6.5, error: null }, detail: { clip: 'A1' } })
+  w.event('clip_off', { tMs: 9, marker: { code: 99, sent: false, device: 'biopac_left', wire: 144, onsetAt: null, error: 'helper down' } })
+  w.event('note', { tMs: 10, detail: { a: 1 } })
+  await w.drain()
+  const [a, b, c] = db.rows.map(([, r]) => r.detail)
+  assert.deepEqual(a, { clip: 'A1', marker_wire: 128, marker_onset_ms: 6.5, marker_error: null })
+  assert.equal(b.marker_error, 'helper down')
+  assert.deepEqual(c, { a: 1 })
+})

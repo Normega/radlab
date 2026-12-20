@@ -1,3 +1,5 @@
+import { BIOPAC_RIGS, BIOPAC_HELPER_URL } from '../../lib/biopacRigs.js';
+
 // ── Testing controls ──────────────────────────────────────────────────────
 // Master piloting switch. Set false for production / participant-facing runs.
 // When true (piloting), the following researcher-facing surfaces are shown;
@@ -43,6 +45,7 @@ export const QUEST_PRIOR_MEAN_LOG  = Math.log10(0.5);
 export const QUEST_PRIOR_SD        = 0.25;
 
 // ── Trigger / event-marking hardware ──────────────────────────────────────
+// Rig addresses and the helper URL live in src/lib/biopacRigs.js, shared with Breath Attention.
 // Chosen at session setup; determines how COM event triggers are emitted, since
 // each testing rig uses different physio equipment.
 //   AD_BBT       — ADInstruments PowerLab via Black Box ToolKit USB TTL Module
@@ -63,15 +66,15 @@ export const QUEST_PRIOR_SD        = 0.25;
 // time, since a page reload would otherwise put a stale default back.
 export const TRIGGER_DEVICES = [
   { value: 'AD_BBT',       label: 'AD Instruments + Black Box ToolKit (AD_BBT)', disabled: true },
-  { value: 'Biopac_Left',  label: 'Biopac — Left rig',  address: 0xDFF8, shift: 16 },
-  { value: 'Biopac_Right', label: 'Biopac — Right rig', address: 0xD030, shift: 1  },
+  { value: 'Biopac_Left',  label: 'Biopac — Left rig',  address: BIOPAC_RIGS.left.address,  shift: BIOPAC_RIGS.left.shift },
+  { value: 'Biopac_Right', label: 'Biopac — Right rig', address: BIOPAC_RIGS.right.address, shift: BIOPAC_RIGS.right.shift },
 ];
 export const DEFAULT_TRIGGER_DEVICE = '';
 
 // Biopac parallel-port triggers cannot be driven from the browser; they are
 // relayed through a local helper (scripts/parallel_server.py) that exposes
 // POST /send {address, value} and GET /status {ok, dll} on this origin.
-export const BIOPAC_SERVER_URL = 'http://localhost:8765';
+export const BIOPAC_SERVER_URL = BIOPAC_HELPER_URL;
 
 // ── Polar H10 BLE UUIDs ───────────────────────────────────────────────────
 export const PMD_SERVICE    = 'fb005c80-02e7-f387-1cad-8acd2d8df0c8';
