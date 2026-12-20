@@ -64,6 +64,7 @@ What the participant hears and sees during the training and breaks:
 
 - **Training recording:** each sentence appears on screen as it is spoken.
 - **2-minute practice:** a short spoken prompt, also shown on screen, at 30, 60 and 90 seconds. It reminds them to bring their attention back to the approach.
+- **The mouse pointer** is hidden while there is nothing to click (the cross, breaks, recovery minutes, the recording and the clips). It comes back for every rating and whenever you open the RA panel.
 - **Breaks and recovery minutes:** a one-sentence spoken reminder at the start. Its text stays on screen for 10 seconds, then only the cross is left. This is deliberate: the rest of the break is theirs to manage, so don't add reminders of your own.
 
 **Ctrl + Alt + R** and the PIN open the RA panel at any time:

@@ -150,11 +150,13 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
   const op = phase === 'running' ? built.ops?.[opIndex] : null
   const common = {
     op, paused, media, mark, log, condition, writer, training: TRAINING_LIVE, onDone: () => advanceFrom(opIndex),
+    hideCursor: !raOpen,
     ratingCtx: { version, condition, detail: ctxDetail, step },
   }
 
   return (
     <div style={S.page}>
+      <style>{NO_CURSOR_CSS}</style>
       {phase === 'loading' && <p style={S.text}>{markerHold ? 'Please let the research assistant know.' : 'Getting the next part ready…'}</p>}
       {phase === 'error' && <p style={S.text}>{errorMsg}</p>}
       {phase === 'prior_run' && <p style={S.text}>Please let the research assistant know.</p>}
@@ -242,6 +244,21 @@ function usePausableTimer(ms, paused, onDone) {
   }, [paused, ms])
 }
 
+// The mouse pointer is hidden on the screens with nothing to click (the cross, breaks, recovery minutes, the
+// training recording, the clips), so it does not sit on the screen during the baseline and breaks (Yasseen's
+// pilot notes, Dec 19, 2026; Norm, Dec 20). It is back on every screen with something to click: ratings, the
+// strategy check, Continue screens, a Play button if the browser blocks autoplay, and whenever the task is
+// paused or the RA panel is open. The preview page passes no hideCursor, so it never hides there.
+const NO_CURSOR_CSS = '.bre-no-cursor, .bre-no-cursor * { cursor: none !important; }'
+function useHiddenCursor(on) {
+  useEffect(() => {
+    if (!on) return
+    const root = document.documentElement
+    root.classList.add('bre-no-cursor')
+    return () => root.classList.remove('bre-no-cursor')
+  }, [on])
+}
+
 function Cross() { return <div style={S.cross} aria-hidden="true">+</div> }
 
 function TextOp({ op, onDone, log }) {
@@ -263,7 +280,7 @@ function useMediaPause(el, paused) {
   }, [el, paused])
 }
 
-function SegmentOp({ op, paused, media, mark, condition, training, onDone }) {
+function SegmentOp({ op, paused, media, mark, condition, training, onDone, hideCursor }) {
   const cueEl = op.cue ? media?.audios?.[`bre_cue_${condition}`] : null
   const [cueVisible, setCueVisible] = useState(!!op.cue)
   const plannedAt = useRef(performance.now())
@@ -278,6 +295,7 @@ function SegmentOp({ op, paused, media, mark, condition, training, onDone }) {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useMediaPause(cueEl, paused)
+  useHiddenCursor(hideCursor && !paused)
   // The written reminder stays up for CUE_SHOWN_MS of segment time (the spoken cue is about 5 s), then goes.
   usePausableTimer(op.cue ? CUE_SHOWN_MS : null, paused, () => setCueVisible(false))
 
@@ -357,9 +375,10 @@ function playThrough(el, { onStart, onEnd, onError }) {
   }
 }
 
-function AudioOp({ op, paused, media, mark, log, training, onDone }) {
+function AudioOp({ op, paused, media, mark, log, training, onDone, hideCursor }) {
   const el = media?.audios?.[op.audio]
   const [blocked, setBlocked] = useState(false)
+  useHiddenCursor(hideCursor && !paused && !blocked)
   const start = () => {
     const run = playThrough(el, {
       onStart: () => mark(`${op.id}_on`, op.markerOn, { op: op.id, audio: op.audio }),
@@ -380,10 +399,11 @@ function AudioOp({ op, paused, media, mark, log, training, onDone }) {
   )
 }
 
-function ClipOp({ op, paused, media, mark, log, onDone }) {
+function ClipOp({ op, paused, media, mark, log, onDone, hideCursor }) {
   const el = media?.videos?.[op.clip]
   const box = useRef(null)
   const [blocked, setBlocked] = useState(false)
+  useHiddenCursor(hideCursor && !paused && !blocked)
   const runRef = useRef(null)
   const start = () => {
     runRef.current?.cleanup()
