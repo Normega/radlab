@@ -46,14 +46,17 @@ export default function MarkerConnect({ bus, log, scheduleId, actionLabel, onRea
     setStatus('connecting'); setMsg(''); resetTest()
     bus.setTransport(null)
     try {
-      const res = await fetch(`${BIOPAC_HELPER_URL}/status`)
+      const res = await fetch(`${BIOPAC_HELPER_URL}/status`, { signal: AbortSignal.timeout(2000) })
       const body = await res.json().catch(() => ({}))
       if (!body?.ok || !body?.dll) throw new Error('the helper answered but is not ready (the port driver did not load)')
       bus.setDevice(device); bus.setTransport(lptTransport())
       setStatus('connected'); setMsg('Connected to the parallel-port helper.')
       log('device_connected', { detail: { device } })
     } catch (err) {
-      const why = err instanceof TypeError ? 'the parallel-port helper is not running on this computer' : String(err?.message ?? err)
+      const unreachable = err instanceof TypeError || err?.name === 'TimeoutError' || err?.name === 'AbortError'
+      const why = unreachable
+        ? 'the parallel-port helper did not answer. Either it is not running on this computer, its window is frozen (click in it and press Esc), or Chrome is blocking local network access for this site'
+        : String(err?.message ?? err)
       setStatus('error'); setMsg(`Could not connect: ${why}. Start it (see the RA guide) and press Connect again.`)
       log('device_error', { detail: { device, error: String(err?.message ?? err) } })
     }

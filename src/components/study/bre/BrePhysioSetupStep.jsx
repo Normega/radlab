@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import RaPanel, { useRaShortcut, RA_STYLES as R } from './RaPanel'
 import { createBreWriter } from './breLog'
 import MarkerConnect from './MarkerConnect'
-import { MARKERS, sessionMarkerBus } from '../../../lib/physioMarkers'
+import { MARKERS, sessionMarkerBus, rememberOutOfLab } from '../../../lib/physioMarkers'
 
 /**
  * Sensor set-up hold (activity physio/bre_physio_setup; plan §4 step 11, §9, §10).
@@ -36,6 +36,8 @@ export default function BrePhysioSetupStep({ enrollment, scheduleId, supabaseCli
   async function start({ mode, device, attempts }) {
     if (starting) return
     setStarting(true)
+    // the choice made now is the one a reload of this session goes by (clears an old out-of-lab run of the same link)
+    rememberOutOfLab(scheduleId, mode === 'out_of_lab')
     try { await document.documentElement.requestFullscreen?.() } catch { /* kiosk mode, or refused: carry on */ }
     if (bypass) { onComplete({}); return }
     const entry = await bus.send(MARKERS.sync, 'sync')
