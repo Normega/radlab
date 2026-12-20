@@ -481,6 +481,51 @@ const V = {
       if (c === 2) { poly(g, [cx - 0.04, sy - 0.1, cx + 0.04, sy - 0.1, cx + 0.03, sy - 0.04, cx - 0.03, sy - 0.04], '#f1ede6'); ell(g, cx, sy - 0.1, 0.04, 0.01, '#e3ddd2'); }
     } },
 };
+
+// ---------- rendered worlds (first one: the stained-glass hall, 2026-12-20) ----------
+// Frames come from Blender (scripts/doors-art/hall.py): one camera, one set of
+// geometry, only the sun moves, so cross-fading neighbouring frames reads as time
+// passing. The sequence advances with watch time, so it too only moves while watched.
+const ART = {};
+function artFrames(id, c, n) {
+  const key = id + c;
+  if (!ART[key]) ART[key] = Array.from({ length: n }, (_, i) => {
+    const im = new Image(); im.decoding = 'async';
+    im.src = `doors/${id}/${id}_c${c}_${String(i).padStart(2, '0')}.webp`; return im;
+  });
+  return ART[key];
+}
+const ready = im => im && im.complete && im.naturalWidth > 0;
+function drawFrames(g, frames, t, span, H) {
+  const f = clamp(t / span, 0, 1) * (frames.length - 1), i = Math.floor(f), k = f - i;
+  let a = frames[i];
+  if (!ready(a)) { a = null; for (let j = i - 1; j >= 0; j--) if (ready(frames[j])) { a = frames[j]; break; } }
+  if (!a) { rect(g, 0, 0, 1, H, '#1b1420'); return; }
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(a, 0, 0, 1, H);
+  const b = frames[i + 1];
+  if (a === frames[i] && k > 0.002 && ready(b)) { g.globalAlpha = k; g.drawImage(b, 0, 0, 1, H); g.globalAlpha = 1; }
+}
+// dust turning over in the light; it drifts only while watched, like everything else
+function motes(g, t, H, rgb, n, seed) {
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < n; i++) {
+    const x = (hash(i, seed) + 0.012 * t * (hash(i, seed + 1) - 0.4) + 0.02 * Math.sin(t * 0.21 + i)) % 1;
+    const y = H * (0.15 + 0.7 * ((hash(i, seed + 2) - 0.006 * t * hash(i, seed + 3) + 10) % 1));
+    const tw = 0.5 + 0.5 * Math.sin(t * (0.4 + hash(i, seed + 4)) + i * 2.1);
+    glow(g, (x + 1) % 1, y, 0.006 + 0.008 * hash(i, seed + 5), rgb, 0.22 * tw * tw);
+  }
+  g.restore();
+}
+
+V.hall = { door: '#3a4a72', light: '250,196,150', ch: 2,
+  // stage 0, morning: the sun climbs; the windows' medallions slide down the far wall and over the floor.
+  // stage 1, late afternoon: the sun sinks behind the rose; its pattern creeps down the nave toward you.
+  draw(g, t, c, H) {
+    c %= 2;
+    drawFrames(g, artFrames('hall', c, 36), t, 180, H);
+    motes(g, t, H, c ? '255,170,120' : '255,225,180', 34, 3 + c);
+  } };
 const IDS = Object.keys(V);
 
 // ---------- memory across visits ----------
@@ -499,6 +544,11 @@ if (!store.slots || store.slots.length !== 9 || store.slots.some(id => !V[id])) 
   const pick = (never.length ? never : out)[Math.floor(Math.random() * (never.length || out.length))];
   if (pick) { freshSlot = Math.floor(Math.random() * 9); store.slots[freshSlot] = pick; }
 }
+// while a rendered world is being tried out it is always on the wall: as the new door on a
+// return visit, in the middle on a first one
+const TRYING = 'hall';
+if (!store.slots.includes(TRYING)) { if (freshSlot < 0) freshSlot = 4; store.slots[freshSlot] = TRYING; }
+else if (store.visits === 1) { const j = store.slots.indexOf(TRYING); [store.slots[j], store.slots[4]] = [store.slots[4], store.slots[j]]; }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode: memory lasts this visit only */ } }
 save();
 const mem = store.mem;
@@ -724,6 +774,7 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 setTimeout(() => say('start'), 500);
+setTimeout(() => { if (store.slots.includes('hall')) artFrames('hall', mem.hall.ch % 2, 36); }, 1200);
 requestAnimationFrame(tick);
 
 // ---------- leaving ----------

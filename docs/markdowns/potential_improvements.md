@@ -144,3 +144,17 @@ Decide then which one replaces or extends Delve.
 - what to record (doors opened vs minutes per door, revisits; Inward's path depth vs breadth);
 - art direction before any commission;
 - Rock pool is still unbuilt.
+
+**Doors as portals (Norm, 2026-12-18):** each door opens on its own world, in its own art style, with a slow
+change inside it that plays while watched (alongside the existing between-visit chapters). Pipeline: Blender
+scenes rendered as aligned frames (same camera, only light/weather/season moves) and cross-faded by watch time,
+moving things as separate layers, motes/ripples drawn live, light spill in the world's colour. Candidate worlds:
+kelp forest (sunbeams swing; a turtle crosses), desert observatory in flat travel-poster colour (star trails),
+paper-cut forest (autumn to snow), glacier cave (blue to turquoise; a drip), lantern market in rain (lanterns
+light one by one), tide pool at dawn (tide rises, anemones open), low-poly floating islands (clouds part, a
+waterfall starts), glowing forest at night (fungi light where you rest), **stained-glass hall (built
+2026-12-20, `scripts/doors-art/hall.py`; website.md §29b)**, ink-and-watercolour greenhouse (a flower opens),
+and the chair room unchanged. Possible measure: some changes too gradual to see moment to moment (gradual-change
+blindness, Simons, Franconeri & Reimer 2000), with "did anything change in there?" on leaving. Open: Norm's
+verdict on the hall; which world next; a night stage for the hall (candles, moonlit glass); whether Gerold or an
+artist should set the style before more are built.
