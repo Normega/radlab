@@ -51,6 +51,12 @@ Fit the sensors as Maya trained you, then check the traces in AcqKnowledge befor
 
 The participant runs the task alone: a baseline, the breathing training, then film clips with short rating screens. Stay within reach. The task runs about 25 minutes.
 
+What the participant hears and sees during the training and breaks:
+
+- **Training recording:** each sentence appears on screen as it is spoken.
+- **2-minute practice:** a short spoken prompt, also shown on screen, at 30, 60 and 90 seconds. It reminds them to bring their attention back to the approach.
+- **Breaks and recovery minutes:** a one-sentence spoken reminder at the start. Its text stays on screen for 10 seconds, then only the cross is left. This is deliberate: the rest of the break is theirs to manage, so don't add reminders of your own.
+
 **Ctrl + Alt + R** and the PIN open the RA panel at any time:
 
 - **Pause** freezes the films, audio and timers (marker 250). **Resume** carries on (251).
