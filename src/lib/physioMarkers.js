@@ -177,13 +177,19 @@ export async function openSerialTransport(port, { baudRate = 115200 } = {}) {
   }
 }
 
-/** A transport for the Biopac parallel-port helper. Throws from write when the helper is down. */
-export function lptTransport(baseUrl = BIOPAC_HELPER_URL, fetchImpl = (...a) => fetch(...a)) {
+// A request the helper never answers must fail, not wait: the markers are queued, so one hung request would
+// hold back every later marker and its log row, and the RA's Stop. Clicking inside the helper's console
+// window (Windows QuickEdit) freezes it exactly like that. It answers in a few ms when it is working.
+export const LPT_TIMEOUT_MS = 500
+
+/** A transport for the Biopac parallel-port helper. Throws from write when the helper is down or hangs. */
+export function lptTransport(baseUrl = BIOPAC_HELPER_URL, fetchImpl = (...a) => fetch(...a), timeoutMs = LPT_TIMEOUT_MS) {
   return {
     async write(m) {
       const res = await fetchImpl(`${baseUrl}/send`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ address: m.address, value: m.value }),
+        signal: AbortSignal.timeout(timeoutMs),
       })
       if (!res.ok) throw new Error(`parallel helper answered ${res.status}`)
     },

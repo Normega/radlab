@@ -58,6 +58,7 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
   const [unsaved, setUnsaved] = useState(0)
   const [markerHold, setMarkerHold] = useState(() => !isSimMode && !bus.connected && !isOutOfLab(scheduleId))
   const [markerFails, setMarkerFails] = useState(0)
+  const [markerFailing, setMarkerFailing] = useState(false)   // the latest marker to a connected rig failed
   useRaShortcut(() => setRaOpen(true))
   useScrollToTopOn(opIndex)
 
@@ -69,7 +70,10 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
     if (code == null) { writer.event(name, { tMs: performance.now(), detail }); return null }
     const entry = await bus.send(code, name, detail)
     writer.event(name, { tMs: entry.requestedAt, marker: entry, detail })
-    if (!entry.sent && entry.device !== 'none') setMarkerFails(n => n + 1)
+    if (entry.device !== 'none') {
+      setMarkerFailing(!entry.sent)
+      if (!entry.sent) setMarkerFails(n => n + 1)
+    }
     return entry
   }
 
@@ -135,14 +139,16 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
   // ── RA actions ──
   async function raPause() { setPaused(true); await mark('ra_pause', MARKERS.ra_pause, { op: built.ops[opIndex]?.id }) }
   async function raResume() { setPaused(false); setRaOpen(false); await mark('ra_resume', MARKERS.ra_resume, { op: built.ops[opIndex]?.id }) }
+  // Skip and Stop act at once: their markers are sent but not waited for, so a stuck marker connection can
+  // never keep the clips playing after the RA has pressed Stop (Distress Protocol).
   async function raSkip() {
     setRaOpen(false); setPaused(false)
-    await mark('ra_skip', MARKERS.ra_skip, { op: built.ops[opIndex]?.id, reason: 'RA skip' })
+    mark('ra_skip', MARKERS.ra_skip, { op: built.ops[opIndex]?.id, reason: 'RA skip' })
     finish('task_skipped', { at_op: built.ops[opIndex]?.id ?? null })
   }
   async function raStop() {
     setRaOpen(false); setPaused(false)
-    await mark('ra_stop', MARKERS.task_end, { op: built.ops[opIndex]?.id })
+    mark('ra_stop', MARKERS.task_end, { op: built.ops[opIndex]?.id })
     log('task_stopped', { at_op: built.ops[opIndex]?.id ?? null })
     setPhase('stopped'); writer.drain()
   }
@@ -166,7 +172,7 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
       {op && <BreOp key={op.id} {...common} />}
 
       {paused && <div style={S.pause}><p style={{ ...S.text, color: '#fff' }}>Paused</p></div>}
-      {markerFails > 0 && bus.failures > 0 && <div style={S.failDot} aria-hidden="true" />}
+      {markerFailing && <div style={S.failDot} aria-hidden="true" />}
 
       <RaPanel open={raOpen} onClose={() => setRaOpen(false)} studyId={studyId} db={db} title={step === 'bre_main' ? 'Clip task' : 'Baseline'}
         onUnlock={() => log('ra_unlock', { op: op?.id ?? phase })} onPinFailed={() => log('ra_pin_failed')}>
@@ -178,7 +184,11 @@ export default function BreTask({ step, enrollment, scheduleId, assignments, sup
             <div style={S.panel}>
               <p style={R.bad}>The marker connection was lost (the page was reloaded). Reconnect and repeat the count test before going on.</p>
               <MarkerConnect bus={bus} log={(event, opts = {}) => writer.event(event, opts)} scheduleId={scheduleId}
-                actionLabel="Continue" onReady={(info) => { log('markers_reconnected', info); setRaOpen(false); setMarkerHold(false) }} />
+                actionLabel="Continue" onReady={(info) => {
+                  // back to full screen, as Start does at the sensor step (this is the RA's click, so it is allowed)
+                  document.documentElement.requestFullscreen?.().catch(() => {})
+                  log('markers_reconnected', info); setRaOpen(false); setMarkerHold(false)
+                }} />
             </div>
           )}
           {CLIP_PLAN.provisional && step === 'bre_main' && <p style={R.bad}>PROVISIONAL CLIP PLAN ({CLIP_PLAN.id}): dry runs only.</p>}
@@ -510,7 +520,7 @@ function shuffled(arr) {
   return a
 }
 
-function CheckOp({ op, paused, media, mark, log, training, onDone }) {
+function CheckOp({ op, paused, media, mark, log, training, onDone, hideCursor }) {
   const [attempt, setAttempt] = useState(1)
   const [replaying, setReplaying] = useState(false)
   const order = useMemo(() => shuffled(STRATEGY_CHECK.options.map(o => o.key)), [attempt])
@@ -531,7 +541,7 @@ function CheckOp({ op, paused, media, mark, log, training, onDone }) {
 
   if (replaying) {
     return <AudioOp op={{ id: 'training_replay', audio: op.audio, markerOn: MARKERS.training_replay_on, markerOff: MARKERS.training_replay_off }}
-      paused={paused} media={media} mark={mark} log={log} training={training}
+      paused={paused} media={media} mark={mark} log={log} training={training} hideCursor={hideCursor}
       onDone={() => { setReplaying(false); setAttempt(2); setOnset(performance.now()) }} />
   }
   return (

@@ -158,3 +158,17 @@ test('the count test sends 3 to 6 test pulses, spaced out, each logged', async (
   assert.equal(testPulseValue('biopac_left'), 240)
   assert.equal(testPulseValue('biopac_right'), 15)
 })
+
+test('a helper request that never answers fails after the timeout instead of holding the queue', async () => {
+  const hang = (url, opts) => new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason)))
+  const tx = lptTransport('http://x', hang, 50)
+  const bus = createMarkerBus({ device: 'biopac_right', transport: tx, pulseMs: 1 })
+  const keepAlive = setInterval(() => {}, 10)   // AbortSignal.timeout's timer does not hold node's event loop open
+  const t = Date.now()
+  const a = await bus.send(1)
+  const b = await bus.send(2)
+  assert.equal(a.sent, false); assert.equal(b.sent, false)
+  assert.ok(Date.now() - t < 1000, 'two hung markers resolve in about 2 x timeout')
+  assert.equal(bus.failures, 2)
+  clearInterval(keepAlive)
+})

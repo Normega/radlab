@@ -7,7 +7,7 @@ The RA PIN is not written here (this repository is public). Maya or Norm will gi
 - Check sign-ups on SONA in the 24 hours before each slot.
 - Turn on the Biopac and the lab computer. Open Chrome.
 - **Both rigs record into AcqKnowledge on the right rig's computer.** The left rig's computer has no AcqKnowledge; its markers travel to the same recording on lines 4–7 (the right rig's use lines 0–3).
-- On the participant's computer, start the parallel helper (`parallel_server.py`, with `inpoutx64.dll` beside it). Open `http://localhost:8765/status` and check it shows `ok: true` **and** `dll: true`. If Chrome asks whether radlab.zone may access devices on your local network, click **Allow**.
+- On the participant's computer, start the parallel helper (`parallel_server.py`, with `inpoutx64.dll` beside it). Open `http://localhost:8765/status` and check it shows `ok: true` **and** `dll: true`. If Chrome asks whether radlab.zone may access devices on your local network, click **Allow**. (If it was ever blocked, Connect will fail even though the status page opens: click the icon left of the address bar → Site settings → Local network access → Allow.) **Don't click inside the helper's black window** during a session: Windows freezes it while text is selected, and markers stop. If that happens, click in it and press Esc.
 - Headphones on the computer, **system volume at the study setting**, the same for everyone. Don't change it during a session.
 - Have the printed resource sheet, the Distress Protocol and the condition FAQs in the room.
 
@@ -77,9 +77,11 @@ After the first film block, look over and check the participant is comfortable c
 
 If the participant gets the check question about their breathing instruction wrong, the instruction plays again by itself. You don't need to do anything.
 
-**If the browser closes or the computer restarts**, reopen the same link. The marker connection doesn't survive that, so the screen holds: open the RA panel, choose the rig, connect and pass the count test again, then press **Continue**. (A session started as out of lab skips this.) The task then finds the earlier run and the RA panel offers **Restart from the beginning** or **Skip this task**. Both are logged.
+**If the page reloads** (F5, or Chrome reloads it), it comes back to the same step. The marker connection doesn't survive a reload, so during the baseline or the clip task the screen holds: open the RA panel, choose the rig, connect and pass the count test again, then press **Continue**. (A session started as out of lab skips this.) The task then finds the earlier run and the RA panel offers **Restart from the beginning** or **Skip this task**. Both are logged.
 
-**If markers stop reaching the rig** (the helper closed, say), a small red dot appears in the bottom-right corner and the RA panel says how many were missed. The task carries on and every marker is still in the log. Restart the helper; the next marker clears the dot if it gets through.
+**If the browser was closed or the computer restarted**, the link starts again from the first questionnaire (consent is not asked again). Reopen it and ask the participant to go through the questionnaires again; both sets are kept, and the export shows the second as a repeat. Then the sensor step and the count test, then the task offers **Restart from the beginning** or **Skip this task**. Write the time and what happened on the log sheet by study code. Keep the browser open for the whole session so this doesn't happen.
+
+**If markers stop reaching the rig** (the helper closed, say), a small red dot appears in the bottom-right corner and the RA panel says how many were missed. The task carries on and every marker is still in the log. Restart the helper (or click in its window and press Esc); the dot goes as soon as a marker gets through again.
 
 ## At the end
 
@@ -116,7 +118,7 @@ Removing their data does not affect their credit. After a week the SONA link is 
 | What you see | What to do |
 |---|---|
 | "This link is not valid" or "has expired" | Make a new link for the same SONA ID. |
-| The screen is stuck on "Loading…" for more than a minute | Check the internet connection, then reload the page (F5). It resumes where it was. |
+| The screen is stuck on "Loading…" for more than a minute | Check the internet connection, then reload the page (F5). During the baseline or clip task a reload holds for the rig and count test, then offers **Restart from the beginning** or **Skip this task** (see "If the page reloads" above). |
 | A film or recording doesn't start and a **Play** button appears | Press it. Chrome sometimes blocks sound until someone clicks. |
 | A film freezes for more than a few seconds | RA panel → **Pause**, then **Resume**. If it still doesn't play, **Skip to final questions**. Note the study code and the time on the log sheet. |
 | A participant is upset | Follow the Distress Protocol. Pause first. |
