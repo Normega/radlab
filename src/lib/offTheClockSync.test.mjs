@@ -1,4 +1,4 @@
-// Off the clock (public/prototypes/off-the-clock.html): what you see must land on the beat you hear.
+// Off the clock, both versions (public/prototypes/off-the-clock*.html): what you see must land on the beat you hear.
 // Runs the page's own timing rules (SYNC-START..SYNC-END). The measured check in real Chrome is
 // `npm run sync:off-the-clock`; run that after any change to the game. website.md §29b.
 import test from 'node:test'
@@ -60,12 +60,29 @@ test('a move is heard with its impact, or as soon as the device allows', () => {
   close(SYNC.heard(10, 10, 0.05), 10.05, 0.001, 'late only by the device delay')
 })
 
-test('the game uses the shared rules: no sound or landing timed on its own', () => {
-  const code = html.replace(rules, '')
-  for (const name of ['hop', 'lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule']) assert.ok(code.includes(`SYNC.${name}(`), `SYNC.${name} is not used`)
-  for (const fn of ['moveSound', 'phraseSound', 'hurtSound']) {
-    const body = code.slice(code.indexOf(`function ${fn}(`)).split('\nfunction ')[0]
-    assert.ok(body.includes('ctxAt('), `${fn} must schedule through ctxAt`)
-    assert.ok(!body.includes('currentTime'), `${fn} must not play "now": it would miss the beat`)
+const four = readFileSync(new URL('../../public/prototypes/off-the-clock-four-counts.html', import.meta.url), 'utf8')
+const VERSIONS = [
+  ['off-the-clock', html, ['hop', 'lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'phraseSound', 'hurtSound']],
+  ['four counts', four, ['lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'dropSound', 'hurtSound']],
+]
+for (const [name, page, used, sounds] of VERSIONS) {
+  test(`${name}: uses the shared rules, no sound or landing timed on its own`, () => {
+    assert.ok(page.includes(rules), 'both versions must share identical timing rules')
+    const code = page.replace(rules, '')
+    for (const rule of used) assert.ok(code.includes(`SYNC.${rule}(`), `SYNC.${rule} is not used`)
+    for (const fn of sounds) {
+      const body = code.slice(code.indexOf(`function ${fn}(`)).split('\nfunction ')[0]
+      assert.ok(body.includes('ctxAt('), `${fn} must schedule through ctxAt`)
+      assert.ok(!body.includes('currentTime'), `${fn} must not play "now": it would miss the beat`)
+    }
+  })
+}
+
+test('four counts: every note a player can trigger is in key', () => {
+  const song = four.match(/\/\*SONG-START[\s\S]*?SONG-END\*\//)[0]
+  const { SONG, CHORD, noteFor } = new Function(`${song};return { SONG, CHORD, noteFor }`)()
+  for (let count = 0; count < 32; count++) for (let ring = 0; ring < 4; ring++) for (let slot = 0; slot < 8; slot++) {
+    const note = noteFor(ring, count, slot), chord = CHORD[SONG[count >> 3][count % 8].c]
+    assert.ok([0, 2, 4, 5, 7, 9, 11].includes(note % 12) || chord.some(c => c % 12 === note % 12), `ring ${ring}, count ${count}, slot ${slot}: ${note}`)
   }
 })
