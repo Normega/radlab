@@ -17,7 +17,7 @@ export const GUIDES = [
   {
     slug: 'breath-attention',
     title: 'Breath Attention and Emotional Recovery: running a session',
-    summary: 'Making the link, unlocking the sensor hold, checking the markers, the RA panel during the films, and what to do when someone stops or withdraws.',
+    summary: 'Making the link, unlocking the sensor hold, choosing the rig and the pulse count test, the RA panel during the films, and what to do when someone stops or withdraws.',
     updated: '2026-12-20',
     load: () => import('./content/breath-attention.md?raw').then(m => m.default),
   },

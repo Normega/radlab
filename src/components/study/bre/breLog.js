@@ -39,10 +39,19 @@ export function createBreWriter({ db, userId, studyId, scheduleId, step, isTest 
 
   return {
     runId,
-    /** Log an event. `marker` is a physioMarkers log entry, if this event sent one. */
+    /**
+     * Log an event. `marker` is a physioMarkers log entry, if this event sent one. Besides the code and
+     * whether it went out, the row's detail keeps what was put on the lines (marker_wire), when the line
+     * went up (marker_onset_ms, same clock as t_ms) and why it failed (marker_error), so each pulse in
+     * AcqKnowledge can be matched to its row and timed.
+     */
     event(event, { tMs = performance.now(), marker = null, detail = {} } = {}) {
+      const markerDetail = marker ? {
+        marker_wire: marker.wire ?? null, marker_onset_ms: marker.onsetAt ?? null, marker_error: marker.error ?? null,
+      } : {}
       const row = {
-        ...base, id: crypto.randomUUID(), seq: seq++, event, t_ms: tMs, t_wall: new Date().toISOString(), detail,
+        ...base, id: crypto.randomUUID(), seq: seq++, event, t_ms: tMs, t_wall: new Date().toISOString(),
+        detail: { ...(detail ?? {}), ...markerDetail },
         marker: marker?.code ?? null, marker_sent: marker ? marker.sent : null, marker_device: marker?.device ?? null,
       }
       queue.push(['bre_events', row]); flush()

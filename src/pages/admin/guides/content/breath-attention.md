@@ -6,6 +6,8 @@ The RA PIN is not written here (this repository is public). Maya or Norm will gi
 
 - Check sign-ups on SONA in the 24 hours before each slot.
 - Turn on the Biopac and the lab computer. Open Chrome.
+- **Both rigs record into AcqKnowledge on the right rig's computer.** The left rig's computer has no AcqKnowledge; its markers travel to the same recording on lines 4–7 (the right rig's use lines 0–3).
+- On the participant's computer, start the parallel helper (`parallel_server.py`, with `inpoutx64.dll` beside it). Open `http://localhost:8765/status` and check it shows `ok: true` **and** `dll: true`. If Chrome asks whether radlab.zone may access devices on your local network, click **Allow**.
 - Headphones on the computer, **system volume at the study setting**, the same for everyone. Don't change it during a session.
 - Have the printed resource sheet, the Distress Protocol and the condition FAQs in the room.
 
@@ -41,11 +43,18 @@ Fit the sensors as Maya trained you, then check the traces in AcqKnowledge befor
 1. In AcqKnowledge, **File → Save As** first, and name the file with the **study code** (`MB-…`). Never use the SONA ID or a name.
 2. Start recording.
 3. On the lab computer, press **Ctrl + Alt + R** and enter the RA PIN. (Ctrl + Shift + R is Chrome's hard reload. Don't press it.)
-4. Choose the **marker device** for this computer. The computer remembers it next time.
-5. **Connect**, then **Send test pulse (200)**. Check it appears on the trigger channel in AcqKnowledge. The panel says which value to look for.
-   - On a Biopac seat each marker is sent as a 4-bit event type, so the test pulse shows as the top step (15) of that seat's lines. The exact codes are kept in the platform's log.
-   - If no pulse appears, check the device and resend. Don't start without one. Message Norm if you can't get it.
-6. Tick **AcqKnowledge is recording and the test pulse arrived**, then press **Start (sends marker 1)**. The screen goes full screen and the participant carries on alone.
+4. Choose **Left rig** or **Right rig** for the computer the participant is sitting at. Nothing is chosen for you, and it is never remembered: choose it every session.
+5. Press **Connect**. If it says the helper is not running, start it (above) and press Connect again.
+6. **Count test.** Press **Send test pulses**. In AcqKnowledge (on the right rig's computer), count the pulses on that rig's lines. The panel says which lines and which value to look for (right rig: lines 0–3, value 15; left rig: lines 4–7, value 240). Type the number and press **Check**.
+   - The number is random, 3 to 6, so it only matches if the right rig was chosen and AcqKnowledge is recording.
+   - If it doesn't match, check the rig you chose, the lines on screen, and that AcqKnowledge is recording, then **Send a new set**. Message Norm if you can't get a match. Don't start without one.
+7. Press **Start (sends marker 1)**. The screen goes full screen and the participant carries on alone.
+
+On a Biopac seat each marker is sent as a 4-bit event type (1 to 15), so AcqKnowledge shows what kind of event it was and when. Which clip or minute it was is kept in the platform's log.
+
+**If both rigs run at the same time**, both participants are in one AcqKnowledge recording. Name the file with both study codes, and note on the log sheet which code was on which rig.
+
+**Out of lab (no physiology).** For testing the online version with no rig software, tick **Out of lab** instead of choosing a rig. No markers are sent. Never use it for a participant in the lab.
 
 ## During the session
 
@@ -67,7 +76,9 @@ After the first film block, look over and check the participant is comfortable c
 
 If the participant gets the check question about their breathing instruction wrong, the instruction plays again by itself. You don't need to do anything.
 
-**If the browser closes or the computer restarts**, reopen the same link. The task finds the earlier run and the RA panel offers **Restart from the beginning** or **Skip this task**. Both are logged.
+**If the browser closes or the computer restarts**, reopen the same link. The marker connection doesn't survive that, so the screen holds: open the RA panel, choose the rig, connect and pass the count test again, then press **Continue**. (A session started as out of lab skips this.) The task then finds the earlier run and the RA panel offers **Restart from the beginning** or **Skip this task**. Both are logged.
+
+**If markers stop reaching the rig** (the helper closed, say), a small red dot appears in the bottom-right corner and the RA panel says how many were missed. The task carries on and every marker is still in the log. Restart the helper; the next marker clears the dot if it gets through.
 
 ## At the end
 

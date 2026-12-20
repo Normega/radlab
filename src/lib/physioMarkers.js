@@ -2,33 +2,42 @@
 // Breath Attention and Emotional Recovery plan §9 (WP-G5); the lab's other marker path, Breath
 // Belt's, lives in src/games/BreathBelt/hooks/useBeltConnection.js and speaks the same protocols.
 //
-// Devices (chosen by the RA at the sensor step, remembered on that lab computer):
+// Devices (chosen by the RA at the sensor step, every session: never remembered or preselected,
+// because a remembered device is how Breath Belt lost every marker in 12 fall 2026 sessions):
 //   bbtk        Black Box ToolKit USB TTL Module over Web Serial: two upper-case hex characters set
 //               the 8 output lines ("1F"), "00" clears. Decimal would land on the wrong lines.
 //   raw_byte    a serial box that takes the byte itself (Brain Products TriggerBox, an Arduino
 //               converter): write [code], then [0].
-//   biopac_lpt  Biopac through the lab's local parallel-port helper (scripts/parallel_server.py,
-//               http://localhost:8765, POST /send {address, value}), left or right rig.
-//   none        no device: every marker is still logged, with sent = false.
+//   biopac_left / biopac_right
+//               Biopac through the lab's local parallel-port helper (scripts/parallel_server.py,
+//               http://localhost:8765, POST /send {address, value}). The only two the RA is offered;
+//               addresses in biopacRigs.js, shared with Breath Belt.
+//   none        out of lab (no physiology): every marker is still logged, with sent = false.
+// The two serial boxes are kept, hidden, for a box the lab does not have yet.
 //
 // Every marker the task asks for is logged through onLog, whether or not it reached a device, with
 // the performance.now() time it was asked for and the time the write finished, so the platform's
-// log and the AcqKnowledge file can be cross-checked and a lost marker is visible. A marker never
+// log and the AcqKnowledge file can be cross-checked and a lost marker is visible. onsetAt is when the
+// line went up (the first write returned), the time to compare with the pulse in AcqKnowledge. A marker never
 // throws into the task: a failed write is logged as not sent and the session carries on.
 //
 // Markers are queued: each one is held for pulseMs and cleared before the next goes out, so two
 // events a millisecond apart (a clip ending, its rating appearing) become two clean pulses instead
 // of one merged code.
 
+import { BIOPAC_RIGS, BIOPAC_HELPER_URL } from './biopacRigs.js'
+export { BIOPAC_HELPER_URL }
+
 export const MARKER_DEVICES = [
-  { value: 'bbtk',        label: 'Black Box ToolKit USB TTL (Web Serial)', transport: 'serial' },
-  { value: 'raw_byte',    label: 'Serial trigger box, raw byte (TriggerBox, Arduino)', transport: 'serial' },
-  { value: 'biopac_left',  label: 'Biopac, left rig (parallel-port helper)',  transport: 'lpt', address: 0xDFF8, shift: 16 },
-  { value: 'biopac_right', label: 'Biopac, right rig (parallel-port helper)', transport: 'lpt', address: 0xD030, shift: 1 },
-  { value: 'none',        label: 'No marker device (log only)', transport: 'none' },
+  { value: 'bbtk',        label: 'Black Box ToolKit USB TTL (Web Serial)', transport: 'serial', hidden: true },
+  { value: 'raw_byte',    label: 'Serial trigger box, raw byte (TriggerBox, Arduino)', transport: 'serial', hidden: true },
+  { value: 'biopac_left',  label: 'Left rig',  transport: 'lpt', ...BIOPAC_RIGS.left },
+  { value: 'biopac_right', label: 'Right rig', transport: 'lpt', ...BIOPAC_RIGS.right },
+  { value: 'none',        label: 'Out of lab (no physiology)', transport: 'none', hidden: true },
 ]
 
-export const BIOPAC_HELPER_URL = 'http://localhost:8765'
+/** The rigs the RA chooses between at the sensor step. */
+export const LAB_RIGS = MARKER_DEVICES.filter(d => !d.hidden)
 
 /** The draft code table (plan §9). Task code refers to markers by name, never by number. */
 export const MARKERS = Object.freeze({
@@ -95,23 +104,27 @@ export function encodeMarker(device, code) {
  * Returns { send(code, name, detail) => Promise<entry>, setTransport, setDevice, device, idle() }.
  */
 export function createMarkerBus({
-  device = 'none', transport = null, onLog = () => {}, pulseMs = 10,
+  device = 'none', transport = null, onLog = () => {}, pulseMs = 25,
   now = () => performance.now(), sleep = (ms) => new Promise(r => setTimeout(r, ms)),
 } = {}) {
   let dev = device
   let tx = transport
   let chain = Promise.resolve()
+  let failures = 0          // markers in a row that a connected device did not take
+  let lastError = null
 
   async function pulse(code) {
     const on = encodeMarker(dev, code)
-    if (!on || !tx) return { sent: false, error: tx ? null : 'no device connected' }
+    if (!on || !tx) return { sent: false, onsetAt: null, error: tx ? null : 'no device connected' }
+    let onsetAt = null
     try {
       await tx.write(on)
+      onsetAt = now()
       await sleep(pulseMs)
       await tx.write(encodeMarker(dev, 0))
-      return { sent: true, error: null }
+      return { sent: true, onsetAt, error: null }
     } catch (err) {
-      return { sent: false, error: String(err?.message ?? err) }
+      return { sent: false, onsetAt, error: String(err?.message ?? err) }
     }
   }
 
@@ -119,9 +132,11 @@ export function createMarkerBus({
     const requestedAt = now()
     const p = chain.then(async () => {
       const deviceAtSend = dev
-      const { sent, error } = await pulse(code)
+      const { sent, onsetAt, error } = await pulse(code)
       const wire = encodeMarker(deviceAtSend, code)
-      const entry = { code, name, device: deviceAtSend, requestedAt, sentAt: sent ? now() : null, sent, error,
+      if (wire) { failures = sent ? 0 : failures + 1; if (!sent) lastError = error }
+      const entry = { code, name, device: deviceAtSend, requestedAt, onsetAt, sentAt: sent ? now() : null, sent, error,
+        wire: wire?.kind === 'lpt' ? wire.value : (wire?.kind === 'text' ? wire.data : wire ? code : null),
         detail: wire?.kind === 'lpt' ? { ...(detail ?? {}), wire_value: wire.value } : detail }
       try { onLog(entry) } catch (e) { console.error('marker log failed:', e) }
       return entry
@@ -132,10 +147,13 @@ export function createMarkerBus({
 
   return {
     send,
-    setTransport(t) { tx = t },
+    setTransport(t) { tx = t; failures = 0; lastError = null },
     setDevice(d) { dev = d },
     get device() { return dev },
     get connected() { return !!tx && dev !== 'none' },
+    /** Markers in a row a connected device did not take, and the last error. 0 once one goes through. */
+    get failures() { return failures },
+    get lastError() { return lastError },
     idle() { return chain },
   }
 }
@@ -177,6 +195,41 @@ export function lptTransport(baseUrl = BIOPAC_HELPER_URL, fetchImpl = (...a) => 
 // main task (separate steps, so separate mounts) send through the same connection.
 let sessionBus = null
 export function sessionMarkerBus() {
-  if (!sessionBus) sessionBus = createMarkerBus({ pulseMs: 10 })
+  if (!sessionBus) sessionBus = createMarkerBus({ pulseMs: 25 })   // 25 ms, as Breath Belt holds its pulses
   return sessionBus
+}
+
+/** How many pulses the RA's count test sends: 3 to 6, never told to the RA. */
+export function pulseCountChallenge(rand = Math.random) {
+  return 3 + Math.min(3, Math.floor(rand() * 4))
+}
+
+/**
+ * The RA's count test: `n` test pulses `gapMs` apart, far enough apart to count by eye in AcqKnowledge.
+ * Resolves with every log entry; the test only counts if all of them went out.
+ */
+export async function sendPulseTrain(bus, n, { gapMs = 600, sleep = (ms) => new Promise(r => setTimeout(r, ms)) } = {}) {
+  const entries = []
+  for (let i = 0; i < n; i++) {
+    if (i) await sleep(gapMs)
+    entries.push(await bus.send(MARKERS.test_pulse, 'pulse_count_test', { pulse: i + 1, of: n }))
+  }
+  return entries
+}
+
+/** The wire value a rig shows for the test pulse (type 15), for the RA's instructions. */
+export function testPulseValue(device) {
+  return encodeMarker(device, MARKERS.test_pulse)?.value ?? null
+}
+
+// Out-of-lab mode is remembered for one session row only (a reload of that session keeps it), so it can
+// never carry over to the next participant's link in the same tab.
+const modeKey = (scheduleId) => `bre_physio_mode:${scheduleId}`
+export function rememberOutOfLab(scheduleId, on) {
+  if (!scheduleId) return
+  try { if (on) sessionStorage.setItem(modeKey(scheduleId), 'out_of_lab'); else sessionStorage.removeItem(modeKey(scheduleId)) } catch { /* blocked */ }
+}
+export function isOutOfLab(scheduleId) {
+  if (!scheduleId) return false
+  try { return sessionStorage.getItem(modeKey(scheduleId)) === 'out_of_lab' } catch { return false }
 }

@@ -89,6 +89,7 @@ device is saved to `belt_sessions.trigger_device`.
 | `src/games/BreathBelt/BreathBelt.jsx` | Device dropdown on setup screen; session-end code 0 → 13 (both call sites); passes `triggerDevice` to `endSession`; updated vocabulary comment. |
 | `src/games/BreathBelt/hooks/useBeltSession.js` | `endSession` accepts and persists `trigger_device`. |
 | `src/games/BreathBelt/constants.js` | `TRIGGER_DEVICES`, `DEFAULT_TRIGGER_DEVICE`. |
+| `src/lib/biopacRigs.js` | (Dec 20, 2026) The Biopac rig addresses and helper URL, shared with Breath Attention's markers; `constants.js` reads them from here. |
 | `supabase/migrations/20260529_belt_trigger_device.sql` | Adds `belt_sessions.trigger_device text`. |
 | `scripts/trigger-tester.html` | Standalone BBTK protocol tester (see below). |
 
