@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Measures whether what you see in Off the clock lands on what you hear. Run it after ANY change to the game:
 //
-//   npm run sync:off-the-clock            (or add a path to check another copy of the file)
+//   npm run sync:off-the-clock            (checks both versions)
 //
 // It plays the real page in Chrome, listens to the sound the page actually produces, watches what it actually
 // draws, and reports how far each visual landing is from the beat you hear. It does not trust the game's own clock:
