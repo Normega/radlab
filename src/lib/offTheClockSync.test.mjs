@@ -61,9 +61,11 @@ test('a move is heard with its impact, or as soon as the device allows', () => {
 })
 
 const four = readFileSync(new URL('../../public/prototypes/off-the-clock-four-counts.html', import.meta.url), 'utf8')
+const light = readFileSync(new URL('../../public/prototypes/off-the-clock-last-light.html', import.meta.url), 'utf8')
 const VERSIONS = [
   ['off-the-clock', html, ['hop', 'lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'phraseSound', 'hurtSound']],
   ['four counts', four, ['lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'dropSound', 'hurtSound']],
+  ['last light', light, ['lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'dropSound', 'hurtSound']],
 ]
 for (const [name, page, used, sounds] of VERSIONS) {
   test(`${name}: uses the shared rules, no sound or landing timed on its own`, () => {
@@ -85,4 +87,19 @@ test('four counts: every note a player can trigger is in key', () => {
     const note = noteFor(ring, count, slot), chord = CHORD[SONG[count >> 3][count % 8].c]
     assert.ok([0, 2, 4, 5, 7, 9, 11].includes(note % 12) || chord.some(c => c % 12 === note % 12), `ring ${ring}, count ${count}, slot ${slot}: ${note}`)
   }
+})
+
+test('last light: every note a player can trigger is in key, in every song', () => {
+  const song = light.match(/\/\*SONG-START[\s\S]*?SONG-END\*\//)[0]
+  const { SONGS, CHORD, SONG, MINOR, noteFor, chordFor } = new Function(`${song};return { SONGS, CHORD, SONG, MINOR, noteFor, chordFor }`)()
+  SONGS.forEach((s, k) => {
+    const scale = k === 0 ? [0, 2, 4, 5, 7, 9, 11] : MINOR.map(x => (x + (s.key || 0)) % 12)
+    for (let count = 0; count < 32; count++) {
+      const chord = (k === 0 ? CHORD[SONG[count >> 3][count % 8].c] : chordFor(k, count)).map(c => c % 12)
+      for (let ring = 0; ring < 4; ring++) for (let slot = 0; slot < 8; slot++) {
+        const note = noteFor(ring, count, slot, k)
+        assert.ok(scale.includes(note % 12) || chord.includes(note % 12), `${s.n}, ring ${ring}, count ${count}, slot ${slot}: ${note}`)
+      }
+    }
+  })
 })
