@@ -13,13 +13,15 @@ import { existsSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
 
 const FILE = process.argv[2] || 'public/prototypes/off-the-clock.html'
+// optional extra query, e.g. song=0: a song whose kick sits on every beat, so each landing has a kick to be measured against
+const EXTRA = process.argv[3] ? `&${process.argv[3]}` : ''
 const MAX_MEAN = 30, MAX_SPREAD = 30 // ms. Under about 40 ms sound and picture read as one event.
 const CHROME = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium', '/opt/pw-browsers/chromium-1243/chrome-linux/chrome',
   'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p))
 if (!CHROME) { console.error('Chrome not found. Set CHROME_PATH.'); process.exit(2) }
 
 const server = createServer(async (_, res) => { res.setHeader('content-type', 'text/html'); res.end(await readFile(FILE)) }).listen(0)
-const url = `http://localhost:${server.address().port}/?dev`
+const url = `http://localhost:${server.address().port}/?dev${EXTRA}`
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] })
 const page = await browser.newPage()
 await page.setViewport({ width: 390, height: 760 })
@@ -48,7 +50,7 @@ if(a>.1){const t=currentTime+n/sampleRate;if(t-this.last>.15)this.port.postMessa
     return E.call(this, x, y, a, b, ...r)
   }
   P.translate = function (x, y) { if (sh) { M.foes.push([frame, Math.round(sh.a * 10), sh.x, (sh.y - sh.a - y) / sh.a]); sh = null } return TR.call(this, x, y) }
-  P.arc = function (x, y, r, ...q) { if (this.lineWidth > 9.5 && this.lineWidth < 13.5 && this.strokeStyle === '#120607') M.ring.push([frame, r]); return ARC.call(this, x, y, r, ...q) }
+  P.arc = function (x, y, r, ...q) { if (this.lineWidth > 9.5 && this.lineWidth < 13.5 && ['#120607', '#0d0c10'].includes(this.strokeStyle)) M.ring.push([frame, r]); return ARC.call(this, x, y, r, ...q) }
 })
 const errors = []
 page.on('pageerror', e => errors.push(e.message))

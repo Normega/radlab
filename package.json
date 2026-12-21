@@ -7,7 +7,7 @@
     "dev": "vite",
     "prebuild": "node scripts/design-audit.mjs --warn && node scripts/course-leak-audit.mjs",
     "slides:fit": "node scripts/slide-fit.mjs",
-    "sync:off-the-clock": "node scripts/off-the-clock-sync.mjs && node scripts/off-the-clock-sync.mjs public/prototypes/off-the-clock-four-counts.html",
+    "sync:off-the-clock": "node scripts/off-the-clock-sync.mjs && node scripts/off-the-clock-sync.mjs public/prototypes/off-the-clock-four-counts.html && node scripts/off-the-clock-sync.mjs public/prototypes/off-the-clock-last-light.html song=0",
     "spellbook:build": "python3 tools/spellbook/build.py public/spellbook/index.html",
     "build": "vite build",
     "lint": "eslint .",
