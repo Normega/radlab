@@ -21,6 +21,10 @@ import {
  * Every step goes to `log(event, {detail, marker})`. `onReady({ mode, device, attempts })` runs when
  * the RA presses the action button.
  */
+
+// How long Connect waits for the helper's /status, including any Chrome permission prompt.
+const STATUS_TIMEOUT_MS = 60_000
+
 export default function MarkerConnect({ bus, log, scheduleId, actionLabel, onReady, busy = false }) {
   const [outOfLab, setOutOfLab] = useState(false)
   const [device, setDevice] = useState('')
@@ -43,10 +47,14 @@ export default function MarkerConnect({ bus, log, scheduleId, actionLabel, onRea
 
   async function connect() {
     if (!rig) return
-    setStatus('connecting'); setMsg(''); resetTest()
+    setStatus('connecting'); resetTest()
+    setMsg('Connecting… If Chrome asks whether radlab.zone may access devices on your local network, click Allow.')
     bus.setTransport(null)
     try {
-      const res = await fetch(`${BIOPAC_HELPER_URL}/status`, { signal: AbortSignal.timeout(2000) })
+      // Chrome holds a request from a website to this computer until the RA answers its local-network
+      // permission prompt, so this waits long enough for that (it was 2 s, which aborted the request
+      // before anyone could click Allow; first lab session, 2026-12-21). Markers keep their 500 ms limit.
+      const res = await fetch(`${BIOPAC_HELPER_URL}/status`, { signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) })
       const body = await res.json().catch(() => ({}))
       if (!body?.ok || !body?.dll) throw new Error('the helper answered but is not ready (the port driver did not load)')
       bus.setDevice(device); bus.setTransport(lptTransport())
@@ -55,7 +63,7 @@ export default function MarkerConnect({ bus, log, scheduleId, actionLabel, onRea
     } catch (err) {
       const unreachable = err instanceof TypeError || err?.name === 'TimeoutError' || err?.name === 'AbortError'
       const why = unreachable
-        ? 'the parallel-port helper did not answer. Either it is not running on this computer, its window is frozen (click in it and press Esc), or Chrome is blocking local network access for this site'
+        ? "the parallel-port helper did not answer. Either Chrome is blocking local network access for this site (click the icon left of the address bar → Site settings → Local network access → Allow, then reload), the helper is not running on this computer, or its window is frozen (click in it and press Esc)"
         : String(err?.message ?? err)
       setStatus('error'); setMsg(`Could not connect: ${why}. Start it (see the RA guide) and press Connect again.`)
       log('device_error', { detail: { device, error: String(err?.message ?? err) } })

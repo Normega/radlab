@@ -5,7 +5,9 @@ import MarkerConnect from './MarkerConnect'
 import { MARKERS, sessionMarkerBus, rememberOutOfLab } from '../../../lib/physioMarkers'
 
 /**
- * Sensor set-up hold (activity physio/bre_physio_setup; plan §4 step 11, §9, §10).
+ * Sensor set-up hold (activity physio/bre_physio_setup; plan §4 step 11, §9, §10). Step 1, straight after
+ * consent, since 2026-12-21 (20261221_bre_sensors_first_and_draw_reset.sql), so the sensors settle during the
+ * questionnaires before the resting baseline.
  *
  * The participant sees one line and waits. The RA opens the panel (Ctrl+Alt+R, then the study's RA
  * PIN) and sets up the markers (MarkerConnect): chooses this computer's rig, connects to the
@@ -49,7 +51,7 @@ export default function BrePhysioSetupStep({ enrollment, scheduleId, supabaseCli
 
   return (
     <div style={S.wrap}>
-      <p style={S.text}>Please let the research assistant know you have finished.</p>
+      <p style={S.text}>Please let the research assistant know you are ready.</p>
       {bypass && <button style={R.button} onClick={() => setOpen(true)}>Open RA panel (demo)</button>}
 
       <RaPanel open={open} onClose={() => setOpen(false)} studyId={studyId} db={db} bypass={bypass}

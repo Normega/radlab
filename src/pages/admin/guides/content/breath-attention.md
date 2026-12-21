@@ -23,16 +23,9 @@ If **Enroll** says the session is closed, the study is inactive or full. Don't w
 
 **To reopen a participant's session** (the browser was closed, say): *Enrolled Participants* → their study code → **Sessions** → **Run →**. It opens the same session again.
 
-## What the participant does before the sensors
+## Consent, then the sensors
 
-They read the consent form on screen and agree, then answer two short questionnaires and some background questions. The platform then assigns them by itself. You don't choose or enter anything:
-
-- **Version.** High scores on the two short questionnaires give the version with neutral films only. Everyone else gets the main version.
-- **Breathing instruction** (sense foraging or breath monitoring) and **film order** are drawn at random, balanced across participants.
-
-You can see the assignment: the RA panel shows the version and the condition, and you will see the instructions on screen when the participant does. Use it to answer questions from the FAQ for that breathing approach. Don't tell the participant that there is another approach, what we expect to find, or why they got their version. The debriefing form covers all of that at the end.
-
-When they reach **"Please let the research assistant know you have finished."**, the screen holds until you unlock it.
+They read the consent form on screen and agree. The screen then says **"Please let the research assistant know you are ready."** and holds until you unlock it. The sensors go on first, so they settle while the participant answers the questionnaires, before the resting baseline.
 
 ## Fit the sensors
 
@@ -46,17 +39,28 @@ Fit the sensors as Maya trained you, then check the traces in AcqKnowledge befor
 2. Start recording.
 3. On the lab computer, press **Ctrl + Alt + R** and enter the RA PIN. (Ctrl + Shift + R is Chrome's hard reload. Don't press it.)
 4. Choose **Left rig** or **Right rig** for the computer the participant is sitting at. Nothing is chosen for you, and it is never remembered: choose it every session.
-5. Press **Connect**. If it says the helper is not running, start it (above) and press Connect again.
+5. Press **Connect**. The first time on a computer, Chrome asks whether radlab.zone may access devices on your local network: click **Allow**. If it says the helper did not answer, check that Chrome allows local network access (icon left of the address bar → Site settings), that the helper is running, then press Connect again.
 6. **Count test.** Press **Send test pulses**. In AcqKnowledge (on the right rig's computer), count the pulses on that rig's lines. The panel says which lines and which value to look for (right rig: lines 0–3, value 15; left rig: lines 4–7, value 240). Type the number and press **Check**.
    - The number is random, 3 to 6, so it only matches if the right rig was chosen and AcqKnowledge is recording.
    - If it doesn't match, check the rig you chose, the lines on screen, and that AcqKnowledge is recording, then **Send a new set**. Message Norm if you can't get a match. Don't start without one.
-7. Press **Start (sends marker 1)**. The screen goes full screen and the participant carries on alone.
+7. Press **Start (sends marker 1)**. The screen goes full screen and the participant carries on alone, starting with the questionnaires.
 
 On a Biopac seat each marker is sent as a 4-bit event type (1 to 15), so AcqKnowledge shows what kind of event it was and when. Which clip or minute it was is kept in the platform's log.
 
 **If both rigs run at the same time**, both participants are in one AcqKnowledge recording. Name the file with both study codes, and note on the log sheet which code was on which rig.
 
 **Out of lab (no physiology).** For testing the online version with no rig software, tick **Out of lab** instead of choosing a rig. No markers are sent. Never use it for a participant in the lab.
+
+## After you unlock: questionnaires, then the tasks
+
+The participant answers two short questionnaires and some background questions (about 10 minutes), with the sensors on and AcqKnowledge recording. You can leave them to it. The platform then assigns them by itself. You don't choose or enter anything:
+
+- **Version.** High scores on the two short questionnaires give the version with neutral films only. Everyone else gets the main version.
+- **Breathing instruction** (sense foraging or breath monitoring) and **film order** are drawn at random, balanced across participants.
+
+You can see the assignment: the RA panel shows the version and the condition, and you will see the instructions on screen when the participant does. Use it to answer questions from the FAQ for that breathing approach. Don't tell the participant that there is another approach, what we expect to find, or why they got their version. The debriefing form covers all of that at the end.
+
+The baseline and the film task follow straight on from the questionnaires.
 
 ## During the session
 
