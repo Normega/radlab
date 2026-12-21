@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { createParticipantAccount } from '../../lib/createParticipantAccount'
 import { buildEnrollmentSchedule } from '../../lib/enrollmentSchedule'
+import { createSessionParticipant } from '../../lib/createSessionParticipant'
 
 // ── Simulate ──────────────────────────────────────────────────────────────────
 // Creates a throwaway enrollment + participant_schedule row for the first
@@ -147,6 +148,33 @@ export default function EnrollmentPanel({ study }) {
   const { data: screeners = new Map() } = useLatestScreeners(study.id)
   const [retakeLink, setRetakeLink] = useState(null)
 
+  // A study whose sessions set assignments mid-way (studies.assignment_slot_rules: Breath Attention)
+  // runs only from the participant's own session link: the admin runner has no slot rules and is
+  // signed in as the RA, so route_by_score / draw_assignment cannot work there (2026-12-21, TEST-001).
+  // For these the RA enrolls with the SONA ID, or as a test participant, through the same Edge
+  // Function as "Generate link" (study code, hard gate, is_test), and starts the link on this computer.
+  const runsFromLink = !!study.assignment_slot_rules && Object.keys(study.assignment_slot_rules).length > 0
+  const [sonaId,  setSonaId]  = useState('')
+  const [isTest,  setIsTest]  = useState(false)
+  const [started, setStarted] = useState(null)   // { code, token } of the participant just enrolled
+
+  const enrollByLink = useMutation({
+    mutationFn: async () => {
+      const id = sonaId.trim()
+      if (!id && !isTest) throw new Error("Enter the participant's SONA ID, or tick Test participant.")
+      return createSessionParticipant({ studyId: study.id, sonaId: id || null, isTest })
+    },
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['enrollments', study.id] })
+      setStarted({ code: res.studyCode ?? null, token: res.token })
+      setSonaId('')
+      setIsTest(false)
+      setShowForm(false)
+      setEnrollError(null)
+    },
+    onError: (e) => setEnrollError(e.message),
+  })
+
   const enroll = useMutation({
     mutationFn: async () => {
       const pid = externalId.trim()
@@ -261,7 +289,60 @@ export default function EnrollmentPanel({ study }) {
         </div>
       )}
 
-      {showForm && (
+      {started && (
+        <div style={S.enrollForm}>
+          <label style={S.fieldLabel}>Enrolled</label>
+          {started.code && (
+            <p style={S.studyCode}>{started.code}</p>
+          )}
+          <p style={S.muted}>
+            {started.code
+              ? 'Write this study code on the log sheet and name the physiology file with it. '
+              : ''}
+            The session opens on this computer, starting with the consent form.
+          </p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button style={S.btnPrimary} onClick={() => navigate(`/s/${started.token}`)}>
+              Start session on this computer →
+            </button>
+            <button style={S.actionBtn} onClick={() => setStarted(null)}>Close</button>
+          </div>
+        </div>
+      )}
+
+      {showForm && runsFromLink && (
+        <div style={S.enrollForm}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <label style={S.fieldLabel}>SONA ID</label>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <input
+                style={{ ...S.input, flex: 1, opacity: isTest ? 0.6 : 1 }}
+                placeholder={isTest ? 'Not needed for a test participant' : "The participant's SONA ID"}
+                value={sonaId}
+                onChange={e => setSonaId(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && enrollByLink.mutate()}
+              />
+              <button
+                style={{ ...S.btnPrimary, opacity: enrollByLink.isPending ? 0.7 : 1 }}
+                onClick={() => { setEnrollError(null); enrollByLink.mutate() }}
+                disabled={enrollByLink.isPending}
+              >
+                {enrollByLink.isPending ? 'Enrolling…' : 'Enroll'}
+              </button>
+            </div>
+            <label style={S.checkRow}>
+              <input type="checkbox" checked={isTest} onChange={e => setIsTest(e.target.checked)} />
+              <span>
+                Test participant: not a real participant. Kept out of the real randomization and marked as
+                test data in the export.
+              </span>
+            </label>
+          </div>
+          {enrollError && <p style={S.errMsg}>{enrollError}</p>}
+        </div>
+      )}
+
+      {showForm && !runsFromLink && (
         <div style={S.enrollForm}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <label style={S.fieldLabel}>External Participant ID</label>
@@ -357,6 +438,7 @@ export default function EnrollmentPanel({ study }) {
                           enrollmentId={e.id}
                           profileId={e.profile_id}
                           navigate={navigate}
+                          runsFromLink={runsFromLink}
                         />
                       </td>
                     </tr>
@@ -371,8 +453,27 @@ export default function EnrollmentPanel({ study }) {
   )
 }
 
-function SessionsSubrow({ studyId, enrollmentId, profileId, navigate }) {
+function SessionsSubrow({ studyId, enrollmentId, profileId, navigate, runsFromLink }) {
   const { data: scheduleRows = [], isLoading } = useScheduleForEnrollment(studyId, profileId)
+  const [opening, setOpening] = useState(null)
+
+  // A link-run study (see runsFromLink above) opens the participant's own session link for this row.
+  // admin_session_link asks the hard gate first and reuses the row's live link, so a closed browser
+  // resumes from the same token (20261221_lab_enrollment_links.sql).
+  async function run(row) {
+    if (!runsFromLink) {
+      navigate(`/admin/studies/${studyId}/session/${enrollmentId}/${row.study_session_id}`)
+      return
+    }
+    setOpening(row.id)
+    const { data, error } = await supabase.rpc('admin_session_link', { p_schedule_id: row.id })
+    setOpening(null)
+    if (error || !data?.token) {
+      window.alert(`The session could not be opened: ${error?.message ?? 'no link came back'}`)
+      return
+    }
+    navigate(`/s/${data.token}`)
+  }
 
   if (isLoading) return <p style={{ ...S.muted, padding: '12px 0' }}>Loading sessions…</p>
   if (!scheduleRows.length) return <p style={{ ...S.muted, padding: '12px 0' }}>No sessions scheduled.</p>
@@ -390,9 +491,10 @@ function SessionsSubrow({ studyId, enrollmentId, profileId, navigate }) {
             {!isDone && (
               <button
                 style={S.runBtn}
-                onClick={() => navigate(`/admin/studies/${studyId}/session/${enrollmentId}/${row.study_session_id}`)}
+                onClick={() => run(row)}
+                disabled={opening === row.id}
               >
-                Run →
+                {opening === row.id ? 'Opening…' : 'Run →'}
               </button>
             )}
             {isDone && (
@@ -439,6 +541,8 @@ const S = {
   input:           { fontSize: 14, fontFamily: '"DM Sans",system-ui,sans-serif', border: '1px solid var(--bd)', borderRadius: 8, padding: '8px 12px', color: 'var(--tx)', background: '#fff', minWidth: 160 },
   errMsg:          { fontSize: 14, color: '#e04', background: '#fff0f0', border: '1px solid #fcc', borderRadius: 8, padding: '8px 14px', margin: 0 },
   muted:           { fontSize: 14, color: 'var(--tx3)', fontFamily: '"DM Sans",system-ui,sans-serif' },
+  studyCode:       { fontFamily: '"Space Mono",monospace', fontSize: 36, color: 'var(--tx)', margin: 0, letterSpacing: '0.08em' },
+  checkRow:        { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, color: 'var(--tx2)', fontFamily: '"DM Sans",system-ui,sans-serif', cursor: 'pointer' },
   empty:           { textAlign: 'center', padding: '32px 0' },
   emptyText:       { fontFamily: '"DM Serif Display",Georgia,serif', fontSize: 16, color: 'var(--tx)', margin: 0 },
   tableWrap:       { overflowX: 'auto', borderRadius: 10, border: '1px solid var(--bd)', background: '#fff' },

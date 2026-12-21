@@ -29,7 +29,8 @@ function useStudy(id) {
           email_subject, email_body,
           allow_external_enrollment, external_enrollment_source, completion_redirect_url,
           allow_self_enrollment, allow_credit_only_consent, offer_repository_consent, require_student_number,
-          separate_external_identity, questionnaire_layout, screener_id, screener
+          separate_external_identity, questionnaire_layout, screener_id, screener,
+          assignment_slot_rules
         `)
         .eq('id', id)
         .single()
