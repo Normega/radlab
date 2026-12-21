@@ -7,19 +7,30 @@
 // one card each: does the phone hear the tag at its full ~9.5 frames/s (the
 // Windows PC only heard ~2/s), and does the resampled signal carry a breath?
 // Recording logs every advertisement and every "Mark inhale" tap to a local
-// CSV. Nothing is sent to Supabase or any server.
+// CSV on the phone.
+//
+// Stream mode ("Stream to lab", off by default) also sends the raw packets to
+// Supabase in 30 s chunks (public.tag_scope_chunks), with posture labels,
+// inhale marks, notes and paced-breathing cues on the same clock, so a Claude
+// session can pull long wears (tag_scope_pull(), token-gated) and work on the
+// algorithm. Chunking and the retry queue: tagScopeStream.js (tested headless).
 //
 // Signal maths: src/games/shared/breath/e8sSignal.js (tested headless).
 // BLE: src/games/shared/breath/useE8sAdvertisements.js. ?sim=1 runs a simulated tag.
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { supabase } from '../../lib/supabase'
 import { useE8sAdvertisements, FLAG_URL } from '../../games/shared/breath/useE8sAdvertisements'
 import {
   createE8sProcessor, createReceptionStats, createE8sSim, decodeE8sFrame, formatRate,
-  buildE8sCsv, markerRow, e8sFileName, E8S_NOMINAL_HZ, E8S_BREATH_BAND_HZ,
+  buildE8sCsv, markerRow, e8sFileName, E8S_NOMINAL_HZ, E8S_BREATH_BAND_HZ, E8S_ALGO_VERSION,
 } from '../../games/shared/breath/e8sSignal.js'
+import {
+  createStreamSession, createChunkQueue, pacedSchedule, pacedPhaseAt,
+  STREAM_CHUNK_MS, PLACEMENTS, POSTURE_LABELS, PACED_BPM, PACED_INHALE_FRAC, PACED_DURATION_S,
+} from '../../games/shared/breath/tagScopeStream.js'
 
-const PAGE_VERSION = '1.0'
+const PAGE_VERSION = '1.1'
 const KICKER = 'Lab · Tag Scope'
 const WINDOWS_S = [30, 60]
 const DRAW_MS = 100
@@ -32,6 +43,15 @@ const STATE_TEXT = {
   IDLE: 'Not listening', UNSUPPORTED: 'Chrome is not ready yet', PICKING: 'Choose the tag in the list…',
   LISTENING: 'Listening', STALLED: 'Nothing heard for 5 s', ERROR: 'Could not start listening',
 }
+// Append-only: ON CONFLICT (session_id, chunk_index) DO NOTHING, so a retried
+// chunk never duplicates or overwrites the copy that landed.
+const insertChunk = (row) => supabase.from('tag_scope_chunks')
+  .upsert(row, { onConflict: 'session_id,chunk_index', ignoreDuplicates: true })
+
+function phoneStorage() {
+  try { return window.localStorage } catch { return null }
+}
+
 const VERDICT_TEXT = {
   waiting: 'Waiting for 5 s of packets',
   full: 'Full rate',
@@ -74,8 +94,34 @@ export default function TagScope() {
   const [simHold, setSimHold] = useState(false)
   const simRef = useRef(null)
 
+  // Stream mode
+  const [queue] = useState(() => createChunkQueue({ storage: phoneStorage(), insert: insertChunk }))
+  const streamRef = useRef(null)          // the open createStreamSession, or null
+  const lastCutRef = useRef(0)
+  const [streamOn, setStreamOn] = useState(false)
+  const [streamSession, setStreamSession] = useState(null)   // { id, startedWall }
+  const [streamStatus, setStreamStatus] = useState(() => queue.status())
+  const [placement, setPlacement] = useState(PLACEMENTS[0])
+  const [wearNote, setWearNote] = useState('')
+  const [activeLabel, setActiveLabel] = useState(null)
+  const [noteText, setNoteText] = useState('')
+  const [lastNote, setLastNote] = useState(null)
+  const [pacedOpen, setPacedOpen] = useState(false)
+  const [pacedBpm, setPacedBpm] = useState(PACED_BPM[0])
+  const [pacedTone, setPacedTone] = useState(true)
+  const [pacedRun, setPacedRun] = useState(null)    // { bpm, key }
+  const audioRef = useRef(null)
+  const metaRef = useRef({ placement, wearNote, activeLabel, isSim })
+  useEffect(() => { metaRef.current = { placement, wearNote, activeLabel, isSim } }, [placement, wearNote, activeLabel, isSim])
+
+  // Every label, mark, note and paced cue goes through here, on the packets' clock.
+  const logEvent = useCallback((kind, fields = {}, t = performance.now()) => {
+    streamRef.current?.pushEvent({ t, kind, ...fields })
+  }, [])
+
   // ── Incoming advertisements (tag or simulator) ────────────────────────────
   const onPacket = useCallback(({ t, wallMs, rssi, decoded, summary }) => {
+    streamRef.current?.pushPacket({ t, wallMs, type: decoded.type, rssi, battery: decoded.battery, counts: decoded.counts })
     let isNew = null
     if (decoded.type === 'acc') {
       isNew = decoded.key !== lastKeyRef.current
@@ -148,6 +194,96 @@ export default function TagScope() {
     return () => clearInterval(id)
   }, [])
 
+  // ── Stream mode ───────────────────────────────────────────────────────────
+  // A stream session runs while "Stream to lab" is on and the tag is heard:
+  // one session id per listening session. Stopping either closes it and queues
+  // its last, partial chunk.
+  const streamActive = streamOn && listening
+  useEffect(() => {
+    if (!streamActive) return
+    const startPerf = performance.now()
+    const m = metaRef.current
+    const s = createStreamSession({
+      sessionId: crypto.randomUUID(),
+      startPerf,
+      appVersion: PAGE_VERSION,
+      algoVersion: E8S_ALGO_VERSION,
+      meta: {
+        placement: m.placement, note: m.wearNote.trim() || null, userAgent: navigator.userAgent,
+        app_version: PAGE_VERSION, algo_version: E8S_ALGO_VERSION, simulated: !!m.isSim,
+        started_wall: new Date(performance.timeOrigin + startPerf).toISOString(),
+      },
+    })
+    if (m.activeLabel) s.pushEvent({ t: startPerf, kind: 'label', label: m.activeLabel, at_start: true })
+    streamRef.current = s
+    lastCutRef.current = startPerf
+    setStreamSession({ id: s.sessionId, startedWall: Date.now() })
+    return () => {
+      const row = s.takeChunk(Date.now())
+      if (row) queue.enqueue(row)
+      if (streamRef.current === s) streamRef.current = null
+      queue.flush()
+    }
+  }, [streamActive, queue])
+
+  // Cut a chunk every 30 s; try the queue every second (it keeps its own backoff).
+  useEffect(() => {
+    const tick = () => {
+      const s = streamRef.current
+      const now = performance.now()
+      if (s && now - lastCutRef.current >= STREAM_CHUNK_MS) {
+        lastCutRef.current = now
+        const row = s.takeChunk(Date.now())
+        if (row) queue.enqueue(row)
+      }
+      queue.flush().finally(() => setStreamStatus(queue.status()))
+    }
+    tick()
+    const id = setInterval(tick, 1000)
+    const online = () => { queue.retryNow() }
+    // Leaving the page: put the open chunk in the saved queue so the next visit sends it.
+    const hide = () => {
+      const s = streamRef.current
+      if (!s) return
+      lastCutRef.current = performance.now()
+      const row = s.takeChunk(Date.now())
+      if (row) queue.enqueue(row)
+    }
+    window.addEventListener('online', online)
+    window.addEventListener('pagehide', hide)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener('online', online)
+      window.removeEventListener('pagehide', hide)
+    }
+  }, [queue])
+
+  const pickLabel = (label) => {
+    setActiveLabel(label)
+    logEvent('label', { label })
+  }
+  const changePlacement = (p) => {
+    setPlacement(p)
+    logEvent('note', { text: `placement: ${p}`, placement: p })
+  }
+  const addNote = () => {
+    const text = noteText.trim()
+    if (!text) return
+    logEvent('note', { text })
+    setNoteText('')
+    setLastNote(text)
+  }
+  const startPaced = () => {
+    if (pacedTone) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext
+        if (AC && !audioRef.current) audioRef.current = new AC()
+        audioRef.current?.resume?.()
+      } catch { audioRef.current = null }
+    }
+    setPacedRun({ bpm: pacedBpm, key: performance.now(), audio: pacedTone ? audioRef.current : null })
+  }
+
   const flip = () => {
     procRef.current.flip()
     setPolarity(procRef.current.polarity)
@@ -156,6 +292,7 @@ export default function TagScope() {
   // ── Markers ───────────────────────────────────────────────────────────────
   const mark = () => {
     const t = performance.now()
+    logEvent('marker', { label: MARK_LABEL }, t)
     markersRef.current.push({ t, label: MARK_LABEL })
     if (markersRef.current.length > 200) markersRef.current.splice(0, markersRef.current.length - 200)
     if (recordingRef.current) rowsRef.current.push(markerRow({ wallMs: performance.timeOrigin + t, tMs: t - recStartRef.current, label: MARK_LABEL }))
@@ -213,7 +350,7 @@ export default function TagScope() {
         <header style={S.header}>
           <div style={S.kicker}>{KICKER}{isSim ? ' · simulated tag' : ''}</div>
           <h1 style={S.h1}>Tag Scope</h1>
-          <p style={S.lead}>Minew E8S breathing test. Nothing leaves this phone.</p>
+          <p style={S.lead}>Minew E8S breathing test. Nothing leaves this phone unless Stream to lab is on.</p>
           <Link to="/dashboard" style={S.back}>← radlab.zone</Link>
         </header>
 
@@ -289,6 +426,90 @@ export default function TagScope() {
           )}
         </section>
 
+        {/* ── Stream to lab ──────────────────────────────────────────────── */}
+        <section style={S.card}>
+          <div style={S.row}>
+            <h2 style={S.h2}>Stream to lab</h2>
+            <span style={S.spacer} />
+            <button type="button" role="switch" aria-checked={streamOn} onClick={() => setStreamOn(o => !o)}
+              style={{ ...S.seg, ...(streamOn ? S.segOn : null) }}>
+              {streamOn ? 'On' : 'Off'}
+            </button>
+          </div>
+          <p style={S.hint}>
+            Sends the raw packets, your labels, marks and notes to the lab database every 30 s, for working on the
+            breathing algorithm. Unsent chunks wait on the phone and are retried.
+          </p>
+          <div style={S.formRow}>
+            <label style={S.simLabel}>
+              Where the tag is
+              <select value={placement} onChange={e => changePlacement(e.target.value)} style={S.input}>
+                {PLACEMENTS.map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </label>
+            <label style={S.simLabel}>
+              Wear note (sent with the session)
+              <input type="text" value={wearNote} onChange={e => setWearNote(e.target.value)} placeholder="e.g. under shirt, taped" style={S.input} disabled={streamActive} />
+            </label>
+          </div>
+          <div style={S.streamStatus}>
+            <strong style={S.status}>
+              {streamActive ? 'Streaming' : streamOn ? 'On: starts when the tag is heard' : 'Off'}
+            </strong>
+            <span style={S.hint}>
+              {streamSession && streamActive ? `Session ${streamSession.id.slice(0, 8)} · ` : ''}
+              {streamStatus.sent} sent · {streamStatus.queued} queued
+              {' · '}last upload {streamStatus.lastOkAt ? new Date(streamStatus.lastOkAt).toLocaleTimeString() : 'none yet'}
+            </span>
+            {streamStatus.lastError && (
+              <span style={S.errText}>
+                Last error: {streamStatus.lastError}
+                {streamStatus.queued > 0 && ' (retrying)'}
+              </span>
+            )}
+          </div>
+          {streamOn && <div style={S.notice}>Keep this page open and the screen on; plug in for long wears.</div>}
+        </section>
+
+        {/* ── Labels, notes, paced check ─────────────────────────────────── */}
+        <section style={S.card}>
+          <h2 style={S.h2}>What you are doing</h2>
+          <div style={S.labelGrid}>
+            {POSTURE_LABELS.map(l => (
+              <button key={l} type="button" onClick={() => pickLabel(l)} aria-pressed={activeLabel === l}
+                style={{ ...S.labelBtn, ...(activeLabel === l ? S.segOn : null) }}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <p style={S.hint}>
+            {activeLabel ? `Now: ${activeLabel}. ` : 'Tap what you are doing; tap again when it changes. '}
+            {streamActive ? 'Each tap is logged.' : 'Logged only while streaming.'}
+          </p>
+          <div style={S.noteRow}>
+            <input type="text" value={noteText} onChange={e => setNoteText(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') addNote() }} placeholder="Note (e.g. coughed, coffee)" style={{ ...S.input, ...S.noteInput }} />
+            <Btn ghost small onClick={addNote} disabled={!noteText.trim()}>Note</Btn>
+          </div>
+          {lastNote && <p style={S.hint}>Last note: {lastNote}</p>}
+          <div style={S.row}>
+            <Btn ghost small onClick={() => setPacedOpen(o => !o)}>{pacedOpen ? 'Hide paced check' : 'Paced check'}</Btn>
+          </div>
+          {pacedOpen && (
+            <div style={S.simCol}>
+              <p style={S.hint}>A 60 s guided breath. Follow the circle; each cue is logged on the packets' clock.</p>
+              <div style={S.row}>
+                {PACED_BPM.map(b => (
+                  <button key={b} type="button" onClick={() => setPacedBpm(b)} style={{ ...S.seg, ...(pacedBpm === b ? S.segOn : null) }}>{b}/min</button>
+                ))}
+                <span style={S.spacer} />
+                <button type="button" onClick={() => setPacedTone(x => !x)} style={{ ...S.seg, ...(pacedTone ? S.segOn : null) }}>Tone {pacedTone ? 'on' : 'off'}</button>
+              </div>
+              <Btn block onClick={startPaced}>Start {pacedBpm}/min</Btn>
+            </div>
+          )}
+        </section>
+
         {/* ── Reception ──────────────────────────────────────────────────── */}
         <section style={S.card}>
           <h2 style={S.h2}>Reception <span style={S.muted}>(last 10 s)</span></h2>
@@ -354,6 +575,11 @@ export default function TagScope() {
           </dl>
         </details>
       </div>
+
+      {pacedRun && (
+        <PacedOverlay key={pacedRun.key} bpm={pacedRun.bpm} audio={pacedRun.audio}
+          onLog={logEvent} onClose={() => setPacedRun(null)} />
+      )}
 
       {/* ── Sticky bottom bar ────────────────────────────────────────────── */}
       <div style={S.bar}>
@@ -524,6 +750,86 @@ function Scope({ procRef, markersRef, windowS, view }) {
   return <canvas ref={canvasRef} style={{ ...S.canvas, height: canvasHeight(view) }} aria-label="Live breathing trace from the tag" />
 }
 
+// ── Paced check overlay ─────────────────────────────────────────────────────
+//
+// Cue times are fixed from the start (pacedSchedule), so each logged cue's t is
+// its intended time; requestAnimationFrame only draws and notices them.
+
+function beep(ctx, freq) {
+  if (!ctx) return
+  try {
+    const osc = ctx.createOscillator(), gain = ctx.createGain()
+    osc.frequency.value = freq
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.15)
+    osc.connect(gain); gain.connect(ctx.destination)
+    osc.start(); osc.stop(ctx.currentTime + 0.16)
+  } catch { /* no sound is fine */ }
+}
+
+function PacedOverlay({ bpm, audio, onLog, onClose }) {
+  const circleRef = useRef(null)
+  const logRef = useRef(onLog)
+  useEffect(() => { logRef.current = onLog })
+  const [phase, setPhase] = useState('in')
+  const [leftS, setLeftS] = useState(PACED_DURATION_S)
+  const [done, setDone] = useState(false)
+  const endRef = useRef(null)          // ends the run early (Stop)
+
+  useEffect(() => {
+    const ratio = PACED_INHALE_FRAC
+    const startT = performance.now()
+    const sched = pacedSchedule({ startT, bpm, inhaleFrac: ratio, durationS: PACED_DURATION_S })
+    const log = (fields, t) => logRef.current('paced', { bpm, ratio, ...fields }, t)
+    log({ phase: 'start', duration_s: PACED_DURATION_S }, startT)
+    let next = 0, ended = false, raf = 0, shownPhase = null, shownLeft = null
+    const finish = (t, cancelled) => {
+      if (ended) return
+      ended = true
+      cancelAnimationFrame(raf)
+      log(cancelled ? { phase: 'end', cancelled: true } : { phase: 'end' }, t)
+      setDone(true)
+    }
+    endRef.current = () => finish(performance.now(), true)
+    const frame = () => {
+      const now = performance.now()
+      while (next < sched.cues.length && sched.cues[next].t <= now) {
+        const c = sched.cues[next++]
+        log({ phase: c.phase }, c.t)
+        if (now - c.t < 500) {                 // no burst of cues after the page was hidden
+          beep(audio, c.phase === 'in' ? 523 : 392)
+          try { navigator.vibrate?.(c.phase === 'in' ? 60 : [30, 60, 30]) } catch { /* optional */ }
+        }
+      }
+      if (now >= sched.endT) { finish(sched.endT, false); return }
+      const st = pacedPhaseAt(sched, startT, now)
+      if (circleRef.current) circleRef.current.style.transform = `scale(${0.35 + 0.65 * st.size})`
+      if (st.phase !== shownPhase) { shownPhase = st.phase; setPhase(st.phase) }
+      const left = Math.ceil((sched.endT - now) / 1000)
+      if (left !== shownLeft) { shownLeft = left; setLeftS(left) }
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    return () => finish(performance.now(), true)
+  }, [bpm, audio])
+
+  return (
+    <div style={S.overlay} role="dialog" aria-label="Paced breathing check">
+      <div style={S.kicker}>Paced check · {bpm}/min</div>
+      <div style={S.circleBox}>
+        <div style={S.circleRing} />
+        <div ref={circleRef} style={S.circle} />
+      </div>
+      <div style={S.pacedText} aria-live="polite">{done ? 'Done' : phase === 'in' ? 'Breathe in' : 'Breathe out'}</div>
+      <p style={S.hint}>{done ? 'Logged. You can close this.' : `${fmtClock(leftS)} left`}</p>
+      {done
+        ? <Btn onClick={onClose}>Close</Btn>
+        : <Btn ghost onClick={() => { endRef.current?.(); onClose() }}>Stop</Btn>}
+    </div>
+  )
+}
+
 // ── Small parts ─────────────────────────────────────────────────────────────
 
 const fmt = (v, d = 1, suffix = '') => (Number.isFinite(v) ? `${v.toFixed(d)}${suffix}` : '—')
@@ -611,5 +917,17 @@ const S = {
   barSmallText: { fontSize: 14 },
   barPrimary: { background: 'var(--pkd)', color: 'var(--bgc)', border: 'none' },
   barRec: { background: 'var(--err-bg)', color: 'var(--err-tx)', border: '1px solid var(--err-bd)' },
+  formRow: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 },
+  input: { fontSize: 16, fontFamily: 'inherit', color: 'var(--tx)', background: 'var(--bgc)', border: '1px solid var(--bds)', borderRadius: 12, padding: 8, minHeight: 48, minWidth: 0 },
+  streamStatus: { display: 'flex', flexDirection: 'column', gap: 4, background: 'var(--bgp)', border: '1px solid var(--bd)', borderRadius: 12, padding: 16 },
+  labelGrid: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 },
+  labelBtn: { background: 'var(--bgc)', color: 'var(--tx)', border: '1px solid var(--bds)', borderRadius: 24, padding: '8px 16px', fontSize: 16, fontFamily: 'inherit', cursor: 'pointer', minHeight: 56, touchAction: 'manipulation' },
+  noteRow: { display: 'flex', gap: 8, alignItems: 'center' },
+  noteInput: { flex: '1 1 auto' },
+  overlay: { position: 'fixed', inset: 0, zIndex: 30, background: 'var(--bg)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 24, padding: 24 },
+  circleBox: { position: 'relative', width: 240, height: 240, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  circleRing: { position: 'absolute', inset: 0, borderRadius: '50%', border: '2px dashed var(--bds)' },
+  circle: { width: 240, height: 240, borderRadius: '50%', background: 'var(--pkb)', border: '2px solid var(--pk)', transform: 'scale(0.35)', willChange: 'transform' },
+  pacedText: { fontFamily: '"DM Serif Display", Georgia, serif', fontSize: 36, color: 'var(--tx)' },
   barNote: { maxWidth: 560, margin: '4px auto 0', fontSize: 12, color: 'var(--tx2)', textAlign: 'center' },
 }
