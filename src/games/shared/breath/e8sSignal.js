@@ -27,6 +27,8 @@ export const FEAA = '0000feaa-0000-1000-8000-00805f9b34fb'   // Eddystone
 export const E8S_GRID_HZ = 10
 export const E8S_NOMINAL_HZ = 9.5          // ACC frames/s the tag sends (~105 ms interval)
 export const E8S_BREATH_BAND_HZ = [0.05, 0.7]
+// Bump when the breath maths below changes; streamed chunks carry it.
+export const E8S_ALGO_VERSION = 'e8s-1.0'
 export const E8S_RHYTHM_HZ = 5
 export const GAP_OK_MS = 300               // a packet interval up to this is not a gap
 export const LONG_GAP_MS = 1000            // "gaps > 1 s" on the reception card
@@ -45,7 +47,7 @@ export function toHex(bytes) {
 // DataView offsets are relative to the view, so a view into the middle of a
 // larger buffer (which is what Chrome hands over) decodes correctly.
 export function decodeE8sFrame(dv) {
-  const out = { type: 'ffe1_other', hex: '', battery: null, x: null, y: null, z: null, key: null }
+  const out = { type: 'ffe1_other', hex: '', battery: null, x: null, y: null, z: null, key: null, counts: null }
   if (!dv || !dv.byteLength) return out
   const b = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)
   out.hex = toHex(b)
@@ -56,6 +58,8 @@ export function decodeE8sFrame(dv) {
     out.y = dv.getInt16(5, false) / 256 * 1000
     out.z = dv.getInt16(7, false) / 256 * 1000
     out.key = toHex(b.subarray(3, 9))
+    // the frame's raw int16 readings (g = count / 256), for lossless streaming
+    out.counts = [dv.getInt16(3, false), dv.getInt16(5, false), dv.getInt16(7, false)]
   } else if (b.length >= 3 && b[0] === 0xA1 && b[1] === 0x08) {
     out.type = 'info'
     out.battery = b[2]
