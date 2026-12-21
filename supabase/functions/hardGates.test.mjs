@@ -106,6 +106,24 @@ check('the scan found the session-link senders', senders.includes('supabase/func
   check('SessionEntry fails closed on a gate error', /if \(gateErr\) \{ setState\('gate_error'\)/.test(src))
 }
 
+// 3b. admin_session_link, the RA's "Run →" for a study that runs only from a session link
+//     (EnrollmentPanel; 20261221_lab_enrollment_links.sql), mints a link in SQL, so the Edge Function
+//     scan above cannot see it. It asks the gate before it inserts the link. Newest definition wins.
+{
+  const migDir = join(ROOT, 'supabase', 'migrations')
+  const defs = readdirSync(migDir).filter((f) => f.endsWith('.sql')).sort()
+    .filter((f) => /FUNCTION public\.admin_session_link/.test(read(join('supabase', 'migrations', f))))
+  check('a migration defines admin_session_link', defs.length > 0)
+  if (defs.length > 0) {
+    const sql = read(join('supabase', 'migrations', defs[defs.length - 1]))
+    const body = sql.slice(sql.indexOf('FUNCTION public.admin_session_link'))
+    const gate = body.indexOf('schedule_row_block_reason(')
+    const mint = body.search(/INSERT INTO participant_links/i)
+    check('admin_session_link asks the gate before it mints a link', gate !== -1 && mint !== -1 && gate < mint,
+      `gate at ${gate}, insert at ${mint}`)
+  }
+}
+
 // 4. The decision itself still covers every gate. Read from the newest
 //    migration that (re)defines it, so a later redefinition is what is checked.
 {

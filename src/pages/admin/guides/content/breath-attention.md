@@ -11,15 +11,17 @@ The RA PIN is not written here (this repository is public). Maya or Norm will gi
 - Headphones on the computer, **system volume at the study setting**, the same for everyone. Don't change it during a session.
 - Have the printed resource sheet, the Distress Protocol and the condition FAQs in the room.
 
-## Make the participant's link
+## Enroll the participant and start their session
 
-1. radlab.zone → Admin → Studies → **Breath Attention and Emotional Recovery** → *Participant links*.
-2. Type their SONA ID under **SONA participant** and press **Create link**.
-   - For a pilot or practice run with a lab member, tick **Pilot or test participant** first. Its data are marked as test data and it does not count towards the 300.
+1. radlab.zone → Admin → Studies → **Breath Attention and Emotional Recovery** → *Enrolled Participants* → **Enroll New Participant**.
+2. Type their **SONA ID** and press **Enroll**.
+   - For a pilot or practice run with a lab member, tick **Test participant** instead (no SONA ID needed). Its data are marked as test data, it does not count towards the 300, and it is kept out of the real randomization: its condition is picked at random without using up the study's sequence.
 3. The panel shows a **study code** (`MB-…`). Write it on the log sheet. **The SONA ID is not shown again**, and nothing else connects the two after a week.
-4. Copy the link and open it in Chrome on the lab computer. Each participant gets a fresh link at their session. Never reuse one.
+4. Press **Start session on this computer**. The participant's session opens in this tab, starting with the consent form. Each participant gets their own session at enrollment. Never reuse one.
 
-If **Create link** says the session is closed, the study is inactive or full. Don't work around it: message Norm.
+If **Enroll** says the session is closed, the study is inactive or full. Don't work around it: message Norm.
+
+**To reopen a participant's session** (the browser was closed, say): *Enrolled Participants* → their study code → **Sessions** → **Run →**. It opens the same session again.
 
 ## What the participant does before the sensors
 
@@ -79,7 +81,7 @@ If the participant gets the check question about their breathing instruction wro
 
 **If the page reloads** (F5, or Chrome reloads it), it comes back to the same step. The marker connection doesn't survive a reload, so during the baseline or the clip task the screen holds: open the RA panel, choose the rig, connect and pass the count test again, then press **Continue**. (A session started as out of lab skips this.) The task then finds the earlier run and the RA panel offers **Restart from the beginning** or **Skip this task**. Both are logged.
 
-**If the browser was closed or the computer restarted**, the link starts again from the first questionnaire (consent is not asked again). Reopen it and ask the participant to go through the questionnaires again; both sets are kept, and the export shows the second as a repeat. Then the sensor step and the count test, then the task offers **Restart from the beginning** or **Skip this task**. Write the time and what happened on the log sheet by study code. Keep the browser open for the whole session so this doesn't happen.
+**If the browser was closed or the computer restarted**, the link starts again from the first questionnaire (consent is not asked again). Reopen it with **Run →** (see *Enroll the participant*) and ask the participant to go through the questionnaires again; both sets are kept, and the export shows the second as a repeat. Then the sensor step and the count test, then the task offers **Restart from the beginning** or **Skip this task**. Write the time and what happened on the log sheet by study code. Keep the browser open for the whole session so this doesn't happen.
 
 **If markers stop reaching the rig** (the helper closed, say), a small red dot appears in the bottom-right corner and the RA panel says how many were missed. The task carries on and every marker is still in the log. Restart the helper (or click in its window and press Esc); the dot goes as soon as a marker gets through again.
 
@@ -117,7 +119,7 @@ Removing their data does not affect their credit. After a week the SONA link is 
 
 | What you see | What to do |
 |---|---|
-| "This link is not valid" or "has expired" | Make a new link for the same SONA ID. |
+| "This link is not valid" or "has expired" | *Enrolled Participants* → their study code → **Sessions** → **Run →**. |
 | The screen is stuck on "Loading…" for more than a minute | Check the internet connection, then reload the page (F5). During the baseline or clip task a reload holds for the rig and count test, then offers **Restart from the beginning** or **Skip this task** (see "If the page reloads" above). |
 | A film or recording doesn't start and a **Play** button appears | Press it. Chrome sometimes blocks sound until someone clicks. |
 | A film freezes for more than a few seconds | RA panel → **Pause**, then **Resume**. If it still doesn't play, **Skip to final questions**. Note the study code and the time on the log sheet. |
