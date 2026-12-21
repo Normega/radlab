@@ -62,15 +62,20 @@ test('a move is heard with its impact, or as soon as the device allows', () => {
 
 const four = readFileSync(new URL('../../public/prototypes/off-the-clock-four-counts.html', import.meta.url), 'utf8')
 const light = readFileSync(new URL('../../public/prototypes/off-the-clock-last-light.html', import.meta.url), 'utf8')
+const IMPACT_SIXTEENTH = `  // When a press takes effect: at once if it is on a sixteenth (or up to 35 ms after), otherwise on the next sixteenth\n  impact:(press,beat,six)=>{const n=Math.floor((press-beat)/six+1e-6),late=press-beat-n*six;return late<=.035?press:beat+(n+1)*six},`
+const IMPACT_NOW = `  // When a press takes effect: the moment you touch, so the note plays when you hit it, like an instrument\n  impact:press=>press,`
 const VERSIONS = [
   ['off-the-clock', html, ['hop', 'lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'phraseSound', 'hurtSound']],
   ['four counts', four, ['lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'dropSound', 'hurtSound']],
-  ['last light', light, ['lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'dropSound', 'hurtSound']],
+  // the one sanctioned difference: in Last Light a press takes effect the moment you touch (website.md §29b)
+  ['last light', light, ['lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'dropSound', 'hurtSound'], [IMPACT_SIXTEENTH, IMPACT_NOW]],
 ]
-for (const [name, page, used, sounds] of VERSIONS) {
+for (const [name, page, used, sounds, swap] of VERSIONS) {
   test(`${name}: uses the shared rules, no sound or landing timed on its own`, () => {
-    assert.ok(page.includes(rules), 'both versions must share identical timing rules')
-    const code = page.replace(rules, '')
+    const own = swap ? rules.replace(...swap) : rules
+    assert.ok(!swap || own !== rules, 'the sanctioned difference must still apply')
+    assert.ok(page.includes(own), 'every version must share identical timing rules')
+    const code = page.replace(own, '')
     for (const rule of used) assert.ok(code.includes(`SYNC.${rule}(`), `SYNC.${rule} is not used`)
     for (const fn of sounds) {
       const body = code.slice(code.indexOf(`function ${fn}(`)).split('\nfunction ')[0]
@@ -102,4 +107,12 @@ test('last light: every note a player can trigger is in key, in every song', () 
       }
     }
   })
+})
+
+test('last light: a press takes effect the moment you touch, heard as soon as the device allows', () => {
+  const { SYNC } = new Function(`${light.match(/\/\*SYNC-START[\s\S]*?SYNC-END\*\//)[0]};return { SYNC }`)()
+  for (const p of [9.95, 10, 10.04, 10.1]) {
+    assert.equal(SYNC.impact(p, 10, 0.15), p)
+    close(SYNC.heard(p, SYNC.impact(p, 10, 0.15), 0.03), p + 0.03, 0.001, 'only the device delay')
+  }
 })
