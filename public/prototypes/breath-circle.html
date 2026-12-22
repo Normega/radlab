@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breath and circle switching task</title>
+<meta name="description" content="Playable preview of an attention switching task, an adaptation of the Interoceptive/Exteroceptive Attention Task (IEAT). A spoken cue tells the player to follow their own breathing or a circle that grows and shrinks, pressing one of two keys at each turn. Includes a breathing check, practice, a 3 or 10 minute run, scores for the circle blocks, and a made-up example of how the scoring separates different ways of failing to switch.">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="/RADlab_Logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&display=swap">
+<style>
+/* Layout: text and controls beside a live stage; the task itself takes over the whole frame. */
+:root {
+  --ground: #f4f6f6; --panel: #ffffff; --ink: #18242a; --soft: #52636b; --line: #cfd8da;
+  --breath: #007fa3; --circle: #c4571b; --action: #18242a; --on-action: #ffffff; --window: #e6edef;
+  --stage: #c9d1d3; --disc: #93a7ad; --stage-ink: #18242a;
+  --font: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", Verdana, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #161c1f; --panel: #1e272b; --ink: #e6edef; --soft: #a3b3b9; --line: #36444a;
+    --breath: #2f9fb5; --circle: #d9702f; --action: #e6edef; --on-action: #161c1f; --window: #263237; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #161c1f; --panel: #1e272b; --ink: #e6edef; --soft: #a3b3b9; --line: #36444a;
+  --breath: #2f9fb5; --circle: #d9702f; --action: #e6edef; --on-action: #161c1f; --window: #263237; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.0625rem/1.55 var(--font); }
+main { max-width: 68rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; display: grid; gap: 4rem; }
+h1, h2, h3, p, ul { margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.08; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
+h2 { font-size: 1.5rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+h3 { font-size: 1.0625rem; font-weight: 700; }
+section { display: grid; gap: 1.25rem; min-width: 0; }
+p, li { max-width: 65ch; }
+.soft { color: var(--soft); }
+.small { font-size: 0.9375rem; }
+[hidden] { display: none !important; }
+html:has(#task:not([hidden])) { overflow: hidden; }
+:focus-visible { outline: 3px solid var(--breath); outline-offset: 3px; }
+
+.intro { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2.5rem; align-items: center; }
+.intro > div { display: grid; gap: 1.25rem; min-width: 0; }
+@media (max-width: 760px) { .intro { grid-template-columns: minmax(0, 1fr); } }
+
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0 0 0.4rem; font-weight: 700; font-size: 0.9375rem; }
+.choices { display: flex; flex-wrap: wrap; gap: 1.25rem 2rem; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1.5px solid var(--ink); border-radius: 6px; overflow: hidden; }
+.seg label { cursor: pointer; }
+.seg input { position: absolute; opacity: 0; }
+.seg span { display: block; padding: 0.45rem 0.95rem; font-size: 0.9375rem; font-weight: 500; }
+.seg label + label span { border-left: 1.5px solid var(--ink); }
+.seg input:checked + span { background: var(--action); color: var(--on-action); }
+.seg input:focus-visible + span { outline: 3px solid var(--breath); outline-offset: -4px; }
+button { font: 700 1rem/1.2 var(--font); border-radius: 6px; padding: 0.8rem 1.4rem; cursor: pointer; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); }
+button.main { background: var(--action); color: var(--on-action); }
+button:hover { opacity: 0.86; }
+.row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+
+/* Stage: the same mid grey in both themes, as it would be on the task screen */
+.hero { position: relative; aspect-ratio: 1; max-height: 26rem; width: 100%; background: var(--stage); border-radius: 10px; overflow: hidden; color: var(--stage-ink); }
+.disc { position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); border-radius: 50%; background: var(--disc); will-change: transform; transform: scale(0.6); }
+.hero .disc { width: auto; height: 72%; aspect-ratio: 1; margin: 0; left: 50%; top: 14%; translate: -50% 0; }
+.cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+.cross::before, .cross::after { content: ""; position: absolute; background: var(--stage-ink); }
+.cross::before { left: 10px; top: 0; width: 2px; height: 22px; }
+.cross::after { top: 10px; left: 0; height: 2px; width: 22px; }
+.keycap { position: absolute; bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 500; }
+.keycap b { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border: 1.5px solid var(--stage-ink); border-radius: 5px; }
+.keycap.on b { background: var(--stage-ink); color: var(--stage); }
+.keycap.j { left: 1rem; } .keycap.k { right: 1rem; }
+
+/* Charts */
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--soft); font: 500 13px var(--font); }
+.chart text.strong { fill: var(--ink); font-weight: 700; }
+.scroll { overflow-x: auto; }
+.scroll > svg { min-width: 640px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; display: grid; gap: 1.1rem; min-width: 0; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 0.55rem 0.9rem 0.55rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { font-size: 0.875rem; color: var(--soft); font-weight: 500; }
+tbody th { font-weight: 500; }
+td.num, th.num { text-align: right; padding-right: 0; padding-left: 0.9rem; }
+.scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1rem 1.5rem; }
+.scores div { border-top: 2px solid var(--ink); padding-top: 0.5rem; }
+.scores strong { display: block; font-size: 1.625rem; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.scores span { font-size: 0.9375rem; }
+.scores em { font-style: normal; display: block; color: var(--soft); font-size: 0.875rem; line-height: 1.4; }
+.dot { display: inline-block; width: 0.65rem; height: 0.65rem; border-radius: 50%; margin-right: 0.45rem; }
+.blocks td:nth-child(3) { min-width: 300px; }
+.blocks td { vertical-align: middle; }
+.blocks td:nth-child(2) { white-space: nowrap; }
+textarea { width: 100%; height: 9rem; font: 0.8125rem/1.4 ui-monospace, Consolas, monospace; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem; }
+
+/* Task */
+#task { position: fixed; inset: 0; z-index: 10; background: var(--stage); color: var(--stage-ink); display: grid; place-items: center; overflow: auto; touch-action: manipulation; user-select: none; }
+#field { position: fixed; inset: 0; }
+#field .disc { --d: min(62vmin, 30rem); }
+#field.sound .disc { visibility: hidden; }
+#say { position: fixed; left: 1rem; right: 1rem; top: 5vh; text-align: center; font-size: 1.25rem; font-weight: 700; min-height: 2em; }
+#say small { display: block; font-size: 1rem; font-weight: 400; }
+.card { position: relative; z-index: 2; background: #f4f6f6; color: #18242a; border-radius: 10px; padding: 1.75rem; margin: 1.25rem; max-width: 34rem; display: grid; gap: 1rem; user-select: text; }
+.card button { border-color: #18242a; color: #18242a; }
+.card button.main { background: #18242a; color: #ffffff; }
+.card .soft { color: #52636b; }
+.card kbd { font: 700 0.9375rem var(--font); border: 1.5px solid #18242a; border-radius: 4px; padding: 0 0.4rem; }
+.card ul { padding-left: 1.2rem; display: grid; gap: 0.35rem; }
+#pads { position: fixed; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1fr 1fr; gap: 0.75rem; padding: 0.75rem; }
+#pads button { border-color: var(--stage-ink); color: var(--stage-ink); padding: 1.35rem 0.5rem; background: transparent; touch-action: none; }
+#pads button:active { background: var(--disc); }
+#stop { position: fixed; right: 0.75rem; top: 0.75rem; padding: 0.45rem 0.8rem; font-size: 0.875rem; font-weight: 500; border-color: var(--stage-ink); color: var(--stage-ink); z-index: 1; }
+#task.playing #pads.touch { display: grid; }
+#task:not(.playing) #stop { display: none; }
+@media (max-width: 480px) { th, td { padding-right: 0.6rem; } .keycap { font-size: 0.8125rem; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="intro">
+    <div>
+      <h1>Breath and circle switching task</h1>
+      <p>A spoken word tells you what to follow: your own breathing, or a circle that grows and shrinks. Both go on the whole time. Every 15 to 25 seconds the word comes again, and the target may change or stay the same.</p>
+      <p>This preview has no breathing belt, so it scores only the circle blocks. It takes 3 minutes, plus about 3 for the breathing check and practice.</p>
+      <div class="choices">
+        <fieldset>
+          <legend>External rhythm</legend>
+          <div class="seg">
+            <label><input type="radio" name="version" id="v-circle" value="circle" checked><span>Circle</span></label>
+            <label><input type="radio" name="version" id="v-sound" value="sound"><span>Sound</span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Length</legend>
+          <div class="seg">
+            <label><input type="radio" name="length" id="l-short" value="short" checked><span>9 blocks, 3 min</span></label>
+            <label><input type="radio" name="length" id="l-full" value="full"><span>Full run, 10 min</span></label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="row">
+        <button class="main" id="start" type="button">Start</button>
+        <span class="small soft">Needs sound. Your presses stay in this browser.</span>
+      </div>
+      <p class="small soft">For researchers to try the task. It isn't approved for patients or for collecting study data.</p>
+    </div>
+    <div class="hero" id="hero" role="img" aria-label="A grey circle growing and shrinking around a fixation cross. Press J as it begins to grow and K as it begins to shrink.">
+      <div class="disc" id="hero-disc"></div><div class="cross"></div>
+      <div class="keycap j on" id="hero-j"><b>J</b>begins to grow</div>
+      <div class="keycap k" id="hero-k">begins to shrink<b>K</b></div>
+    </div>
+  </section>
+
+  <section id="results" hidden aria-live="polite">
+    <h2 tabindex="-1" id="results-title">Your run</h2>
+    <p id="results-lead"></p>
+    <div class="panel">
+      <div class="scroll"><table id="summary"></table></div>
+      <p class="small soft" id="results-note"></p>
+    </div>
+    <h3>Block by block</h3>
+    <p class="small soft">The line is the circle's size (or the tone's pitch) from the cue to the end of the block. Triangles are your presses: up for J, down for K. The shaded part is scored.</p>
+    <div class="scroll"><table class="blocks" id="blocks"></table></div>
+    <div class="row">
+      <button type="button" id="copy">Copy my data as CSV</button>
+      <span class="small soft" id="copy-note" role="status"></span>
+    </div>
+    <textarea id="csv" readonly hidden aria-label="Your data as CSV"></textarea>
+  </section>
+
+  <section>
+    <h2>Four ways a switch can go</h2>
+    <p>With a belt, every press is compared with both rhythms. That separates people who can't engage the new target from people who are still following the old one. Pick a pattern to see its scores.</p>
+    <div class="panel">
+      <fieldset>
+        <legend>After the cue “breath”, the person</legend>
+        <div class="seg" id="profiles">
+          <label><input type="radio" name="profile" id="p-clean" value="clean"><span>switches cleanly</span></label>
+          <label><input type="radio" name="profile" id="p-stuck" value="stuck" checked><span>stays on the circle</span></label>
+          <label><input type="radio" name="profile" id="p-silent" value="silent"><span>goes silent</span></label>
+          <label><input type="radio" name="profile" id="p-loose" value="loose"><span>loses the timing</span></label>
+        </div>
+      </fieldset>
+      <div class="scroll"><svg class="chart" id="example" viewBox="0 0 960 300" role="img"></svg></div>
+      <div class="scores" id="example-scores" aria-live="polite"></div>
+      <p id="example-text"></p>
+      <p class="small soft">Simulated: one invented block per pattern, scored with the protocol's rules.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>How the task is built</h2>
+    <ul>
+      <li><b>The start press.</b> At every word, press at once for what the rhythm is doing now: J if it is growing (or you are breathing in), K if it is shrinking (or you are breathing out). Then press at each turn.</li>
+      <li><b>The circle comes from your breath.</b> It replays your own breath cycles in shuffled order, so it varies from cycle to cycle as breathing does.</li>
+      <li><b>The two rhythms drift apart.</b> Each block runs the circle 15 to 25% faster or slower than you breathe. This discourages breathing in time with it, and shows which rhythm a press follows.</li>
+      <li><b>Repeats are the comparison.</b> Some words repeat the current target. The switch cost is how much worse tracking is after a switch than after a repeat.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>What a full session adds</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Part</th><th>This preview</th><th>Full session</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Breathing</th><td>Timed from your key presses</td><td>Recorded with a belt, so breath blocks are scored too</td></tr>
+        <tr><th scope="row">Practice</th><td>One circle block, then four cued blocks</td><td>Each target alone, then eight cued blocks, repeated if needed</td></tr>
+        <tr><th scope="row">Baselines</th><td>None</td><td>2 min on each target alone, before and after</td></tr>
+        <tr><th scope="row">Main task</th><td>One run of 9 or 27 blocks</td><td>Four runs of 27 blocks, about 39 min</td></tr>
+        <tr><th scope="row">Switches</th><td>2 or 8 each way</td><td>32 each way, with 20 repeats per target</td></tr>
+        <tr><th scope="row">Between runs</th><td>None</td><td>Breaks, with ratings of unreality, breathlessness and symptoms</td></tr>
+      </tbody>
+    </table></div>
+    <p class="small soft">Key timing in a browser can be off by tens of milliseconds. The study version will run on lab equipment with measured timing. The spoken words here use a computer voice as a placeholder.</p>
+  </section>
+</main>
+
+<div id="task" hidden role="dialog" aria-modal="true" aria-label="Task">
+  <div id="field"><div class="disc" id="disc"></div><div class="cross"></div></div>
+  <div id="say" aria-live="off"></div>
+  <div class="card" id="card" hidden></div>
+  <button id="stop" type="button">Pause (Esc)</button>
+  <div id="pads"><button type="button" id="pad-j" data-key="1">J: in, grow</button><button type="button" id="pad-k" data-key="-1">K: out, shrink</button></div>
+</div>
+<script src="breath-circle/core.js"></script>
+<script src="breath-circle/app.js"></script>
+</body>
+</html>
