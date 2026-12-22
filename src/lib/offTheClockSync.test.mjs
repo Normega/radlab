@@ -62,6 +62,7 @@ test('a move is heard with its impact, or as soon as the device allows', () => {
 
 const four = readFileSync(new URL('../../public/prototypes/off-the-clock-four-counts.html', import.meta.url), 'utf8')
 const light = readFileSync(new URL('../../public/prototypes/off-the-clock-last-light.html', import.meta.url), 'utf8')
+const paint = readFileSync(new URL('../../public/prototypes/off-the-clock-pulse-and-paint.html', import.meta.url), 'utf8')
 const IMPACT_SIXTEENTH = `  // When a press takes effect: at once if it is on a sixteenth (or up to 35 ms after), otherwise on the next sixteenth\n  impact:(press,beat,six)=>{const n=Math.floor((press-beat)/six+1e-6),late=press-beat-n*six;return late<=.035?press:beat+(n+1)*six},`
 const IMPACT_NOW = `  // When a press takes effect: the moment you touch, so the note plays when you hit it, like an instrument\n  impact:press=>press,`
 const VERSIONS = [
@@ -69,6 +70,8 @@ const VERSIONS = [
   ['four counts', four, ['lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'dropSound', 'hurtSound']],
   // the one sanctioned difference: in Last Light a press takes effect the moment you touch (website.md §29b)
   ['last light', light, ['lift', 'travel', 'groove', 'ring', 'pulse', 'impact', 'heard', 'schedule'], ['moveSound', 'dropSound', 'hurtSound'], [IMPACT_SIXTEENTH, IMPACT_NOW]],
+  // Pulse and Paint never waits either: its pulse is judged against the beat and sounds at once
+  ['pulse and paint', paint, ['lift', 'travel', 'groove', 'ring', 'pulse', 'schedule'], ['moveSound', 'dropSound', 'hurtSound'], [IMPACT_SIXTEENTH, IMPACT_NOW]],
 ]
 for (const [name, page, used, sounds, swap] of VERSIONS) {
   test(`${name}: uses the shared rules, no sound or landing timed on its own`, () => {
@@ -115,4 +118,34 @@ test('last light: a press takes effect the moment you touch, heard as soon as th
     assert.equal(SYNC.impact(p, 10, 0.15), p)
     close(SYNC.heard(p, SYNC.impact(p, 10, 0.15), 0.03), p + 0.03, 0.001, 'only the device delay')
   }
+})
+
+const paintSim = () => new Function(`${paint.match(/\/\*SIM-START[\s\S]*?SIM-END\*\//)[0]};return { Sim }`)().Sim
+
+test('pulse and paint: nothing happens until the beat is found', () => {
+  const S = new (paintSim())()
+  S.begin(false, 4)
+  for (const [n, ok] of [[0, true], [1, true], [2, false], [3, true]]) S.pulse(n, ok)
+  S.end()
+  assert.equal(S.warm, 4, 'an off-beat press starts the run again')
+  assert.equal(S.foes.length, 0)
+  for (let n = 4; n < 8; n++) S.pulse(n, true)
+  S.end()
+  assert.equal(S.warm, 0)
+  assert.ok(S.foes.length > 0)
+})
+
+test('pulse and paint: the order of the pads picks the move, and pads pressed together are not a move', () => {
+  const play = pads => {
+    const S = new (paintSim())()
+    S.begin(false); S.moves = ['rise', 'fall', 'flood', 'hammer']; S.charge = 4
+    for (const [b, t] of pads) { S.clock = t; S.paint(b) }
+    S.pulse(0, true)
+    return Object.keys(S.st.byMove).join()
+  }
+  assert.equal(play([[1, 0], [2, 0.1], [3, 0.2]]), 'rise')
+  assert.equal(play([[3, 0], [2, 0.1], [1, 0.2]]), 'fall')
+  assert.equal(play([[2, 0], [2, 0.1], [2, 0.2]]), 'hammer')
+  assert.equal(play([[1, 0], [1, 0.1], [3, 0.2]]), 'flood')
+  assert.equal(play([[1, 0], [2, 0.01], [3, 0.02]]), '')
 })
