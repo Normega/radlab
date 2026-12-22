@@ -149,3 +149,43 @@ test('pulse and paint: the order of the pads picks the move, and pads pressed to
   assert.equal(play([[1, 0], [1, 0.1], [3, 0.2]]), 'flood')
   assert.equal(play([[1, 0], [2, 0.01], [3, 0.02]]), '')
 })
+
+// Near and Far: loops you make, aimed at an area. Its rules are its own; its timing rules are the shared ones
+const nearFar = readFileSync(new URL('../../public/prototypes/off-the-clock-near-and-far.html', import.meta.url), 'utf8')
+const loops = () => new Function(`${nearFar.match(/\/\*SIM-START[\s\S]*?SIM-END\*\//)[0]};return { Sim }`)().Sim
+const COURAGE = 0, HUMOUR = 1, NEAR = 2
+const project = (kind, block) => ({ kind, area: 'near', hp: 9, max: 9, block, learn: 0, charge: -99, landed: 0, held: 0 })
+const round = (S, c, key, beats) => { for (let b = 0; b < 4; b += 0.5) S.beat(c * 4 + b); for (const b of beats) S.tap(c * 4 + b, key); S.end(c) }
+
+test('near and far: uses the shared timing rules', () => {
+  assert.equal(nearFar.match(/\/\*SYNC-START[\s\S]*?SYNC-END\*\//)[0], paint.match(/\/\*SYNC-START[\s\S]*?SYNC-END\*\//)[0])
+})
+
+test('near and far: the same round four times locks a loop, and a blocked beat never locks', () => {
+  const S = new (loops())()
+  S.begin(false); S.wait = 999
+  for (let c = 0; c < 3; c++) round(S, c, COURAGE, [0, 2])
+  assert.equal(S.loops.mana, null)
+  round(S, 3, COURAGE, [0, 2])
+  assert.equal(S.loops.mana.key, COURAGE)
+  S.ps.near = project('tower', 2)
+  for (let c = 4; c < 10; c++) round(S, c, NEAR, [0, 2])
+  assert.equal(S.loops.near, null)
+  for (let c = 10; c < 14; c++) round(S, c, NEAR, [0, 1])
+  assert.ok(S.loops.near)
+})
+
+test('near and far: only the right mana does real damage, and only a loop that hurts gets learned', () => {
+  const run = key => {
+    const S = new (loops())()
+    S.begin(false); S.wait = 999
+    S.loops.mana = { mask: 1, key, crew: 3 }; S.loops.near = { mask: 1, key: NEAR, crew: 3 }
+    S.ps.near = project('tower', 3)
+    for (let c = 0; c < 4; c++) round(S, c, COURAGE, [])
+    return S.ps.near
+  }
+  const right = run(COURAGE), wrong = run(HUMOUR)
+  assert.ok(9 - right.hp > 10 * (9 - wrong.hp))
+  assert.equal(right.learn, 4)
+  assert.equal(wrong.learn, 0)
+})
