@@ -31,6 +31,7 @@ import { Resend } from 'npm:resend'
 import { baselineTimeOfDay, materializeSchedule } from '../_shared/materializeSchedule.ts'
 import type { Graph } from '../_shared/materializeSchedule.ts'
 import { todayInLabTz } from '../_shared/labDate.ts'
+import { hashClientIp } from '../_shared/clientIp.ts'
 import { issueLink } from '../_shared/issueLink.ts'
 import { RESEARCH_REPLY_TO } from '../_shared/replyTo.ts'
 import { renderOpenJoinEmail } from '../_shared/openJoinEmail.ts'
@@ -60,14 +61,6 @@ async function sha256(s: string): Promise<string> {
 }
 
 const SALT = () => Deno.env.get('ENROLL_IP_SALT') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-
-async function hashClientIp(req: Request): Promise<string | null> {
-  const raw = req.headers.get('x-forwarded-for')
-    ?? req.headers.get('cf-connecting-ip')
-    ?? req.headers.get('x-real-ip')
-  const ip = raw?.split(',')[0]?.trim()
-  return ip ? sha256(`${SALT()}:${ip}`) : null
-}
 
 /** Latest real screener attempt: 'passed' | 'failed' | 'none'. A failed attempt
  *  with a newer staff retake grant reads as 'none' (they may screen again). */

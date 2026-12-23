@@ -3,6 +3,21 @@
 // Used by the send_message edge function.
 // Email HTML uses inline styles only (Gmail strips <style> tags).
 
+/** The display name as it may appear in an email. Participants choose it, and it
+ *  goes into both HTML and a subject line, so it keeps only what a name needs:
+ *  letters, digits, spaces, hyphens, apostrophes and a closing full stop. No
+ *  markup, no placeholder, and nothing a mail app would turn into a link. */
+export function emailName(raw: string | null | undefined): string {
+  const name = String(raw ?? '')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N} .'\u2019-]/gu, '')
+    .replace(/\.(?=\S)/g, '')
+    .trim()
+    .slice(0, 40)
+    .trim()
+  return name || 'Participant'
+}
+
 export function renderEmail(vars: {
   first_name: string
   // Position in the protocol (1-based), NOT elapsed days — see the derivation
@@ -75,9 +90,11 @@ export function renderEmail(vars: {
     ? `${vars.study_day} of ${vars.study_day_total}`
     : studyDayStr
 
+  const firstName = emailName(vars.first_name)
+
   function resolve(template: string): string {
     return template
-      .replace(/\{\{first_name\}\}/g, vars.first_name)
+      .replace(/\{\{first_name\}\}/g, firstName)
       // Longest key first: {{study_day}} is a prefix of {{study_day_total}} and
       // {{study_day_of_total}}, so replacing it first would eat the prefix of
       // the others and leave a dangling "_total}}" in the copy.
@@ -241,7 +258,7 @@ export function renderTerminationEmail(vars: {
     ? `Thank you for completing the ${vars.gate_label ?? 'check-in'}. As we explained at the end of it, continuing to the next part of the study needed ${rule} in the first part, so your participation in the study is now complete. Your answers are still an important part of the research, and ${award}, including this check-in.`
     : `Unfortunately, you didn't complete the minimum required sessions for this phase of the study${threshold}, ${award}, but your participation in the study is now complete.`
 
-  const bodyText = `Hi ${vars.first_name},
+  const bodyText = `Hi ${emailName(vars.first_name)},
 
 ${middle}
 

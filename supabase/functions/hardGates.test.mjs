@@ -84,6 +84,22 @@ for (const name of readdirSync(fnDir, { withFileTypes: true })) {
   check('create_anonymous_participant fails closed on a gate error or a block reason',
     /if \(gateErr \|\| blockReason\) \{[\s\S]{0,400}return /.test(src))
 }
+// 1e. study-signup-verify hands the token back too, and mints a single-session study's link itself.
+{
+  const src = read('supabase/functions/study-signup-verify/index.ts')
+  const mint = src.search(/from\('participant_links'\)\s*\.insert\(/)
+  const gate = src.indexOf('if (await gateShut(admin, sched.id))')
+  check('study-signup-verify asks the gate before it mints a link', gate !== -1 && mint !== -1 && gate < mint,
+    `gate at ${gate}, mint at ${mint}`)
+  check('study-signup-verify asks the gate for a scheduled study', src.includes('gateShut(admin, unlocked.id)'))
+  check('study-signup-verify fails closed', src.includes('return !!error || !!reason'))
+}
+// 1f. A test send carries a real link, so it asks the gate like any other.
+{
+  const src = read('supabase/functions/send_message/index.ts')
+  const block = src.slice(src.indexOf('if (!isTest) {'), src.indexOf("rpc('schedule_row_block_reason'"))
+  check('send_message asks the gate for test sends too', /\n    \}\n/.test(block))
+}
 check('the scan found the session-link senders', senders.includes('supabase/functions/send_message/index.ts'),
   senders.join(', '))
 

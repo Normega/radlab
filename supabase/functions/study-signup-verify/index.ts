@@ -56,6 +56,15 @@ async function activeLinkToken(admin: Admin, participantId: string, studyId: str
   return data?.token ?? null
 }
 
+/** The hard gate (CLAUDE.md "Hard gates"), asked before a session link is made or
+ *  handed back. Fails closed: a check that cannot run counts as shut. */
+async function gateShut(admin: Admin, scheduleId: string): Promise<boolean> {
+  const { data: reason, error } = await admin.rpc('schedule_row_block_reason', { p_schedule_id: scheduleId })
+  if (error) console.error('gate check failed:', error.message)
+  else if (reason) console.log(`study-signup-verify: session closed (${reason})`)
+  return !!error || !!reason
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST')    return json({ error: 'Method not allowed.' }, 405)
@@ -275,10 +284,12 @@ Deno.serve(async (req) => {
 
       const { data: unlocked } = await admin
         .from('participant_schedule')
-        .select('link_id')
+        .select('id, link_id')
         .eq('participant_id', participantId).eq('study_id', studyId)
         .eq('status', 'unlocked')
         .maybeSingle()
+
+      if (unlocked && await gateShut(admin, unlocked.id)) return json({ error: 'closed' }, 403)
 
       const { data: link } = unlocked?.link_id
         ? await admin.from('participant_links').select('token').eq('id', unlocked.link_id).maybeSingle()
@@ -326,6 +337,11 @@ Deno.serve(async (req) => {
     if (schedErr || !sched) {
       console.error('participant_schedule insert failed:', schedErr?.message)
       return json({ error: 'unexpected' }, 500)
+    }
+
+    if (await gateShut(admin, sched.id)) {
+      await admin.from('participant_schedule').update({ status: 'blocked' }).eq('id', sched.id)
+      return json({ error: 'closed' }, 403)
     }
 
     const expiresAt = new Date()

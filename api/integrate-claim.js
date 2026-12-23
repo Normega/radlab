@@ -218,6 +218,15 @@ export default async function handler(req, res) {
     return res.status(403).json({ error: 'Staff of this course only' })
   }
 
+  // Once per submission for a student: each run is a paid model call.
+  // claim_owner_check() takes the slot atomically; submit_claim() clears it, so a
+  // resubmission is checked again. Staff can re-run freely.
+  if (!isStaff) {
+    const { data: granted, error: slotErr } = await service.rpc('claim_owner_check', { p_claim_id: claim_id })
+    if (slotErr) return res.status(500).json({ error: 'The check could not start.' })
+    if (!granted) return res.status(200).json({ ok: true, already: true })
+  }
+
   if (file && claim.status !== 'accepted') {
     return res.status(409).json({ error: 'Only an accepted contribution is filed into the Guide.' })
   }

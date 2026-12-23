@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 
 // POST /api/lounge-signup  { email, password, slug }
@@ -39,6 +40,18 @@ const replyToFor = (slug) =>
 // Cooldown for re-sends to the same unconfirmed address, enforced from
 // auth's own confirmation_sent_at — no extra table needed.
 const RESEND_COOLDOWN_S = 90
+
+// Limits on the public form (email_send_claim, 20261223). The caller limit is
+// generous on purpose: a whole lecture hall signs up behind one campus address.
+// The total protects the lab's sending allowance.
+const MAX_PER_ADDRESS_PER_DAY = 8
+const MAX_PER_CALLER_PER_HOUR = 500
+const MAX_PER_DAY = 1500
+const LIMIT_MESSAGE = {
+  address: 'That is the limit of confirmation emails for this address today. Please use the latest one, or try again tomorrow.',
+  caller: 'Too many sign-ups from this connection. Please try again in an hour.',
+  total: 'Sign-ups are paused for today. Please try again tomorrow, or email your course team.',
+}
 
 async function findUserByEmail(service, email) {
   // Admin API only pages; auth.users is not reachable through PostgREST.
@@ -82,6 +95,20 @@ export default async function handler(req, res) {
     // but a signup POSTed against no real class is not a real signup.
     const { data: cls } = await service.from('classes').select('id, name').eq('slug', slug).maybeSingle()
     if (!cls) return res.status(404).json({ error: `No class at /${slug}` })
+
+    // Counted before the lookup, so neither the emails nor the "you already have
+    // an account" answer can be drawn without limit. x-vercel-forwarded-for is
+    // set by Vercel; a caller cannot supply it. If the limiter itself fails the
+    // sign-up is refused: this form sends mail to any address typed into it.
+    const salt = process.env.ROSTER_IP_SALT ?? serviceKey
+    const hash = (v) => createHash('sha256').update(`${salt}:${v}`).digest('hex')
+    const ip = String(req.headers['x-vercel-forwarded-for'] ?? req.headers['x-real-ip'] ?? '').split(',')[0].trim()
+    const { data: claim, error: claimErr } = await service.rpc('email_send_claim', {
+      p_kind: 'lounge_signup', p_address_hash: hash(email), p_caller_hash: ip ? hash(ip) : null,
+      p_address_day: MAX_PER_ADDRESS_PER_DAY, p_caller_hour: MAX_PER_CALLER_PER_HOUR, p_total_day: MAX_PER_DAY,
+    })
+    if (claimErr || !claim) throw new Error('sign-up limit check failed')
+    if (!claim.ok) return res.status(429).json({ error: LIMIT_MESSAGE[claim.reason] ?? LIMIT_MESSAGE.caller })
 
     // Look the user up BEFORE minting — not in an error branch after it.
     // Tested 2026-09-04: generateLink({type:'signup'}) on an existing

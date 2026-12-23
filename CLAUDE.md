@@ -188,9 +188,10 @@ rows from the master. Anything else — a different answer, a later re-entry, a 
 other variable was collected — is data: it gets its own row and, on export, its own `_r2` columns,
 listed in `_export_integrity.csv`. The response tables (`questionnaire_responses`,
 `vas_responses`, `instrument_responses`, `zerin_daily_checkins`, `pond_watch_results`,
-`intervention_responses`, `screener_results`) refuse `UPDATE` from participant-facing roles, and
+`intervention_responses`, `screener_results`) refuse `UPDATE` and (since 2026-12-23) `DELETE` from the browser, and
 `src/lib/responsesAppendOnly.test.mjs` fails CI if code updates or upserts one or a migration
-reinstates a discarding trigger. **A new response table gets the same two triggers and an entry
+reinstates a discarding trigger. **A new response table gets the same three triggers
+(`note_response_trg`, `forbid_response_overwrite_trg`, `forbid_response_delete_trg`) and an entry
 in that test's `RESPONSE_TABLES`.** Audit — must return no rows:
 
 ```sql

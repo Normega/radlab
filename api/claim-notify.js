@@ -141,6 +141,13 @@ export default async function handler(req, res) {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
+  // The staff check above was for the course the caller NAMED. The claim has to
+  // belong to it, or staff of one course could mail students of another.
+  const { data: owner, error: oErr } = await service
+    .from('gap_claims').select('page_gaps!inner(course_id)').eq('id', claim_id).maybeSingle()
+  if (oErr) return res.status(500).json({ error: `Lookup failed: ${oErr.message}` })
+  if (owner?.page_gaps?.course_id !== course_id) return res.status(404).json({ error: 'No such claim' })
+
   const { data: rows, error: pErr } = await service.rpc('claim_notification_payload', { p_claim_id: claim_id })
   if (pErr) return res.status(500).json({ error: `Lookup failed: ${pErr.message}` })
   const c = Array.isArray(rows) ? rows[0] : rows
