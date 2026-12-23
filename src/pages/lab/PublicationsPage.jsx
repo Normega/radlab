@@ -47,6 +47,7 @@ export default function PublicationsPage() {
   const groups = groupByYear(pubs)
   return (
     <div className="lab-page">
+      <h1 className="sr-only">Publications</h1>
       {groups.map(({ year, items }) => (
         <section key={year} className="lab-section">
           <h2 className="lab-section__heading">{year}</h2>

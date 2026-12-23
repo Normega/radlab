@@ -213,6 +213,12 @@ const BUILT_COMPONENTS = [
   ['Button/PrimaryCTA',      'BgPink · BgWhite · Inactive'],
   ['Button/SecondaryCTA',    'BgNoFill outline'],
   ['ButtonNav',              'Active · Inactive'],
+  ['Button',                 'primary · secondary · onPink · quiet · danger, in md and sm, with a busy state (2026-12-23). PrimaryCTA and SecondaryCTA are this component'],
+  ['Field',                  'Labelled input, select or textarea with a hint and an error (2026-12-23)'],
+  ['Card',                   'White container, 12px radius, optional heading (2026-12-23)'],
+  ['Chip',                   'Status label: neutral · pink · error (2026-12-23)'],
+  ['Modal',                  'Dialog over the page, with keyboard handling built in (2026-12-23)'],
+  ['PageShell',              'Page frame: one main, one h1, two shared widths (2026-12-23)'],
   ['EyebrowLabel',           'BgPink · BgWhite · NoBg'],
   ['FillableBox',            'Text input — Inactive · Active'],
   ['Checkbox',               'Active · Inactive'],
@@ -234,7 +240,6 @@ const UNBUILT_COMPONENTS = [
   ['ToggleSwitch',    'Added to Figma late; /account ships its own'],
   ['ToggleSetting',   'Row wrapper for a labelled toggle'],
   ['SettingOptions',  'Grouped settings block'],
-  ['Dropdown',        'No shared select anywhere in the app'],
   ['Question',        'SingleSelect · Scale — onboarding demographics'],
   ['InfoBox / InfoCard / BenefitCard / OnboardingInfo', 'Marketing and onboarding content cards'],
   ['RADLabLogo',      'Ships as an SVG asset, not a component'],
@@ -373,9 +378,10 @@ export default function BrandAssets() {
         </div>
 
         <p className="brand-section-note" style={{ marginTop: 20 }}>
-          <strong>Deprecated:</strong> <code>--tx3</code> was a near-duplicate muted grey
-          (<code>#A8A9AD</code>). It now resolves to <code>#ABADB0</code> and is an alias of
-          text-muted &mdash; use <code>--tx2</code> for text people read, <code>--gy</code> only for
+          <strong>Changed 2026-12-23:</strong> <code>--tx3</code>, the muted text grey, now
+          resolves to <code>#6B6C70</code>, the same as <code>--tx2</code>, because
+          <code>#ABADB0</code> was too pale to read (2.0&ndash;2.3 : 1). Study sessions keep the
+          old value until the studies now running close. Use <code>--tx2</code> for text people read, <code>--gy</code> only for
           placeholders and disabled states. <strong>Still missing:</strong>{' '}
           success and warning semantics &mdash; error is the only status set, which is why
           admin status colours are currently invented per surface.
@@ -654,10 +660,12 @@ export default function BrandAssets() {
         <h2 className="brand-heading">Implementation status</h2>
         <p className="brand-section-note">
           What the system specifies is above; what the codebase actually does is below.
-          Drift measured 2026-10-04 by <code>npm run audit:design</code>{' '}
+          Drift is measured by <code>npm run audit:design</code>{' '}
           (<code>scripts/design-audit.mjs</code>), which runs as a ratchet in CI:{' '}
-          <code>audit:design:check</code> fails any push that raises a count above the
-          committed <code>design-audit/baseline.json</code>. It was set on 2026-09-03 but ran
+          <code>audit:design:check</code> fails any push in which a file drifts further than the
+          committed <code>design-audit/baseline.json</code> records for it, and a new file starts
+          at zero (per file since 2026-12-23, when it also began to count bare-number spacing,
+          short hex and rgb() colours it had missed; the figures below are from 2026-10-04). It was set on 2026-09-03 but ran
           nowhere until 2026-10-03, and failed unseen for that month; it was re-baselined at the
           counts below when CI took it on. Sanctioned content — game artwork, avatar colour
           palettes, talk decks — is reported but never ratcheted. The

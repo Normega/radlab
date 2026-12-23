@@ -43,6 +43,7 @@ export default function PeoplePage() {
 
   return (
     <div className="lab-page">
+      <h1 className="sr-only">People</h1>
 
       <section className="lab-section">
         <h2 className="lab-section__heading">Principal Investigator</h2>

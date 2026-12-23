@@ -344,7 +344,7 @@ export function ProposedHierarchy() {
                         {s.touched ? (s.direction > 0 ? `+${s.direction}` : s.direction) : '—'}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: SANS, fontSize: 12, color: 'var(--gy)', marginTop: 4 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: SANS, fontSize: 12, color: 'var(--tx3)', marginTop: 4 }}>
                       <span>Negative change</span><span>No directional change</span><span>Positive change</span>
                     </div>
                   </div>
@@ -354,7 +354,7 @@ export function ProposedHierarchy() {
           )
         })}
       </div>
-      <p style={{ fontFamily: MONO, fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--gy)', margin: '12px 0 0' }}>
+      <p style={{ fontFamily: MONO, fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--tx3)', margin: '12px 0 0' }}>
         {nSel === 0 ? 'No beliefs selected' : `${nSel} belief${nSel === 1 ? '' : 's'} selected`}
       </p>
     </div>
@@ -403,7 +403,7 @@ const P = {
     alignItems: 'center', justifyContent: 'center', textAlign: 'center',
     background: 'var(--bgp)', border: '1px solid rgba(240, 104, 164, 0.20)', borderRadius: 12,
   },
-  valueCaption: { marginBottom: 5, color: 'var(--gy)', fontFamily: MONO, fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase' },
+  valueCaption: { marginBottom: 5, color: 'var(--tx3)', fontFamily: MONO, fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase' },
   valueNumber:  { fontFamily: MONO, fontSize: 25, lineHeight: 1 },
 
   mcRow: {

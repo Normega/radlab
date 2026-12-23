@@ -49,12 +49,20 @@ function PromptTap({ promptText, onSubmit }) {
 function QuestionBoxTap({ checkinId, userId, intro, onSubmit, preview }) {
   const [value, setValue] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [failed, setFailed] = useState(false)
   async function handleSubmit() {
     setSubmitting(true)
+    setFailed(false)
     // A preview must never write: this step inserts the moment it is pressed,
     // not at the end, so it needs its own guard as well as submitFinal's.
     if (value.trim() && !preview) {
-      await supabase.from('class_questions').insert({ checkin_id: checkinId, profile_id: userId, question_text: value.trim() })
+      const { error } = await supabase.from('class_questions').insert({ checkin_id: checkinId, profile_id: userId, question_text: value.trim() })
+      if (error) {
+        console.error('class_questions insert:', error.message)
+        setSubmitting(false)
+        setFailed(true)   // stay here: the question is still in the box
+        return
+      }
     }
     setSubmitting(false)
     onSubmit({})
@@ -67,7 +75,9 @@ function QuestionBoxTap({ checkinId, userId, intro, onSubmit, preview }) {
       <textarea
         value={value} onChange={(e) => setValue(e.target.value)}
         style={S.textarea} rows={4} placeholder="Optional — leave blank to skip"
+        aria-label="Your question"
       />
+      {failed && <p style={S.errorText} role="alert">Your question didn’t send. Check your connection and try again.</p>}
       <button style={S.primaryBtn} onClick={handleSubmit} disabled={submitting}>
         {submitting ? 'Sending…' : value.trim() ? 'Send →' : 'Skip →'}
       </button>

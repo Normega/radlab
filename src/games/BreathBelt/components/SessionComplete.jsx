@@ -5,6 +5,7 @@ export default function SessionComplete({
   postBaselinePeriodMs,
   onDone,
   studyMode = false,
+  saved = true,
 }) {
   const hasConvergence = convergence?.faster && convergence?.slower;
   const hasPeriods = preBaselinePeriodMs != null || postBaselinePeriodMs != null;
@@ -20,7 +21,7 @@ export default function SessionComplete({
           Session {sessionNumber} complete
         </h2>
         <p style={{ color: 'var(--tx2)', fontSize: 'var(--fs-body)', marginBottom: 24 }}>
-          {studyMode ? 'All data saved.' : 'All data saved. The belt can now be removed.'}
+          {saved ? 'All data saved.' : 'Part of this session was not saved.'}{studyMode ? '' : ' The belt can now be removed.'}
         </p>
 
         {/* Baseline period summary */}

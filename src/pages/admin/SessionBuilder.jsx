@@ -501,7 +501,7 @@ export default function SessionBuilder() {
                 <div key={section.header} style={{ marginBottom: 20 }}>
                   <p style={{
                     fontFamily: '"Space Mono", monospace', fontSize: 12, letterSpacing: '0.1em',
-                    textTransform: 'uppercase', color: 'var(--gy)', margin: '0 0 8px',
+                    textTransform: 'uppercase', color: 'var(--tx3)', margin: '0 0 8px',
                     borderBottom: '1px solid var(--bd)', paddingBottom: 4,
                   }}>{section.header}</p>
                   {present.map(cat => (

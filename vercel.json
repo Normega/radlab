@@ -10,6 +10,16 @@
     { "source": "/:path*", "has": [{ "type": "host", "value": "utmap.org" }], "destination": "https://radlab.zone/utmaps", "permanent": true },
     { "source": "/:path*", "has": [{ "type": "host", "value": "www.utmap.org" }], "destination": "https://radlab.zone/utmaps", "permanent": true }
   ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self' https://radlab.zone https://*.radlab.zone https://senseforaging.com https://*.senseforaging.com https://q.utoronto.ca" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/spellbook/", "destination": "/spellbook/index.html" },
     { "source": "/((?!api/)(?!.*\\.(?:js|mjs|css|map|json|html|xml|txt|csv|pdf|png|jpg|jpeg|gif|svg|webp|avif|ico|woff|woff2|ttf|otf|eot|mp3|mp4|webm|wav|ogg|zip)$).*)", "destination": "/index.html" }

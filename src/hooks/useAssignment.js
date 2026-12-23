@@ -5,9 +5,12 @@ import { useQuery, useQueries } from '@tanstack/react-query'
 import { supabase as globalSupabase } from '../lib/supabase'
 import { expandAssignments } from '../lib/assignmentSlots'
 
-function assignmentQuery(db, studyId, slotKey, enabled) {
+// participantId is part of the key: on a shared computer two participants of one
+// study can follow each other in the same tab, and the second must not be given
+// the first one's arm from the cache.
+function assignmentQuery(db, studyId, slotKey, enabled, participantId) {
   return {
-    queryKey: ['assignment', studyId, slotKey],
+    queryKey: ['assignment', studyId, slotKey, participantId ?? null],
     enabled:  enabled && !!studyId && !!slotKey,
     staleTime: Infinity,
     retry: 1,
@@ -23,9 +26,9 @@ function assignmentQuery(db, studyId, slotKey, enabled) {
 }
 
 /** Draw (or return the existing) assignment for one slot. */
-export function useAssignment(studyId, slotKey, { enabled = true, client } = {}) {
+export function useAssignment(studyId, slotKey, { enabled = true, client, participantId } = {}) {
   const db = client ?? globalSupabase
-  return useQuery(assignmentQuery(db, studyId, slotKey, enabled))
+  return useQuery(assignmentQuery(db, studyId, slotKey, enabled, participantId))
 }
 
 /**
@@ -34,12 +37,12 @@ export function useAssignment(studyId, slotKey, { enabled = true, client } = {})
  * assignments is only populated once every draw has resolved. A crossed slot
  * (object arms) also supplies each of its parts by name; see assignmentSlots.js.
  */
-export function useAssignments(studyId, slotKeys, { enabled = true, client } = {}) {
+export function useAssignments(studyId, slotKeys, { enabled = true, client, participantId } = {}) {
   const db   = client ?? globalSupabase
   const keys = slotKeys ?? []
 
   const results = useQueries({
-    queries: keys.map(slotKey => assignmentQuery(db, studyId, slotKey, enabled)),
+    queries: keys.map(slotKey => assignmentQuery(db, studyId, slotKey, enabled, participantId)),
   })
 
   const isLoading = results.some(r => r.isLoading && r.fetchStatus !== 'idle')

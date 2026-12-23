@@ -424,7 +424,7 @@ const S = {
     fontFamily: '"Space Mono",monospace',
     fontSize: 'var(--fs-mono-sm)',
     fontWeight: 400,
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
   },
   projectBody: { padding: '0 16px 14px', borderTop: '1px solid var(--bd)' },
   projectHint: {
@@ -453,7 +453,7 @@ const S = {
   projectKey: {
     fontFamily: '"Space Mono",monospace',
     fontSize: 'var(--fs-mono-sm)',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
     overflowWrap: 'anywhere',
   },
 
@@ -512,13 +512,13 @@ const S = {
     flexWrap: 'wrap',
     fontFamily: '"Space Mono",monospace',
     fontSize: 'var(--fs-mono-sm)',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
     marginTop: 2,
   },
   project: { color: 'var(--tx2)' },
   branch: { color: 'var(--pkd)' },
   sharedTag: { color: 'var(--pkd)' },
-  privateTag: { color: 'var(--gy)' },
+  privateTag: { color: 'var(--tx3)' },
 
   detail: { minWidth: 0 },
   detailHead: { marginBottom: 12 },
@@ -535,7 +535,7 @@ const S = {
     flexWrap: 'wrap',
     fontFamily: '"Space Mono",monospace',
     fontSize: 'var(--fs-mono-sm)',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
   },
 
   shareBar: {
@@ -559,7 +559,7 @@ const S = {
   previewNote: {
     fontFamily: '"DM Sans",system-ui,sans-serif',
     fontSize: 'var(--fs-body-sm)',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
     margin: '0 0 14px',
   },
 

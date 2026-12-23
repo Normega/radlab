@@ -74,7 +74,7 @@ export function MiniShape({ breath, maxDur, n, size = 76 }) {
           strokeLinejoin="round"
         />
       </svg>
-      {n != null && <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--gy)' }}>{n}</span>}
+      {n != null && <span style={{ fontFamily: MONO, fontSize: 10, color: 'var(--tx3)' }}>{n}</span>}
     </div>
   )
 }

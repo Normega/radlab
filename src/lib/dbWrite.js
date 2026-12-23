@@ -60,7 +60,9 @@ function notify(failure) {
 function isTransient(error) {
   if (!error) return false
   const msg = String(error.message ?? '').toLowerCase()
-  if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('timeout')) return true
+  // A dropped connection has a different name in each browser: "Failed to fetch"
+  // (Chrome, Edge), "NetworkError …" (Firefox), "Load failed" (Safari).
+  if (/failed to fetch|load failed|network|timeout|connection was lost/.test(msg)) return true
   const code = String(error.code ?? '')
   return code.startsWith('5') || code === 'PGRST504'
 }

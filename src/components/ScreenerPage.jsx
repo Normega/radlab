@@ -494,7 +494,7 @@ const S = {
   stepText:     { fontSize: 14, lineHeight: 1.6, color: 'var(--tx)' },
   infoBox:      { background: 'var(--bg)', border: '1px solid var(--bds)', borderRadius: 10, padding: '14px 16px', marginBottom: 16, fontSize: 14, lineHeight: 1.7, color: 'var(--tx2)' },
   eligItem:     { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 14px', border: '1.5px solid var(--bds)', borderRadius: 10, marginBottom: 8, transition: 'border-color 0.15s, background 0.15s' },
-  eligNum:      { fontFamily: '"Space Mono", monospace', fontSize: 12, fontWeight: 700, color: 'var(--gy)', flexShrink: 0, width: 20, paddingTop: 1 },
+  eligNum:      { fontFamily: '"Space Mono", monospace', fontSize: 12, fontWeight: 700, color: 'var(--tx3)', flexShrink: 0, width: 20, paddingTop: 1 },
   eligText:     { fontSize: 14, lineHeight: 1.55, color: 'var(--tx)', flex: 1 },
   eligBtns:     { display: 'flex', gap: 6, flexShrink: 0, marginLeft: 'auto', paddingLeft: 10 },
   eligBtn:      { width: 36, height: 28, borderRadius: 6, border: '1.5px solid var(--bds)', background: 'var(--bgp)', fontSize: 12, fontFamily: '"DM Sans", system-ui, sans-serif', fontWeight: 600, cursor: 'pointer', transition: 'all 0.12s' },

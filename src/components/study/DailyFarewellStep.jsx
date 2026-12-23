@@ -176,5 +176,5 @@ const M = {
     borderRadius: 6, padding: '5px 10px', fontFamily: FONT,
   },
   addressNote: { fontSize: 12, color: 'var(--tx2)', marginTop: 10, lineHeight: 1.6, fontFamily: FONT },
-  footerNote: { textAlign: 'center', fontSize: 12, color: 'var(--gy)', marginTop: 10, fontFamily: FONT },
+  footerNote: { textAlign: 'center', fontSize: 12, color: 'var(--tx3)', marginTop: 10, fontFamily: FONT },
 }

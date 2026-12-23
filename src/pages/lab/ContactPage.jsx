@@ -127,6 +127,7 @@ function PitchForm() {
 export default function ContactPage() {
   return (
     <div className="lab-page">
+      <h1 className="sr-only">Contact</h1>
 
       {/* What we look for */}
       <section className="lab-section">

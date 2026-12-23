@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { signOutEverywhere } from '../lib/signOutEverywhere'
 import { useDisplayName } from '../hooks/useDisplayName'
+import SchedulerHealth from '../components/admin/SchedulerHealth'
 
 const NAV_SECTIONS = [
   {
@@ -196,6 +197,7 @@ export default function AdminLayout({ session, superAdmin }) {
         </div>
 
         <div style={S.content}>
+          <SchedulerHealth />
           <Outlet />
         </div>
       </div>
@@ -262,7 +264,7 @@ const S = {
   },
   signOut: {
     background: 'none', border: 'none', cursor: 'pointer', padding: 0,
-    fontSize: 14, color: 'var(--gy)',
+    fontSize: 14, color: 'var(--tx3)',
     fontFamily: '"DM Sans",system-ui,sans-serif',
   },
   mobilebar: {

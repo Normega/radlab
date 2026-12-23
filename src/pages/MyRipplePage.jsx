@@ -233,7 +233,7 @@ const S = {
 
   pointsRow:  { display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 14 },
   pointsNum:  { fontFamily: MONO, fontSize: 36, color: 'var(--tx)' },
-  pointsUnit: { fontFamily: MONO, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--gy)' },
+  pointsUnit: { fontFamily: MONO, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--tx3)' },
   progressTrack: { height: 8, borderRadius: 4, background: 'var(--bgp)', overflow: 'hidden' },
   progressFill:  { height: '100%', background: 'var(--pk)', borderRadius: 4, transition: 'width 0.3s' },
   progressNote:  { fontFamily: SANS, fontSize: 14, color: 'var(--tx2)', marginTop: 10 },

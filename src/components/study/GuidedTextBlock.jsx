@@ -212,7 +212,7 @@ const S = {
   lineWrap:  { textAlign: 'center', maxWidth: 480, animation: 'gtFade 1.2s ease' },
   lineText:  { fontSize: 22, lineHeight: 1.5, color: 'var(--tx)', margin: 0, fontWeight: 500 },
   quietText: { fontSize: 18, lineHeight: 1.5, color: 'var(--tx2)', margin: 0 },
-  quietNote: { fontSize: 12, color: 'var(--gy)', margin: '12px 0 0', letterSpacing: '0.04em' },
+  quietNote: { fontSize: 12, color: 'var(--tx3)', margin: '12px 0 0', letterSpacing: '0.04em' },
   pulse: {
     position: 'absolute', bottom: 26, left: '50%', marginLeft: -7,
     width: 14, height: 14, borderRadius: '50%', background: 'var(--pk)',

@@ -371,8 +371,14 @@ minutes of work and unblocks everyone.
 ## The /brand drift ratchet runs in CI — new drift fails the build
 
 `npm run audit:design:check` (`scripts/design-audit.mjs`) counts off-system type sizes, radii, hex
-colours and spacing against `design-audit/baseline.json`. Counts may go down, never up. CI runs it
-after lint (since 2026-10-03), so run it locally before pushing UI work.
+colours and spacing against `design-audit/baseline.json`. Counts may go down, never up, **file by
+file** (since 2026-12-23): a file may not exceed its own recorded counts, and a new or renamed file
+starts at zero. CI runs it after lint (since 2026-10-03), so run it locally before pushing UI work.
+
+**Build new screens from `src/components/ui/`** (`Button`, `Field`, `Card`, `Chip`, `Modal`,
+`PageShell` and the onboarding pieces; all shown at `/dev/ui-kit`). If a piece is missing, add it
+there once instead of styling it by hand in the page. Token values live in `src/index.css` only;
+`src/lib/designTokens.test.mjs` fails if `/brand` or the audit script falls behind it.
 
 When it fails: use the tokens and steps on `/brand` (`src/pages/BrandAssets.jsx`) instead of a
 literal — `var(--pk)` not `#F068A4`, 12/14/16 not 13/15, radius 24 for anything clickable and 12 for

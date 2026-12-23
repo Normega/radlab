@@ -131,7 +131,7 @@ const S = {
     fontSize: 'var(--fs-mono-sm)',
     textTransform: 'uppercase',
     letterSpacing: '0.06em',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
     background: 'var(--bg)',
     paddingRight: 10,
   },
@@ -174,7 +174,7 @@ const S = {
   stamp: {
     fontFamily: '"Space Mono",monospace',
     fontSize: 'var(--fs-mono-sm)',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
   },
 
   item: { marginBottom: 2 },
@@ -211,7 +211,7 @@ const S = {
   toolHeadline: {
     fontFamily: '"Space Mono",monospace',
     fontSize: 'var(--fs-mono-sm)',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
     overflowWrap: 'anywhere',
   },
 }
