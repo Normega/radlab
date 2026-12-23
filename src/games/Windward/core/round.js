@@ -144,11 +144,12 @@ export function createRound({ spec, size = 'full', control = 'two', load = creat
       size = to
       write({ ...at, type: 'size', size })
     },
-    // End the round now. 'dizzy' also ends patterned play for this load.
+    // End the round now. 'dizzy' also ends patterned play for this load, and is
+    // recorded even when it comes just after the last kite.
     end(why, t) {
       if (why === 'dizzy') load.dizzy = true
       const at = stamp(t)
-      if (endedBy) return
+      if (endedBy && why !== 'dizzy') return
       write({ ...at, type: 'close', why })
       endedBy = why
     },

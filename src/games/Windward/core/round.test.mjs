@@ -138,6 +138,17 @@ test('dizzy in the sixth kite is still recorded as dizzy', () => {
   assert.equal(round.result().endedBy, 'dizzy')
 })
 
+test('dizzy just after the last kite is recorded, and the six kites are kept', () => {
+  const load = createLoad()
+  const round = createRound({ spec: plan('even'), load })
+  let t = 0
+  for (let n = 0; n < 6; n++) t = fly(round, t, [500, 5000, 500, 5000])
+  assert.equal(round.view(t).endedBy, 'flown')
+  round.end('dizzy', t)
+  const r = round.result()
+  assert.deepEqual([r.endedBy, r.kites.length, r.earned, load.blocks(plan('even'))], ['dizzy', 6, true, 'dizzy'])
+})
+
 test('a smaller size lets the kite go and starts the window fresh, inside the same round', () => {
   const round = createRound({ spec: plan('even') })
   let t = 0
