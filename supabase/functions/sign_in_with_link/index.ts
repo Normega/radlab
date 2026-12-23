@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
   try {
-    const { token } = await req.json()
+    const { token, staff_token } = await req.json()
     if (!token) return json({ error: 'token required' }, 400)
 
     const SUPABASE_URL   = Deno.env.get('SUPABASE_URL')!
@@ -86,6 +86,27 @@ Deno.serve(async (req) => {
         next_session:  nextSession ?? null,
         awaiting_date: (awaiting?.length ?? 0) > 0,
       }, 410)
+    }
+
+    // 1c. A session link never signs anyone in to a staff account. Any lab
+    // member can create a schedule row and a link naming any account, so
+    // without this check a link was a way into a colleague's (or the super
+    // admin's) login. Staff who are piloting a study as themselves already hold
+    // that login: SessionEntry sends its token along as staff_token, and the
+    // link then opens for that person and nobody else. Fails closed: no
+    // readable profile, no session. (2026-12-23)
+    const { data: owner, error: ownerErr } = await admin
+      .from('profiles').select('role, super_admin').eq('id', link.participant_id).maybeSingle()
+    if (ownerErr) {
+      console.error('profile lookup failed:', ownerErr.message)
+      return json({ error: 'temporary' }, 500)
+    }
+    if (!owner) return json({ error: 'not_found' }, 404)
+    if (owner.role === 'lab' || owner.super_admin === true) {
+      const { data: staff } = staff_token
+        ? await admin.auth.getUser(String(staff_token))
+        : { data: null }
+      if (staff?.user?.id !== link.participant_id) return json({ error: 'staff_account' }, 403)
     }
 
     // 2. Look up the participant's auth user to get their email

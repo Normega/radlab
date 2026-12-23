@@ -440,7 +440,9 @@ export default function ClassRoom({ session }) {
     })
     setSendingVerify(false)
     if (error || data?.error) {
-      setEmailError(data?.error || 'Could not send verification email — please try again.')
+      // A refusal's own wording (too soon, daily limit) is in the response body.
+      const refusal = data ?? await error?.context?.json?.().catch(() => null)
+      setEmailError(refusal?.error || 'Could not send verification email — please try again.')
       return
     }
     setVerifySent(true)
