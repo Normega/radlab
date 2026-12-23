@@ -19,7 +19,7 @@ const NAV_LINKS = [
 
 export default function LabLayout() {
   return (
-    <div style={{ background: '#FCF0F5', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <nav className="lab-nav" aria-label="Lab">
         <Link to="/" style={S.brand}>
           <div style={{ height: 32, display: 'flex', alignItems: 'center' }}>
@@ -57,11 +57,11 @@ export default function LabLayout() {
 
 const S = {
   brand: { display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', flexShrink: 0 },
-  wordmark: { fontFamily: '"DM Serif Display", Georgia, serif', fontSize: 22, letterSpacing: -0.5, color: '#1c1c1e', lineHeight: 1 },
+  wordmark: { fontFamily: '"DM Serif Display", Georgia, serif', fontSize: 22, letterSpacing: -0.5, color: 'var(--tx)', lineHeight: 1 },
   link: {
     fontFamily: '"DM Sans", system-ui, sans-serif',
     fontSize: 14,
-    color: '#6b6c70',
+    color: 'var(--tx2)',
     textDecoration: 'none',
     padding: '8px 0 4px',
     borderBottom: '2px solid transparent',
@@ -70,7 +70,7 @@ const S = {
   },
   linkActive: {
     color: 'var(--pkd)',
-    borderBottom: '2px solid #f068a4',
+    borderBottom: '2px solid var(--pk)',
   },
   footerLinks: {
     display: 'flex', flexWrap: 'wrap',

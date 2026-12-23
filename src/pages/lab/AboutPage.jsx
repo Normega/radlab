@@ -147,7 +147,7 @@ const S = {
     fontFamily: '"DM Serif Display", Georgia, serif',
     fontSize: 'clamp(1.6rem, 3vw, 2.4rem)',
     fontWeight: 400,
-    color: '#1c1c1e',
+    color: 'var(--tx)',
     lineHeight: 1.25,
     margin: '0 0 1.25rem',
     maxWidth: 680,
@@ -190,7 +190,7 @@ const S = {
     fontFamily: '"DM Serif Display", Georgia, serif',
     fontSize: '1.1rem',
     fontWeight: 400,
-    color: '#1c1c1e',
+    color: 'var(--tx)',
     margin: 0,
   },
   pillarBody: {

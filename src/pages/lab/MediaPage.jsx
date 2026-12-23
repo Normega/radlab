@@ -127,7 +127,7 @@ const S = {
     fontFamily: '"DM Serif Display", Georgia, serif',
     fontSize: 'clamp(1.8rem, 3vw, 2.4rem)',
     fontWeight: 400,
-    color: '#1c1c1e',
+    color: 'var(--tx)',
     margin: '0 0 0.75rem',
   },
   intro: {
@@ -217,7 +217,7 @@ const S = {
   logoFallback: {
     fontFamily: '"Space Mono", monospace',
     fontSize: '0.75rem',
-    color: '#abadb0',
+    color: 'var(--tx3)',
     textAlign: 'center',
   },
 
@@ -234,13 +234,13 @@ const S = {
     fontSize: '0.95rem',
     fontStyle: 'italic',
     lineHeight: 1.4,
-    color: '#1c1c1e',
+    color: 'var(--tx)',
     margin: 0,
   },
   cardMeta: {
     fontFamily: '"Space Mono", monospace',
     fontSize: '0.75rem',
-    color: '#abadb0',
+    color: 'var(--tx3)',
     letterSpacing: '0.04em',
     margin: 0,
   },
@@ -257,7 +257,7 @@ const S = {
     fontFamily: '"DM Serif Display", Georgia, serif',
     fontSize: '1.4rem',
     fontWeight: 400,
-    color: '#1c1c1e',
+    color: 'var(--tx)',
     margin: '0 0 0.5rem',
   },
   pressBody: {
