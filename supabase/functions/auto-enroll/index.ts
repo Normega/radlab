@@ -22,6 +22,7 @@ import { todayInLabTz } from '../_shared/labDate.ts'
 import { isPlaceholderExternalId, normalizeExternalId } from '../_shared/externalIdGuard.ts'
 import { surrogateFor } from '../_shared/externalIdentity.ts'
 import { PRIOR_STUDY_MESSAGE, tookPriorStudy } from '../_shared/priorStudy.ts'
+import { hashClientIp } from '../_shared/clientIp.ts'
 import { issueLink } from '../_shared/issueLink.ts'
 import { enterSingleShotStudy, ALREADY_COMPLETED } from '../_shared/singleShotEntry.ts'
 import { accountForJoin, enrollForJoin } from '../_shared/joinRace.ts'
@@ -157,23 +158,6 @@ const RATE_WINDOW_S = Number(Deno.env.get('ENROLL_RATE_WINDOW_S') ?? '60')
 const LOOKUP_MAX      = Number(Deno.env.get('ENROLL_LOOKUP_MAX')      ?? '20')
 const LOOKUP_WINDOW_S = Number(Deno.env.get('ENROLL_LOOKUP_WINDOW_S') ?? '600')
 
-/** SHA-256 of salt+IP: enough to recognise a repeat visitor without storing
- *  anyone's address. Salted because the IPv4 space is small enough to brute
- *  force an unsalted hash. Set ENROLL_IP_SALT to pin it; otherwise the service
- *  key stands in — rotating that just resets the counting window. */
-async function hashClientIp(req: Request): Promise<string | null> {
-  const raw = req.headers.get('x-forwarded-for')
-    ?? req.headers.get('cf-connecting-ip')
-    ?? req.headers.get('x-real-ip')
-  const ip = raw?.split(',')[0]?.trim()
-  if (!ip) return null
-
-  const salt  = Deno.env.get('ENROLL_IP_SALT') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  const bytes = new TextEncoder().encode(`${salt}:${ip}`)
-  const hash  = await crypto.subtle.digest('SHA-256', bytes)
-  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
@@ -231,6 +215,34 @@ Deno.serve(async (req) => {
     const src: string = study.external_enrollment_source
     if (src !== 'both' && src !== source) {
       return json({ error: 'This study does not accept enrollments from this platform.' }, 403)
+    }
+
+    // 1. Lookup rate limit (see LOOKUP_MAX). Before anything reads or writes
+    //    under the id, including the withdrawal-link request below, so a hit and
+    //    a miss are indistinguishable once limited. Fail-open.
+    const ipHash = await hashClientIp(req)
+    if (ipHash) {
+      const since = new Date(Date.now() - LOOKUP_WINDOW_S * 1000).toISOString()
+      const { count, error: lookupErr } = await admin
+        .from('enrollment_attempts')
+        .select('id', { count: 'exact', head: true })
+        .eq('study_id', study_id)
+        .eq('ip_hash', ipHash)
+        .eq('kind', 'lookup')
+        .gte('attempted_at', since)
+      if (lookupErr) {
+        console.error('enrollment_attempts lookup count failed — allowing through:', lookupErr.message)
+      } else if ((count ?? 0) >= LOOKUP_MAX) {
+        console.warn(`auto-enroll lookup limited: study ${study_id}, ${count} lookups in ${LOOKUP_WINDOW_S}s`)
+        return json({
+          error: 'Too many attempts from this connection. Please wait a few minutes and try again.',
+        }, 429)
+      } else {
+        const { error: insErr } = await admin
+          .from('enrollment_attempts')
+          .insert({ study_id, ip_hash: ipHash, kind: 'lookup' })
+        if (insErr) console.error('enrollment_attempts lookup insert failed:', insErr.message)
+      }
     }
 
     // 1a. Separate external identity (20261009_external_identities.sql). The
@@ -305,33 +317,6 @@ Deno.serve(async (req) => {
       return json({ status: 'sent' })
     }
 
-    // 1d. Lookup rate limit (see LOOKUP_MAX). Before the enrollment lookup, so
-    //     a hit and a miss are indistinguishable once limited. Fail-open.
-    const ipHash = await hashClientIp(req)
-    if (ipHash) {
-      const since = new Date(Date.now() - LOOKUP_WINDOW_S * 1000).toISOString()
-      const { count, error: lookupErr } = await admin
-        .from('enrollment_attempts')
-        .select('id', { count: 'exact', head: true })
-        .eq('study_id', study_id)
-        .eq('ip_hash', ipHash)
-        .eq('kind', 'lookup')
-        .gte('attempted_at', since)
-      if (lookupErr) {
-        console.error('enrollment_attempts lookup count failed — allowing through:', lookupErr.message)
-      } else if ((count ?? 0) >= LOOKUP_MAX) {
-        console.warn(`auto-enroll lookup limited: study ${study_id}, ${count} lookups in ${LOOKUP_WINDOW_S}s`)
-        return json({
-          error: 'Too many attempts from this connection. Please wait a few minutes and try again.',
-        }, 429)
-      } else {
-        const { error: insErr } = await admin
-          .from('enrollment_attempts')
-          .insert({ study_id, ip_hash: ipHash, kind: 'lookup' })
-        if (insErr) console.error('enrollment_attempts lookup insert failed:', insErr.message)
-      }
-    }
-
     // 2. Check for an existing enrollment to support re-entry.
     const { data: existing } = await admin
       .from('study_enrollments')
@@ -386,7 +371,7 @@ Deno.serve(async (req) => {
       //     enrolled here (the branch above) is never turned away by it.
       const conflict = await findExclusionConflict(admin, study, external_id, source)
       if (conflict) {
-        console.log(`auto-enroll: refused ${source} ${external_id} for study ${study_id}: active in ${conflict.studyId}`)
+        console.log(`auto-enroll: refused a ${source} joiner for study ${study_id}: active in ${conflict.studyId}`)
         return json({ error: EXCLUSION_MESSAGE, exclusion: { can_email: true } }, 409)
       }
 
@@ -430,8 +415,14 @@ Deno.serve(async (req) => {
       //    the same moment and lost the insert ("Database error creating new
       //    user") carries on as the account the other tab made
       //    (_shared/joinRace.ts). Never the database's own message.
+      //    One account per person PER STUDY (2026-12-23): the platform id alone
+      //    opens an account, so an account shared across studies let a session in
+      //    one read the answers given in another. The enrollment's external_id
+      //    still links the same person across studies, for exclusions and for
+      //    analysis. Accounts made before this keep their address; they are found
+      //    through their enrollment above.
       const safeId = external_id.toLowerCase().replace(/[^a-z0-9]/g, '-')
-      const email  = `ext-${source}-${safeId}@participants.radlab.zone`
+      const email  = `ext-${source}-${safeId}-${study_id.slice(0, 8)}@participants.radlab.zone`
 
       const account = await accountForJoin(admin, { email, displayName: `${source.toUpperCase()} ${external_id}` })
       if ('error' in account) return json({ error: account.error }, 500)

@@ -63,6 +63,7 @@ redeploy.** Current consumers —
 | `issueLink.ts` | `check_schedule`, `auto-enroll`, `send_message`, `open-join` |
 | `singleShotEntry.ts`, `externalIdGuard.ts` | `auto-enroll` |
 | `emailTemplate.ts`, `participantEmail.ts` | `check_schedule`, `auto-enroll`, `send_message` |
+| `clientIp.ts` | `auto-enroll`, `open-join`, `study-signup` |
 | `unsubscribeToken.ts` | `send_message` |
 | `rippleUnsubscribeToken.ts` | `ripple_reminder` |
 | `classVerifyEmail.ts` | `send-class-verification-email` |

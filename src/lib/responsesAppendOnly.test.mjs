@@ -168,5 +168,19 @@ if (cut > 0) {
   }
 }
 
+// ── 3. Deleting is refused too (20261223_email_send_limits_and_delete_guard.sql) ──
+//
+// That migration put forbid_response_delete_trg on every table that refused UPDATE.
+// A response table created later has to bring its own.
+const DELETE_GUARD = '20261223'
+for (const table of RESPONSE_TABLES) {
+  const madeIn = migrations.find(f => new RegExp(`create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?(?:public\\.)?${table}\\b`, 'i')
+    .test(readFileSync(join(MIG, f), 'utf8')))
+  if (!madeIn || madeIn.slice(0, 8) <= DELETE_GUARD) continue
+  const guarded = migrations.some(f => new RegExp(`forbid_response_delete_trg\\s+before\\s+delete\\s+on\\s+(?:public\\.)?${table}\\b`, 'i')
+    .test(readFileSync(join(MIG, f), 'utf8')))
+  check(`${table} refuses DELETE from the browser`, guarded, 'add forbid_response_delete_trg')
+}
+
 console.log(`# responses append-only: ${pass}/${pass + fail} checks passed`)
 if (fail) process.exit(1)

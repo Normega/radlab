@@ -8,9 +8,12 @@
 //
 // The token must never be visible to the calling browser: if it were
 // returned in the HTTP response, an already-authenticated client could
-// self-verify without ever receiving mail at the claimed address. So this
-// function generates the token, writes it (service-role, bypasses RLS),
-// and emails it — the response back to the client carries no secret.
+// self-verify without ever receiving mail at the claimed address. The same
+// goes for anything the browser can READ: the pending state lives in
+// utoronto_email_verifications, a table no browser role can reach, and holds
+// only a hash of the token. profiles.utoronto_email is written by
+// verify_utoronto_email() once the token comes back, never here, so the column
+// always means a proven address (20261223_verification_and_staff_guards.sql).
 //
 // POST body: { class_id: string, email: string }
 
@@ -31,6 +34,17 @@ const CORS = {
 // is a convenience check only, and the two must stay in sync.
 const UTORONTO_DOMAINS = ['utoronto.ca', 'mail.utoronto.ca', 'radlab.zone']
 const EXPIRES_HOURS = 24
+
+// Sending limits. A signed-in account can otherwise mail any U of T address as
+// often as it likes from the lab's domain.
+const RESEND_COOLDOWN_S = 60
+const MAX_PER_ACCOUNT_PER_DAY = 8
+const MAX_PER_ADDRESS_PER_DAY = 5
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -70,7 +84,8 @@ Deno.serve(async (req) => {
   if (authErr || !user) return json({ error: 'Unauthorized' }, 401)
 
   const body = await req.json().catch(() => ({}))
-  const { class_id, email } = body
+  const { class_id } = body
+  const email = String(body.email ?? '').trim().toLowerCase()
   if (!class_id || !email) return json({ error: 'class_id and email are required' }, 400)
 
   if (!isUtorontoEmail(email)) {
@@ -97,15 +112,43 @@ Deno.serve(async (req) => {
   const { data: cls } = await db.from('classes').select('name, slug').eq('id', class_id).single()
   if (!cls) return json({ error: 'Class not found' }, 404)
 
+  // Limits first; a count that fails to read refuses, since the alternative is
+  // an unlimited mailer.
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const [mine, theirs] = await Promise.all([
+    db.from('utoronto_email_verifications').select('created_at')
+      .eq('user_id', user.id).gte('created_at', dayAgo).order('created_at', { ascending: false }),
+    db.from('utoronto_email_verifications').select('id', { count: 'exact', head: true })
+      .eq('email', email).gte('created_at', dayAgo),
+  ])
+  if (mine.error || theirs.error) {
+    console.error('verification limit check failed:', mine.error?.message ?? theirs.error?.message)
+    return json({ error: 'Something went wrong. Please try again in a moment.' }, 500)
+  }
+  const last = mine.data?.[0]?.created_at
+  if (last && Date.now() - new Date(last).getTime() < RESEND_COOLDOWN_S * 1000) {
+    return json({ error: 'We just sent you an email. Please check your inbox, or try again in a minute.' }, 429)
+  }
+  if ((mine.data?.length ?? 0) >= MAX_PER_ACCOUNT_PER_DAY || (theirs.count ?? 0) >= MAX_PER_ADDRESS_PER_DAY) {
+    return json({ error: 'That is the limit of verification emails for today. Please use the latest one, or try again tomorrow.' }, 429)
+  }
+
+  // A new email retires the earlier ones, so only the latest link works.
+  const nowIso = new Date().toISOString()
+  await db.from('utoronto_email_verifications').update({ expires_at: nowIso })
+    .eq('user_id', user.id).is('used_at', null).gt('expires_at', nowIso)
+
   const token = crypto.randomUUID()
   const expiresAt = new Date(Date.now() + EXPIRES_HOURS * 60 * 60 * 1000).toISOString()
 
-  const { error: updateErr } = await db
-    .from('profiles')
-    .update({ utoronto_email: email, email_verify_token: token, email_verify_expires_at: expiresAt })
-    .eq('id', user.id)
+  const { error: insertErr } = await db
+    .from('utoronto_email_verifications')
+    .insert({ user_id: user.id, email, token_hash: await sha256Hex(token), expires_at: expiresAt })
 
-  if (updateErr) return json({ error: updateErr.message }, 500)
+  if (insertErr) {
+    console.error('verification insert failed:', insertErr.message)
+    return json({ error: 'Something went wrong. Please try again in a moment.' }, 500)
+  }
 
   const siteUrl = Deno.env.get('SITE_URL') ?? 'https://radlab.zone'
   const verifyUrl = `${siteUrl}/class/verify?token=${token}&slug=${encodeURIComponent(cls.slug)}`

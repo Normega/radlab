@@ -9,7 +9,7 @@
 //   node --experimental-strip-types supabase/functions/_shared/emailTemplate.test.mjs
 import assert from 'node:assert'
 import { test } from 'node:test'
-import { renderEmail, renderTerminationEmail } from './emailTemplate.ts'
+import { emailName, renderEmail, renderTerminationEmail } from './emailTemplate.ts'
 
 const BASE = {
   first_name: 'Ada',
@@ -222,4 +222,25 @@ test('assess-only check-in replaces the gate final notice, which would threaten 
   assert.match(text, /This link closes in about 11 hours/)
   assert.ok(!/withdrawn/i.test(text))
   assert.match(subject, /^Last chance:/)
+})
+
+// ── The display name is the participant's to choose ──────────────────────────
+test('a display name can add no markup, link or placeholder to an email', () => {
+  const nasty = '<a href="https://evil.example">Click</a>'
+  for (const render of [
+    (first_name) => renderEmail({ ...BASE, first_name, custom_subject: 'Hello {{first_name}}', custom_body: 'Hi {{first_name}},' }),
+    (first_name) => renderTerminationEmail({ first_name, study_name: 'S', variant: 'missed_assessment', compensation: 'credit' }),
+  ]) {
+    const { html, text, subject } = render(nasty)
+    assert.ok(!html.includes('evil.example') && !text.includes('evil.example') && !subject.includes('evil.example'))
+    assert.ok(!html.includes('<a href="https://evil'))
+    assert.ok(!render('{{link_url}}').text.startsWith('Hi https'))
+  }
+})
+
+test('ordinary names come through unchanged', () => {
+  for (const n of ['Ada', "O'Brien", 'Zoë', '李雷', 'Anne-Marie', 'J.', 'Participant 12']) assert.equal(emailName(n), n)
+  assert.equal(emailName(''), 'Participant')
+  assert.equal(emailName(null), 'Participant')
+  assert.equal(emailName('evil.com'), 'evilcom')
 })

@@ -20,6 +20,7 @@
 // the step.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { hashClientIp } from '../_shared/clientIp.ts'
 import { Resend } from 'npm:resend'
 import { RESEARCH_REPLY_TO } from '../_shared/replyTo.ts'
 import { renderSelfEnrollEmail } from '../_shared/selfEnrollEmail.ts'
@@ -58,20 +59,6 @@ function sixDigitCode(): string {
 const COOLDOWN_S    = 120
 const RATE_MAX      = Number(Deno.env.get('ENROLL_RATE_MAX')      ?? '1')
 const RATE_WINDOW_S = Number(Deno.env.get('ENROLL_RATE_WINDOW_S') ?? '60')
-
-// Same salted hasher as auto-enroll, and the same reasoning: the IPv4 space is
-// small enough to brute force an unsalted hash.
-async function hashClientIp(req: Request): Promise<string | null> {
-  const raw = req.headers.get('x-forwarded-for')
-    ?? req.headers.get('cf-connecting-ip')
-    ?? req.headers.get('x-real-ip')
-  const ip = raw?.split(',')[0]?.trim()
-  if (!ip) return null
-  const salt  = Deno.env.get('ENROLL_IP_SALT') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  const bytes = new TextEncoder().encode(`${salt}:${ip}`)
-  const hash  = await crypto.subtle.digest('SHA-256', bytes)
-  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('')
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })

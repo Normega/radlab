@@ -31,6 +31,11 @@ const LAB_TIMEZONE = 'America/Toronto'
 // 2026-10-02 until the plan was confirmed the same day.)
 const SEND_RETRY_BUDGET_MS = 300_000
 
+// People the advance pass walks in one run (step 4). Changed schedules come
+// first, so a participant who has just finished a gate is never behind a queue of
+// finished ones. The function is allowed 2 s of CPU; a walk costs a few ms.
+const ADVANCE_PER_RUN = 100
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -725,76 +730,36 @@ Deno.serve(async (req) => {
     // 4. Advance pass (Phase 2): participants who've completed everything
     // materialized so far, for studies with a design_graph — re-walking
     // resolves any fork they've now reached and materializes the next
-    // segment. materializeSchedule is idempotent, so this is safe to run
-    // every cron tick even for participants with nothing new to do.
+    // segment. materializeSchedule is idempotent, so walking someone twice is
+    // safe.
+    //
+    // Whom to walk is decided in the database: schedule_advance_candidates()
+    // (20261223_schedule_advance_candidates.sql) returns only people in active
+    // studies whose schedule or graph changed since their last walk, plus a
+    // once-a-day re-walk of the rest. This pass used to read every schedule row
+    // of every graph study and re-walk every finished participant on every tick;
+    // at about 1,840 of them the run hit the CPU limit and was killed, every
+    // time, for at least a week before anyone saw it (2026-12-23).
     let advanced = 0
     let withdrawn = 0
     let completedStudies = 0
     let adherenceShortfalls = 0
+    let walked = 0
 
     if (graphStudies && graphStudies.length > 0) {
-      const graphStudyIds = graphStudies.map((s) => s.id)
+      const { data: candidates, error: candErr } = await db
+        .rpc('schedule_advance_candidates', { p_limit: ADVANCE_PER_RUN })
+      if (candErr) console.error('advance pass skipped: candidates unreadable:', candErr.message)
 
-      // Every row, not the first 1000. PostgREST caps each response at
-      // max-rows and truncates silently; this read was a single call until
-      // 2026-09-15, when the Zerin study's recruitment took Experiment Builder
-      // studies past 1,758 rows. ~760 were dropped on every tick, so the
-      // participants they belonged to were never walked here: nine finished
-      // baseline and were never randomised or given daily sessions, one for
-      // 17 hours, with no error. Ordered by id so paging is stable.
-      const allRows = await fetchAllRows<{
-        participant_id: string
-        study_id: string
-        status: string
-        scheduled_date: string | null
-      }>((from, to) =>
-        db
-          .from('participant_schedule')
-          .select('participant_id, study_id, status, scheduled_date')
-          .in('study_id', graphStudyIds)
-          .order('id', { ascending: true })
-          .range(from, to),
-      )
-
-      // Participants already withdrawn (see withdrawnSet above) must not be
-      // re-walked — materializeSchedule is idempotent for schedule rows, but
-      // a repeat "withdrawal detected" result would re-run
-      // processAdherenceWithdrawal (and re-email) on every cron tick.
-      //
-      // minDate stands in for the enrollment date, so it is taken only over
-      // rows that are dated relative to it. Calendar-date timepoints
-      // (20260911_fixed_date_timepoints.sql) break both halves of that: an
-      // 'awaiting_date' row has no date — and one sorting first would leave
-      // minDate null, and materializeSchedule throwing on addDays(null) for
-      // that participant every tick — while a 'skipped' row carries a date
-      // from BEFORE the participant enrolled, which would drag t0 backwards
-      // and re-date everything after it.
-      const byParticipantStudy = new Map<string, { statuses: string[]; minDate: string | null }>()
-      for (const r of allRows ?? []) {
-        const key = `${r.participant_id}:${r.study_id}`
-        const entry = byParticipantStudy.get(key) ?? { statuses: [], minDate: null }
-        entry.statuses.push(r.status)
-        const datesT0 = r.scheduled_date != null && r.status !== 'skipped'
-        if (datesT0 && (entry.minDate === null || r.scheduled_date < entry.minDate)) entry.minDate = r.scheduled_date
-        byParticipantStudy.set(key, entry)
-      }
-
-      for (const [key, entry] of byParticipantStudy) {
-        if (withdrawnSet.has(key)) continue
-        // key is `${participant_id}:${study_id}` — studyId is not destructured
-        // until below, so read it off the key here.
-        if (inactiveSet.has(key.split(':')[1])) continue
-
-        // 'awaiting_date' is outstanding: that session is still to come, so
-        // there is nothing to advance past until someone sets its date.
-        const hasOutstanding = entry.statuses.some((s) =>
-          s === 'unlocked' || s === 'pending' || s === 'link_sent' || s === 'awaiting_date')
-        const hasCompleted = entry.statuses.some((s) => s === 'completed')
-        if (hasOutstanding || !hasCompleted || entry.minDate === null) continue
-
-        const [participantId, studyId] = key.split(':')
+      for (const c of (candidates ?? []) as Array<{ participant_id: string; study_id: string; t0_date: string; state_key: string }>) {
+        const { participant_id: participantId, study_id: studyId } = c
+        // The function excludes both; a repeat "withdrawal detected" would re-run
+        // processAdherenceWithdrawal and its email, so they are checked here too.
+        if (withdrawnSet.has(`${participantId}:${studyId}`) || inactiveSet.has(studyId)) continue
         const graph = graphByStudyId.get(studyId)
         if (!graph) continue
+        walked++
+        let settled = true
 
         try {
           // unlockFirst deliberately omitted (false): nobody is in the
@@ -806,16 +771,18 @@ Deno.serve(async (req) => {
             participantId,
             studyId,
             graph,
-            t0Date: entry.minDate,
+            t0Date: c.t0_date,
             baselineSendTime: baselineTimeOfDay(graph),
           })
           if (result.inserted > 0) advanced++
+          if (result.inserted > 0 || result.concurrentWalk) settled = false
 
           if (result.withdrawal) {
             try {
               await processAdherenceWithdrawal(db, { participantId, studyId, withdrawal: result.withdrawal })
               withdrawn++
             } catch (withdrawErr) {
+              settled = false
               console.error(`adherence withdrawal failed for participant ${participantId} study ${studyId}:`, withdrawErr)
             }
           }
@@ -846,18 +813,37 @@ Deno.serve(async (req) => {
               .in('status', ['enrolled', 'in_progress'])
               .select('id')
             if (compErr) {
+              settled = false
               console.error(`completion mark failed for participant ${participantId} study ${studyId}:`, compErr.message)
             } else if (compRows && compRows.length > 0) {
               completedStudies++
             }
           }
         } catch (advanceErr) {
+          settled = false
           console.error(`advance pass failed for participant ${participantId} study ${studyId}:`, advanceErr)
+        }
+
+        // Nothing left to do for this person in this state: not walked again
+        // until it changes (or tomorrow). Anything unfinished is retried next tick.
+        if (settled) {
+          const { error: doneErr } = await db.rpc('schedule_walk_done', {
+            p_participant: participantId, p_study: studyId, p_state_key: c.state_key,
+          })
+          if (doneErr) console.error('schedule_walk_done failed:', doneErr.message)
         }
       }
     }
 
-    return json({ processed, holdResent, suppressed, deferred, superseded, failed, missed, rescued: rescuedRows.length, reminded, finalNotices, advanced, withdrawn, completed: completedStudies, adherenceShortfalls, rateLimitWaits })
+    const summary = { processed, holdResent, suppressed, deferred, superseded, failed, missed, rescued: rescuedRows.length, reminded, finalNotices, advanced, withdrawn, completed: completedStudies, adherenceShortfalls, walked, rateLimitWaits }
+    // Written only here, at the very end: a run that is killed part-way returns
+    // nothing and logs nothing useful, so a stale row is the sign of it. The admin
+    // dashboard reads it (SchedulerHealth.jsx).
+    const { error: beatErr } = await db.from('job_heartbeats')
+      .upsert({ job: 'check_schedule', finished_at: new Date().toISOString(), summary }, { onConflict: 'job' })
+    if (beatErr) console.error('heartbeat failed:', beatErr.message)
+
+    return json(summary)
 
   } catch (err) {
     console.error('check_schedule unexpected error:', err)

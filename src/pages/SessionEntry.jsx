@@ -11,6 +11,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { createClient } from '@supabase/supabase-js'
+import { supabase } from '../lib/supabase'
 import StepDispatcher from '../components/study/StepDispatcher'
 import SessionStepBoundary from '../components/study/SessionStepBoundary'
 import { sessionStartRow, stepCrashRow } from '../components/study/sessionDiagnostics'
@@ -192,8 +193,7 @@ export default function SessionEntry() {
     }
   }
 
-  async function resolveToken() {
-    // 1. Exchange link token for a participant Supabase session
+  async function exchangeToken(staffToken) {
     const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
     const resp = await fetch(
       `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/sign_in_with_link`,
@@ -204,10 +204,22 @@ export default function SessionEntry() {
           apikey:          anonKey,
           Authorization:  `Bearer ${anonKey}`,
         },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify(staffToken ? { token, staff_token: staffToken } : { token }),
       }
     )
-    const authResult = await resp.json()
+    return resp.json()
+  }
+
+  async function resolveToken() {
+    // 1. Exchange link token for a participant Supabase session
+    let authResult = await exchangeToken()
+    // A link naming a staff account opens only for that person, already signed
+    // in: their own login is the proof (sign_in_with_link step 1c).
+    if (authResult.error === 'staff_account') {
+      const { data: { session: staff } } = await supabase.auth.getSession()
+      if (staff?.access_token) authResult = await exchangeToken(staff.access_token)
+      if (authResult.error === 'staff_account') { setState('staff_account'); return }
+    }
 
     if (authResult.error === 'not_found') { setState('not_found'); return }
     if (authResult.error === 'revoked')   { setState('revoked');   return }
@@ -691,6 +703,16 @@ export default function SessionEntry() {
           {state === 'revoked'
             ? 'This link is no longer active. Please contact your researcher.'
             : 'This link is not valid.'}
+        </StatusCard>
+      </FullScreen>
+    )
+  }
+
+  if (state === 'staff_account') {
+    return (
+      <FullScreen>
+        <StatusCard>
+          This session belongs to a lab account. Sign in to radlab.zone with that account in this browser, then open the link again.
         </StatusCard>
       </FullScreen>
     )
