@@ -86,6 +86,7 @@ const BreathBeltDemo  = lazy(() => import('./games/BreathBelt/BreathBeltDemo'))
 const PacerOpenerDemo = lazy(() => import('./games/BreathBelt/PacerOpenerDemo'))
 const BreathLab        = lazy(() => import('./games/shared/breath/BreathLab'))
 const MicBreathLab     = lazy(() => import('./games/shared/breath/MicBreathLab'))
+const WindwardControls = lazy(() => import('./games/Windward/controlsTest/ControlsTest'))
 const Kite             = lazy(() => import('./games/Kite/Kite'))
 
 const VideoTest = lazy(() => import('./pages/dev/VideoTest'))
@@ -748,6 +749,8 @@ export default function App() {
           <Route path="/dev/breath-lab" element={<BreathLab />} />
           {/* Microphone breath-rate prototype — can a webcam/phone mic hear breathing? Local only, saves nothing */}
           <Route path="/dev/mic-breath" element={<MicBreathLab />} />
+          {/* Windward M0: two breath pads against one button, on phones. Unlisted, no sign-in; saves nothing off the device */}
+          <Route path="/dev/windward-controls" element={<WindwardControls />} />
           {/* Kite (né Free Breathing) graduated to the catalog (2026-09-04) — old dev URL forwards */}
           <Route path="/dev/free-breath" element={<Navigate to="/games/kite" replace />} />
 

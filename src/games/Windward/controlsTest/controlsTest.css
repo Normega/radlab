@@ -1,0 +1,84 @@
+/* The controls test: plain on purpose. Tokens and steps from /brand only. */
+.wct-screen { max-width: 480px; margin: 0 auto; padding: 32px 24px 64px; box-sizing: border-box; font-size: var(--fs-body); line-height: 1.5; }
+.wct-screen h1 { font-size: 28px; font-weight: 400; font-family: 'DM Serif Display', serif; line-height: 1.25; margin: 0 0 16px; outline: none; }
+.wct-screen p { margin: 0 0 16px; }
+.wct-steps { margin: 0 0 16px; padding-left: 24px; list-style: decimal; }
+.wct-steps li { margin-bottom: 8px; }
+.wct-card { background: var(--bgc); border: 1px solid var(--bd); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.wct-card h2 { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+.wct-card > :last-child { margin-bottom: 0; }
+.wct-note { color: var(--tx2); font-size: 14px; }
+.wct-card .wct-note { margin-bottom: 8px; }
+.wct-card dl { margin: 0 0 16px; font-size: 14px; }
+.wct-card dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-top: 1px solid var(--bd); }
+.wct-card dt { color: var(--tx2); }
+.wct-card dd { margin: 0; font-weight: 600; text-align: right; }
+.wct-card dl.wct-parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wct-card dl.wct-parts > div { display: block; border: 0; }
+.wct-card dl.wct-parts dd { text-align: left; }
+.wct-actions { display: flex; flex-wrap: wrap; gap: 16px; margin: 24px 0 16px; }
+.wct-text { width: 100%; height: 160px; box-sizing: border-box; font: 12px 'Space Mono', monospace; border: 1px solid var(--tx2); border-radius: 12px; padding: 8px; margin-bottom: 16px; }
+
+.wct-options { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wct-options label { display: flex; align-items: center; gap: 16px; min-height: 48px; box-sizing: border-box; padding: 8px 16px; border: 1px solid var(--tx2); border-radius: 24px; background: var(--bgc); cursor: pointer; }
+.wct-options label:has(input:checked) { border-color: var(--pkd); background: var(--bgp); box-shadow: inset 0 0 0 1px var(--pkd); }
+.wct-options label:has(input:focus-visible) { outline: 2px solid var(--pkd); outline-offset: 2px; }
+.wct-options .is-skip { color: var(--tx2); background: transparent; margin-top: 8px; }
+.wct-options input { accent-color: var(--pkd); width: 16px; height: 16px; }
+
+/* ── a round: the page holds still, and the pads sit under the thumbs ── */
+html.wct-playing, html.wct-playing body { overflow: hidden; overscroll-behavior: none; }
+.wct-play {
+  position: fixed; inset: 0; max-width: 480px; margin: 0 auto; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.wct-exits { display: flex; justify-content: flex-end; gap: 8px; touch-action: manipulation; }
+.wct-screen .wct-exits { margin: -16px 0 24px; }
+.wct-exit { min-height: 48px; }
+.wct-round { font-size: 14px; font-weight: 600; margin: 0; display: flex; justify-content: space-between; outline: none; }
+.wct-round span { font-weight: 400; color: var(--tx2); }
+.wct-kite { flex: 1 1 0; min-height: 96px; width: 100%; }
+.wct-plan polygon { fill: none; stroke: var(--tx2); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.wct-plan line { stroke: var(--gy); stroke-width: 1.5; }
+.wct-sail { fill: var(--bgp); stroke: var(--pkd); stroke-width: 1.5; }
+.wct-spars line { stroke: var(--tx); stroke-width: 5; stroke-linecap: round; }
+.wct-bead { fill: var(--pkd); stroke: var(--bgc); stroke-width: 3; }
+.wct-phase { margin: 0; text-align: center; font-size: 20px; font-weight: 600; }
+.wct-hint, .wct-cue { margin: 0; text-align: center; font-size: 16px; line-height: 1.5; min-height: 24px; }
+.wct-cue { font-weight: 600; }
+.wct-begin, .wct-pad {
+  font-family: 'DM Sans', system-ui, sans-serif; font-size: 16px; font-weight: 600; border-radius: 24px; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.wct-begin { flex: 0 0 56px; border: 1px solid var(--tx2); background: transparent; color: var(--tx2); }
+.wct-begin.is-next { border-color: var(--pkd); background: var(--pkd); color: var(--bgc); }
+.wct-begin[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.wct-pads { flex: 0 0 clamp(112px, 22dvh, 184px); display: flex; gap: 16px; }
+.wct-pad { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px solid var(--pkd); background: var(--bgc); color: var(--pkd); }
+.wct-pad span { font-size: 28px; line-height: 1; }
+.wct-pad.is-held { background: var(--pkd); color: var(--bgc); box-shadow: inset 0 0 0 4px var(--tx); }
+.wct-pad:disabled { opacity: 0.55; cursor: default; }
+
+.wct-panel { max-width: 440px; margin: auto; box-sizing: border-box; padding: 24px; color: var(--tx); line-height: 1.5; user-select: text; }
+.wct-panel h2 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+.wct-panel p { margin: 0 0 8px; }
+.wct-panel .wct-actions { margin-bottom: 0; }
+
+/* A phone on its side: the kite on the left, everything to press on the right. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .wct-play {
+    max-width: none; display: grid; column-gap: 24px;
+    grid-template: "round exits" auto "kite begin" 56px "kite pads" 1fr "phase pads" auto "hint pads" auto "cue pads" auto / 1fr 1fr;
+  }
+  .wct-exits { grid-area: exits; }
+  .wct-round { grid-area: round; align-self: center; }
+  .wct-kite { grid-area: kite; height: 100%; min-height: 0; }
+  .wct-phase { grid-area: phase; }
+  .wct-hint { grid-area: hint; }
+  .wct-cue { grid-area: cue; }
+  .wct-begin { grid-area: begin; }
+  .wct-pads { grid-area: pads; }
+}
