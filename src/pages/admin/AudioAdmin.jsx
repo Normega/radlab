@@ -371,7 +371,7 @@ const S = {
   },
   storagePath: {
     fontFamily: 'Space Mono', fontSize: 12,
-    color: 'var(--gy)', margin: '4px 0 0',
+    color: 'var(--tx3)', margin: '4px 0 0',
     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
   },
   previewBtn: {

@@ -231,7 +231,7 @@ const S = {
     color: 'var(--pkd)', whiteSpace: 'nowrap',
   },
   rule:         { flex: 1, height: 1, background: 'var(--tx2)', opacity: 0.25 },
-  sectionCount: { fontFamily: SANS, fontWeight: 600, fontSize: 16, color: 'var(--gy)', whiteSpace: 'nowrap' },
+  sectionCount: { fontFamily: SANS, fontWeight: 600, fontSize: 16, color: 'var(--tx3)', whiteSpace: 'nowrap' },
 
   // ── grid ──
   // min() clamp so a phone narrower than the 340px track gets one full-width

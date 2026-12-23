@@ -52,7 +52,7 @@ const S = {
     textTransform: 'uppercase', textDecoration: 'none', transition: 'color 0.15s ease',
   },
   text: {
-    fontFamily: MONO, fontSize: '0.75rem', color: 'var(--gy)',
+    fontFamily: MONO, fontSize: '0.75rem', color: 'var(--tx3)',
     letterSpacing: '0.06em', display: 'flex', alignItems: 'center',
   },
   pulse: {

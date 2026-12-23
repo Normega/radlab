@@ -39,7 +39,6 @@ const S = {
     background: 'var(--bgc)', border: '1px solid var(--bds)', borderRadius: 12,
     fontFamily: '"DM Sans", system-ui, sans-serif', fontWeight: 400,
     fontSize: 'var(--fs-body)', lineHeight: 1.5, color: 'var(--tx)',
-    outline: 'none',
   },
   desc: {
     fontFamily: '"DM Sans", system-ui, sans-serif', fontWeight: 400,

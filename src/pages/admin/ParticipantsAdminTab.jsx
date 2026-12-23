@@ -183,7 +183,7 @@ export default function ParticipantsAdminTab() {
                           <td style={S.td}>
                             <div style={S.actions}>
                               {p.current && reminderBlocked(p, study) ? (
-                                <span style={{ ...S.mono, color: 'var(--gy)' }}>{reminderBlocked(p, study)}</span>
+                                <span style={{ ...S.mono, color: 'var(--tx3)' }}>{reminderBlocked(p, study)}</span>
                               ) : p.current && (
                                 remState === 'sending' ? <span style={S.mono}>sending…</span>
                                 : remState === 'sent' ? <span style={{ ...S.mono, color: '#3b6d11' }}>sent ✓</span>

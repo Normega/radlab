@@ -8,6 +8,7 @@ import { advanceSchedule } from '../../lib/scheduleGenerator'
 import StepDispatcher from '../../components/study/StepDispatcher'
 import { PhysioProvider } from '../../components/study/PhysioContext'
 import ConsentGate from '../../components/study/ConsentGate'
+import { useStudySessionPalette } from '../../lib/studySessionPalette'
 import { useScrollToTopOn } from '../../lib/scrollToTop'
 
 const PHASE = { LOADING: 'LOADING', CONSENT: 'CONSENT', RUNNING: 'RUNNING', SAVING: 'SAVING', COMPLETE: 'COMPLETE' }
@@ -61,6 +62,7 @@ export default function StudySessionRunner() {
   const [currentStep, setCurrentStep] = useState(0)
   // Each step starts at the top of the page (see scrollToTop.js).
   useScrollToTopOn(currentStep)
+  useStudySessionPalette()
 
   // Fetch enrollment (for participant context and debrief HTML)
   const { data: enrollment, isLoading: enrollLoading } = useQuery({

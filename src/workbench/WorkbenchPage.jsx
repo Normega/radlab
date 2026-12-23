@@ -218,7 +218,7 @@ const S = {
     flexWrap: 'wrap',
     fontFamily: '"Space Mono",monospace',
     fontSize: 'var(--fs-mono-sm)',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
     marginTop: 2,
   },
   project: { color: 'var(--tx2)' },
@@ -240,7 +240,7 @@ const S = {
     flexWrap: 'wrap',
     fontFamily: '"Space Mono",monospace',
     fontSize: 'var(--fs-mono-sm)',
-    color: 'var(--gy)',
+    color: 'var(--tx3)',
   },
 
   loading: {

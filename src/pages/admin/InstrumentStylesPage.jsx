@@ -426,12 +426,12 @@ const S = {
 
   stageCaption: {
     fontFamily: MONO, fontSize: 12, letterSpacing: '0.1em', textTransform: 'uppercase',
-    color: 'var(--gy)', margin: '0 0 6px',
+    color: 'var(--tx3)', margin: '0 0 6px',
   },
   noCurrent: {
     border: '1.5px dashed var(--bds)', borderRadius: 12, minHeight: 120,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontFamily: SANS, fontSize: 14, color: 'var(--gy)', fontStyle: 'italic',
+    fontFamily: SANS, fontSize: 14, color: 'var(--tx3)', fontStyle: 'italic',
     padding: 20, textAlign: 'center',
   },
   // overflow hidden also confines ProgressLabel's position: sticky.

@@ -125,7 +125,7 @@ function IntroScreen({ onStart, skinColor, eyeColor, hairStyle = 'none', hairCol
                   skinColor={skinColor} eyeColor={eyeColor}
                   hairStyle={hairStyle} hairColor={hairColor}
                 />
-                <div style={{ fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: 12, color: 'var(--gy)', marginTop: 4 }}>{em.name}</div>
+                <div style={{ fontFamily: '"DM Sans", system-ui, sans-serif', fontSize: 12, color: 'var(--tx3)', marginTop: 4 }}>{em.name}</div>
               </div>
             )
           })}

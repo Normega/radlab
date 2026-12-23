@@ -477,7 +477,7 @@ const S = {
   },
 
   subSection: { paddingTop: 14, borderTop: '1px solid var(--bd)' },
-  subLabel:   { fontFamily: MONO, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--gy)', margin: '0 0 10px' },
+  subLabel:   { fontFamily: MONO, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--tx3)', margin: '0 0 10px' },
   chipRow:    { display: 'flex', gap: 6, flexWrap: 'wrap' },
   chip: {
     fontFamily: MONO, fontSize: 12, padding: '7px 14px', borderRadius: 12,
@@ -487,7 +487,7 @@ const S = {
   },
 
   field:      { display: 'flex', flexDirection: 'column', gap: 6 },
-  fieldLabel: { fontFamily: MONO, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--gy)' },
+  fieldLabel: { fontFamily: MONO, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--tx3)' },
   fieldHint:  { fontFamily: SANS, fontSize: 14, color: 'var(--err-tx)' },
   input: {
     fontFamily: SANS, fontSize: 16, padding: '10px 12px', minHeight: 40,

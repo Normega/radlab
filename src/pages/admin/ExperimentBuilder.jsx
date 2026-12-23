@@ -1059,7 +1059,7 @@ const S = {
   headerRight: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   backLink:    { fontSize: 14, color: 'var(--tx2)', textDecoration: 'none' },
   nameInput:   { fontFamily: '"DM Serif Display",Georgia,serif', fontSize: 22, fontWeight: 400, color: 'var(--tx)', border: 'none', outline: 'none', background: 'transparent', padding: 0, minWidth: 240 },
-  lockedBadge: { fontFamily: '"Space Mono",monospace', fontSize: 12, color: 'var(--gy)', background: '#f5f5f5', borderRadius: 6, padding: '3px 8px' },
+  lockedBadge: { fontFamily: '"Space Mono",monospace', fontSize: 12, color: 'var(--tx3)', background: '#f5f5f5', borderRadius: 6, padding: '3px 8px' },
   errBadge:    { fontFamily: '"Space Mono",monospace', fontSize: 12, color: '#e04', background: '#fff0f0', border: '1px solid #fcc', borderRadius: 6, padding: '3px 8px' },
   contactBtn:  { background: '#fff', border: '1px solid var(--bd)', borderRadius: 8, padding: '7px 14px', fontSize: 14, color: 'var(--tx2)', cursor: 'pointer', fontFamily: '"DM Sans",system-ui,sans-serif' },
   balanceLink: { background: '#fff', border: '1px solid var(--bd)', borderRadius: 8, padding: '7px 14px', fontSize: 14, color: 'var(--tx2)', textDecoration: 'none', fontFamily: '"DM Sans",system-ui,sans-serif' },

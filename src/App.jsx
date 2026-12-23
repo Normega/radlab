@@ -182,6 +182,7 @@ const SessionBuilder = lazy(() => import('./pages/admin/SessionBuilder'))
 const StudyLibrary     = lazy(() => import('./pages/admin/StudyLibrary'))
 const StudyDetail      = lazy(() => import('./pages/admin/StudyDetail'))
 const StudyFormPage    = lazy(() => import('./pages/admin/StudyFormPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const StudySessionRunner = lazy(() => import('./pages/admin/StudySessionRunner'))
 const QuestionnairesPage   = lazy(() => import('./pages/admin/QuestionnairesPage'))
 const QuestionnaireUpload  = lazy(() => import('./pages/admin/QuestionnaireUpload'))
@@ -336,6 +337,11 @@ function PublicOnlyRoute({ session, role, children }) {
   return children
 }
 
+function PageErrorBoundary({ children }) {
+  const { pathname } = useLocation()
+  return <ErrorBoundary label="RADlab" resetKey={pathname}>{children}</ErrorBoundary>
+}
+
 export default function App() {
   const [session,              setSession]              = useState(undefined)
   const [role,                 setRole]                 = useState(undefined)
@@ -442,6 +448,9 @@ export default function App() {
       <BrowserRouter>
         <ScrollToTop />
         <RouteTitle />
+        {/* Every page, including the ones with no boundary of their own: a crash
+            shows a message instead of a blank page. */}
+        <PageErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/"         element={<Landing session={session} />} />
@@ -1134,9 +1143,10 @@ export default function App() {
             <Route path="/lab/contact"      element={<ContactPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </Suspense>
+        </PageErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   )

@@ -11,26 +11,36 @@ export function useBeltSession(userId, client) {
   const trialsRef           = useRef([]);
   const flushedCountRef     = useRef(0);   // how many of trialsRef have been written to Supabase
   const participantEidRef   = useRef(null); // participant_external_id set at startSession
+  const studyIdRef          = useRef(null);
+  // Which parts of the end-of-session save are done, so a retry sends only the
+  // rest and nothing is written twice.
+  const savedRef            = useRef({ accel: false, hr: false, session: false, closed: false });
 
-  const startSession = useCallback(async (studyId = null, externalId = null) => {
+  const createSession = useCallback(async () => {
     const { data, error } = await db
       .from('game_sessions')
       .insert({
         user_id:    userId,
         game_name:  'breath_belt',
-        study_id:   studyId,
+        study_id:   studyIdRef.current,
         is_test:    false,
         started_at: new Date().toISOString(),
       })
       .select('id')
       .single();
     if (error) { console.error('belt session start:', error); return null; }
-    sessionIdRef.current      = data.id;
-    trialsRef.current         = [];
-    flushedCountRef.current   = 0;
-    participantEidRef.current = externalId ?? null;
+    sessionIdRef.current = data.id;
     return data.id;
   }, [userId, db]);
+
+  const startSession = useCallback(async (studyId = null, externalId = null) => {
+    studyIdRef.current        = studyId;
+    participantEidRef.current = externalId ?? null;
+    trialsRef.current         = [];
+    flushedCountRef.current   = 0;
+    savedRef.current          = { accel: false, hr: false, session: false, closed: false };
+    return createSession();
+  }, [createSession]);
 
   const recordTrial = useCallback((trialRow) => {
     trialsRef.current.push(trialRow);
@@ -53,6 +63,9 @@ export function useBeltSession(userId, client) {
     flushedCountRef.current += pending.length;
   }, [userId, db]);
 
+  // Returns { ok, failed }: `failed` names the parts that did not save. The caller
+  // shows them and may call again with the same values (2026-12-23). It used to
+  // return nothing, and the "All data saved" screen followed whatever happened.
   const endSession = useCallback(async ({
     calibState,
     questState,
@@ -73,8 +86,11 @@ export function useBeltSession(userId, client) {
     // Prefer the value passed at endSession (most up-to-date); fall back to
     // what was set at startSession in case the caller doesn't re-pass it.
     const eid = participantExternalId ?? participantEidRef.current ?? null;
-    const sessionId = sessionIdRef.current;
-    if (!sessionId) return;
+    if (!userId) return { ok: true, failed: [] };   // sim mode: nothing to save under
+    // The row could not be made at the start (no connection then): make it now.
+    const sessionId = sessionIdRef.current ?? await createSession();
+    if (!sessionId) return { ok: false, failed: ['session'] };
+    const saved = savedRef.current;
 
     // 1. Upload accel + HR as separate CSVs, mirroring the local backup naming.
     //    storage_path holds the base (no suffix); blobs land at base + '_accel.csv' / '_hr.csv'.
@@ -82,19 +98,22 @@ export function useBeltSession(userId, client) {
     const accelPath = `${basePath}_accel.csv`;
     const hrPath    = `${basePath}_hr.csv`;
 
-    const accelUpload = db.storage.from('belt-sessions').upload(
-      accelPath, new Blob([buildAccelCsv(rawAccelRows)], { type: 'text/csv' }), { upsert: true }
-    );
-    const hrUpload = db.storage.from('belt-sessions').upload(
-      hrPath, new Blob([buildHRCsv(rawHRRows)], { type: 'text/csv' }), { upsert: true }
-    );
-    const [{ error: accelErr }, { error: hrErr }] = await Promise.all([accelUpload, hrUpload]);
-    if (accelErr) console.error('belt accel storage upload:', accelErr);
-    if (hrErr)    console.error('belt hr storage upload:',    hrErr);
+    const upload = async (part, path, csv) => {
+      if (saved[part]) return;
+      const { error } = await db.storage.from('belt-sessions').upload(
+        path, new Blob([csv], { type: 'text/csv' }), { upsert: true }
+      );
+      if (error) console.error(`belt ${part} storage upload:`, error);
+      else saved[part] = true;
+    };
+    await Promise.all([
+      upload('accel', accelPath, buildAccelCsv(rawAccelRows)),
+      upload('hr',    hrPath,    buildHRCsv(rawHRRows)),
+    ]);
 
     // 2. Insert belt_sessions row — calib metrics flattened from calibState JSON
     //    into the scalar columns added by belt_mlr_migration.sql.
-    const { error: sessError } = await db.from('belt_sessions').insert({
+    const { error: sessError } = saved.session ? { error: null } : await db.from('belt_sessions').insert({
       session_id:               sessionId,
       user_id:                  userId,
       participant_external_id:  eid,
@@ -119,6 +138,7 @@ export function useBeltSession(userId, client) {
       phase3_end_ms:            phase3EndMs   ?? null,
     });
     if (sessError) console.error('belt_sessions insert:', sessError);
+    else saved.session = true;
 
     // 3. Insert any belt_trials not already flushed at a phase boundary.
     const remaining = trialsRef.current.slice(flushedCountRef.current);
@@ -131,14 +151,23 @@ export function useBeltSession(userId, client) {
     }
 
     // 4. Close game_sessions row
-    await dbWrite(
+    if (!saved.closed) saved.closed = (await dbWrite(
       db.from('game_sessions')
         .update({ ended_at: new Date().toISOString() })
         .eq('id', sessionId)
         .select('id'),
       'game_sessions.ended_at', { expectRows: true },
-    );
-  }, [userId, db]);
+    )).ok;
+
+    const failed = [
+      !saved.accel   && 'movement signal',
+      !saved.hr      && 'heart rate',
+      !saved.session && 'session summary',
+      flushedCountRef.current < trialsRef.current.length && 'trials',
+    ].filter(Boolean);
+    // The end-time stamp alone is not data: it is logged, never a failed save.
+    return { ok: failed.length === 0, failed };
+  }, [userId, db, createSession]);
 
   return { sessionIdRef, startSession, recordTrial, flushTrials, endSession };
 }

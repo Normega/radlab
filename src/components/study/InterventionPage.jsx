@@ -1650,7 +1650,7 @@ const S = {
     marginBottom: 10,
   },
   videoNote: {
-    fontSize: 12, color: 'var(--gy)', marginTop: 8, textAlign: 'center',
+    fontSize: 12, color: 'var(--tx3)', marginTop: 8, textAlign: 'center',
   },
 
   // ── Audio
@@ -1674,7 +1674,7 @@ const S = {
     fontSize: 12, fontFamily: FONT, whiteSpace: 'nowrap',
   },
   audioNote: {
-    fontSize: 12, color: 'var(--gy)', marginTop: 8, textAlign: 'center',
+    fontSize: 12, color: 'var(--tx3)', marginTop: 8, textAlign: 'center',
   },
 
   // ── Text block

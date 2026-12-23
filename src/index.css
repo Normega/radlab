@@ -58,7 +58,12 @@
   --gy:   #abadb0;
   --tx:   #1c1c1e;
   --tx2:  #6b6c70;
-  --tx3:  #abadb0; /* merged into text-muted (was #a8a9ad) — DRIFT-REPORT §9; prefer --gy in new code */
+  /* Muted text. Was #abadb0, which is 2.3:1 on white and 2.0:1 on --bg, where text
+     needs 4.5:1 (2026-12-23). Now the --tx2 grey, 5.2 and 4.7. --gy keeps the pale
+     value for things that are not text: rules, dots, disabled fills. Study sessions
+     keep the old text grey until the studies now running close: see
+     [data-study-session] below. */
+  --tx3:  #6b6c70;
   --bd:   rgba(180, 100, 140, 0.13);
   --bds:  rgba(180, 100, 140, 0.25);
   /* Semantic error tokens — promoted from the auth-page error boxes (DRIFT-REPORT §9 Q2) */
@@ -85,6 +90,19 @@
   --container-sm: 840px;
 }
 
+/* A study session in progress (SessionEntry, StudySessionRunner) keeps the muted
+   text its participants have been shown since the study opened. Remove this rule
+   when no study that recruited before 2026-12-23 is running. */
+:root[data-study-session] { --tx3: #abadb0; }
+
+/* Keyboard focus. Many fields set `outline: none` inline and showed nothing at all
+   when tabbed to; the ring is !important so it wins over that. Range inputs draw
+   their own. Not inside a study session, where screens stay as they were. */
+:root:not([data-study-session]) :is(input:not([type="range"]), textarea, select, button, a, summary, [role="button"]):focus-visible {
+  outline: 2px solid var(--pkd) !important;
+  outline-offset: 2px;
+}
+
 body {
   background: var(--bg);
   color: var(--tx);
@@ -95,6 +113,38 @@ body {
 @keyframes hub-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50%       { opacity: 0.35; transform: scale(0.8); }
+}
+
+/* ─── Shared UI (src/components/ui) ──────────────────────────────────────── */
+.ui-page { margin: 0 auto; padding: 32px 24px 64px; box-sizing: border-box; }
+.ui-modal {
+  width: calc(100% - 32px); padding: 0; border: 1px solid var(--bd); border-radius: 12px;
+  background: var(--bgc); box-shadow: var(--sh-hover); max-height: calc(100dvh - 32px); overflow: auto;
+}
+.ui-modal::backdrop { background: rgba(28, 28, 30, 0.45); }
+@media (max-width: 720px) { .ui-page { padding: 24px 16px 48px; } }
+
+/* Read aloud, not shown: the page heading where the design starts with body text. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* ─── Lab nav ────────────────────────────────────────────────────────────── */
+/* One row on a wide screen. Narrower, the links take their own row under the logo
+   and wrap; with a fixed height they used to overflow it, and About and People were
+   cut off on phones. */
+.lab-nav {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(252, 240, 245, 0.97);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--pkbs);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 0 16px; padding: 8px 32px; min-height: 56px; box-sizing: border-box;
+}
+.lab-nav__links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
+@media (max-width: 720px) {
+  .lab-nav { padding: 8px 16px; }
+  .lab-nav__links { flex-basis: 100%; gap: 0 16px; }
 }
 
 /* ─── Lab pages ──────────────────────────────────────────────────────────── */
@@ -151,7 +201,7 @@ body {
 
 .person-card__role {
   font-size: 0.75rem;
-  color: var(--gy);
+  color: var(--tx3);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin: 0;

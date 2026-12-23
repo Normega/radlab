@@ -65,7 +65,7 @@ const S = {
   },
   all: {
     fontFamily: MONO, fontSize: '0.75rem', letterSpacing: '0.1em',
-    textTransform: 'uppercase', color: 'var(--gy)', textDecoration: 'none',
+    textTransform: 'uppercase', color: 'var(--tx3)', textDecoration: 'none',
     borderBottom: '1px solid var(--pkb)',
   },
 

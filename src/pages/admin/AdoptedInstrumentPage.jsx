@@ -649,10 +649,10 @@ const S = {
   rowName: { fontFamily: SANS, fontWeight: 600, fontSize: 14, color: 'var(--tx)', flex: '1 1 260px', minWidth: 0 },
   pkgItemLabel: {
     fontFamily: MONO, fontSize: 12, letterSpacing: '0.08em', textTransform: 'uppercase',
-    color: 'var(--gy)', margin: '14px 20px 0', paddingTop: 10, borderTop: '1px solid var(--bd)',
+    color: 'var(--tx3)', margin: '14px 20px 0', paddingTop: 10, borderTop: '1px solid var(--bd)',
   },
   rowMeta: { fontFamily: SANS, fontSize: 12.5, color: 'var(--tx2)' },
-  rowSlug: { fontFamily: MONO, fontSize: 12, color: 'var(--gy)' },
+  rowSlug: { fontFamily: MONO, fontSize: 12, color: 'var(--tx3)' },
   muted:   { fontFamily: SANS, fontSize: 14, color: 'var(--tx2)', margin: '4px 0 0' },
 
   // Row actions (edit / delete / preview toggle)
