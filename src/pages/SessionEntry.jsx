@@ -953,7 +953,7 @@ export default function SessionEntry() {
     const progressPct = totalSteps > 0 ? (currentIndex / totalSteps) * 100 : 0
 
     return (
-      <div data-scroll-root style={{ position: 'fixed', inset: 0, background: '#FCF0F5', display: 'flex', flexDirection: 'column', zIndex: 200, overflowY: 'auto' }}>
+      <div data-scroll-root style={{ position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', zIndex: 200, overflowY: 'auto' }}>
         <div style={{ height: 4, background: '#e9d5e4', flexShrink: 0 }}>
           <div style={{ height: '100%', background: 'var(--pk)', width: `${progressPct}%`, transition: 'width 0.4s ease' }} />
         </div>

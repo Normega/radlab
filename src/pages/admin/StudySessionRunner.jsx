@@ -350,7 +350,7 @@ export default function StudySessionRunner() {
 }
 
 const S = {
-  fullScreen:       { position: 'fixed', inset: 0, background: '#FCF0F5', display: 'flex', flexDirection: 'column', zIndex: 200, overflowY: 'auto' },
+  fullScreen:       { position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', zIndex: 200, overflowY: 'auto' },
   progressBarWrap:  { height: 4, background: '#e9d5e4', flexShrink: 0 },
   progressBarFill:  { height: '100%', background: 'var(--pk)', transition: 'width 0.4s ease' },
   stepLabel:        { fontFamily: '"Space Mono",monospace', fontSize: 12, color: 'var(--tx3)', textAlign: 'center', padding: '8px 24px 0', margin: 0, flexShrink: 0 },

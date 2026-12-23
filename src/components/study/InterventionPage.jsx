@@ -1000,7 +1000,7 @@ function SliderBlock({ step, value, onChange }) {
         </div>
       </div>
       {!answered && (
-        <p style={{ marginTop: 10, fontSize: 14, color: '#6b6c70', fontStyle: 'italic' }}>
+        <p style={{ marginTop: 10, fontSize: 14, color: 'var(--tx2)', fontStyle: 'italic' }}>
           Tap or drag the slider to choose a value.
         </p>
       )}

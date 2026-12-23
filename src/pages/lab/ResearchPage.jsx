@@ -64,7 +64,7 @@ const S = {
     gap: '0.75rem',
   },
   img: { width: '100%', height: 200, objectFit: 'contain', display: 'block' },
-  title: { fontFamily: '"DM Serif Display", serif', fontSize: '1.1rem', color: '#1c1c1e', margin: 0 },
+  title: { fontFamily: '"DM Serif Display", serif', fontSize: '1.1rem', color: 'var(--tx)', margin: 0 },
   desc: { fontSize: '0.875rem', color: '#444', lineHeight: 1.65, margin: 0 },
   links: { display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: 4 },
 }
