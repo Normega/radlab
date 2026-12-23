@@ -23,6 +23,7 @@ export const RULES = deepFreeze({
     slipHold: MIN_HOLD_MS,   // a hold shorter than this is a tap, not a breath
     turnGap: 80,             // one button, by order: the shortest gap that can be the turn
     turnHold: 1000,          // ...after a hold at least this long
+    followOn: 1500,          // a press this soon after a kite, with no begin, puts the kite in doubt
   },
 
   // A clean kite. Safety limits: they never scale with size, and nothing with a rule
@@ -41,6 +42,7 @@ export const RULES = deepFreeze({
   SLOTS_PER_ROUND: 6,      // any kite that closes uses one, scored or not (R4)
   window: { last: 5, need: 4 },
   BREAK_S: 20,
+  DAY_TURNS_AT: 4,         // o'clock, local time
 
   // Preselect from C0, the median whole breath of own kites 2 to 6.
   size: { fullFrom: 5500, mediumFrom: 4500, firstKite: 2, minKites: 3, fallback: 'medium' },

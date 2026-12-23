@@ -21,6 +21,7 @@ export function createLoad({ patternedMs = 0, dizzy = false, caps = RULES.caps }
   return {
     patternedMs,
     dizzy,
+    endForDizzy() { this.dizzy = true },
     // null, or why a round may not start: a full-length one has to fit (D59).
     blocks(spec) {
       if (!isPatterned(spec)) return null
@@ -104,6 +105,13 @@ export function createRound({ spec, size = 'full', control = 'two', load = creat
   // that shows a kite was split comes after it.
   const closedToInput = () => endedBy && endedBy !== 'flown'
 
+  // What a begin press would do now: 'begin' a kite, start it 'over', or nothing (null).
+  function beginIs(t) {
+    if (endedBy || down.size) return null
+    const phase = reader.open ? reader.read(t).phase : 'done'
+    return phase === 'done' ? 'begin' : phase === 'rest' ? 'over' : null
+  }
+
   const round = {
     spec,
     control,
@@ -112,25 +120,32 @@ export function createRound({ spec, size = 'full', control = 'two', load = creat
 
     advance(t) { settleTo(Math.floor(t) - GRACE_MS) },
 
+    // Starts a kite, or in the rest starts the open one over at no cost. The moment the
+    // out-breath is let go is early enough. Anywhere else it does nothing, and says so.
     begin(t) {
       const at = stamp(t)
-      if (endedBy) return
+      if (beginIs(at.t) === null) { round.note('ignored', t); return }
       nudge = null
       write({ ...at, type: 'begin' })
     },
-    press(pad, t) {
+    press(pad, t, { how } = {}) {
       if (down.has(pad)) return
       const at = stamp(t)
       down.add(pad)
       if (closedToInput()) return
       if (!reader.open) nudge = 'beginFirst'
-      write({ ...at, type: 'press', pad })
+      write({ ...at, type: 'press', pad, ...(how && { how }) })
     },
-    release(pad, t, { cancelled = false } = {}) {
+    release(pad, t, { how } = {}) {
       if (!down.delete(pad)) return
       const at = stamp(t)
       if (closedToInput()) return
-      write({ ...at, type: 'release', pad, ...(cancelled && { cancelled: true }) })
+      write({ ...at, type: 'release', pad, ...(how && { how }) })
+    },
+    // Something the person did that changes nothing but should be on record.
+    note(what, t, { pad, how } = {}) {
+      const at = stamp(t)
+      if (!closedToInput()) write({ ...at, type: 'note', what, ...(pad && { pad }), ...(how && { how }) })
     },
     // Let the open kite go, unscored; the round waits for the next begin.
     letGo(why, t) {
@@ -147,7 +162,7 @@ export function createRound({ spec, size = 'full', control = 'two', load = creat
     // End the round now. 'dizzy' also ends patterned play for this load, and is
     // recorded even when it comes just after the last kite.
     end(why, t) {
-      if (why === 'dizzy') load.dizzy = true
+      if (why === 'dizzy') load.endForDizzy()
       const at = stamp(t)
       if (endedBy && why !== 'dizzy') return
       write({ ...at, type: 'close', why })
@@ -168,6 +183,7 @@ export function createRound({ spec, size = 'full', control = 'two', load = creat
         parts: r ? r.parts : null,                     // ms so far
         bead: kite && KINDS[spec.kind].bead ? guideAt(guideSchedule(spec.row, size), at - kite.begin) : null,
         cue: cueFor(r, kites),
+        beginIs: beginIs(at),
         last: kites[kites.length - 1] ?? null,
         used: slots - left,                            // kites closed so far, of six
         size, marks, earned,
@@ -196,6 +212,7 @@ export function createRound({ spec, size = 'full', control = 'two', load = creat
 
 // Read a saved round again, under its own input rule or any other.
 export function replayRound({ spec, size, control, log, endedBy }, rule = LIVE_RULES[control]) {
-  const { kites, marks, earned } = judgeRound(spec, readLog(log, rule, { size }))
-  return { spec, size, control, rule, endedBy, kites, marks, earned }
+  const { kites: read, outside } = readLog(log, rule, { size })
+  const { kites, marks, earned } = judgeRound(spec, read)
+  return { spec, size, control, rule, endedBy, kites, marks, earned, outside }
 }

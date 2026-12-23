@@ -36,6 +36,7 @@ html.wct-playing, html.wct-playing body { overflow: hidden; overscroll-behavior:
   -webkit-tap-highlight-color: transparent;
 }
 .wct-exits { display: flex; justify-content: flex-end; gap: 8px; touch-action: manipulation; }
+.wct-screen .wct-exits { margin: -16px 0 24px; }
 .wct-exit { min-height: 48px; }
 .wct-round { font-size: 14px; font-weight: 600; margin: 0; display: flex; justify-content: space-between; outline: none; }
 .wct-round span { font-weight: 400; color: var(--tx2); }
@@ -46,7 +47,8 @@ html.wct-playing, html.wct-playing body { overflow: hidden; overscroll-behavior:
 .wct-spars line { stroke: var(--tx); stroke-width: 5; stroke-linecap: round; }
 .wct-bead { fill: var(--pkd); stroke: var(--bgc); stroke-width: 3; }
 .wct-phase { margin: 0; text-align: center; font-size: 20px; font-weight: 600; }
-.wct-hint { margin: 0; text-align: center; font-size: 16px; line-height: 1.5; min-height: 48px; }
+.wct-hint, .wct-cue { margin: 0; text-align: center; font-size: 16px; line-height: 1.5; min-height: 24px; }
+.wct-cue { font-weight: 600; }
 .wct-begin, .wct-pad {
   font-family: 'DM Sans', system-ui, sans-serif; font-size: 16px; font-weight: 600; border-radius: 24px; cursor: pointer;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
@@ -69,13 +71,14 @@ html.wct-playing, html.wct-playing body { overflow: hidden; overscroll-behavior:
 @media (max-height: 520px) and (orientation: landscape) {
   .wct-play {
     max-width: none; display: grid; column-gap: 24px;
-    grid-template: "round exits" auto "kite hint" 48px "kite begin" 56px "kite pads" 1fr "phase pads" auto / 1fr 1fr;
+    grid-template: "round exits" auto "kite begin" 56px "kite pads" 1fr "phase pads" auto "hint pads" auto "cue pads" auto / 1fr 1fr;
   }
   .wct-exits { grid-area: exits; }
   .wct-round { grid-area: round; align-self: center; }
   .wct-kite { grid-area: kite; height: 100%; min-height: 0; }
   .wct-phase { grid-area: phase; }
   .wct-hint { grid-area: hint; }
+  .wct-cue { grid-area: cue; }
   .wct-begin { grid-area: begin; }
   .wct-pads { grid-area: pads; }
 }

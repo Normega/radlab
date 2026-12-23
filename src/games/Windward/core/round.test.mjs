@@ -28,6 +28,41 @@ test('six kites make a round, on either control', () => {
   }
 })
 
+test('begin counts from the moment the out-breath is let go', () => {
+  for (const control of ['two', 'one']) for (const gap of [0, 60, 299, 300, 700]) {
+    const [a, b] = control === 'one' ? ['one', 'one'] : ['in', 'out']
+    const round = createRound({ spec: own, control })
+    let t = 0
+    for (let n = 0; n < 6; n++) {
+      round.begin(t); round.press(a, t += 500); round.release(a, t += 2000); round.press(b, t += 400)
+      assert.equal(round.view(t + 100).beginIs, null)  // breathing out
+      round.release(b, t += 2000)
+      assert.equal(round.view(t).beginIs, 'begin', `${control} ${gap}`)
+      t += gap
+    }
+    round.advance(t + 1000)
+    const r = round.result()
+    assert.deepEqual([r.endedBy, r.kites.map((k) => k.rest)], ['flown', Array(6).fill(500)], `${control} ${gap}`)
+    assert.ok(!r.log.some((e) => e.type === 'note'))
+  }
+})
+
+test('begin starts over only in the rest; anywhere else it does nothing and is written down', () => {
+  const round = createRound({ spec: plan('even') })
+  round.begin(0)
+  assert.equal(round.view(400).beginIs, 'over')
+  round.begin(1000)
+  assert.deepEqual([round.view(1000).used, round.view(1400).parts.rest], [0, 400])
+  round.press('in', 1500); round.begin(2000)           // breathing in
+  round.release('in', 4500); round.begin(4700)         // the pause
+  assert.equal(round.view(4700).beginIs, null)
+  round.press('out', 5000); round.release('out', 8000)
+  round.advance(9000)
+  const r = round.result()
+  assert.deepEqual(r.log.filter((e) => e.type === 'note').map((e) => [e.t, e.what]), [[2000, 'ignored'], [4700, 'ignored']])
+  assert.deepEqual([r.kites.length, r.kites[0].in, r.kites[0].pause, r.kites[0].out], [1, 3000, 500, 3000])
+})
+
 test('W15 is never a live rule, and a round has to exist', () => {
   assert.throws(() => createRound({ spec: own, control: 'oneButton300' }))
   assert.throws(() => createRound({ spec: { kind: 'rule', row: 'own' } }))
@@ -61,6 +96,15 @@ test('a press that reaches the page after the next frame still counts', () => {
   round.release('out', 6500)
   round.advance(7000)
   assert.equal(round.result().kites[0].out, 3000)
+})
+
+test('an event too late to change what was decided says how late it was', () => {
+  const round = createRound({ spec: own })
+  round.begin(0); round.press('in', 500); round.release('in', 3000)
+  round.press('out', 3500); round.release('out', 5000)
+  round.advance(5400)                                  // the kite ended at 5300
+  round.press('out', 5250)
+  assert.deepEqual(round.result().log.at(-1), { t: 5300, late: 50, type: 'press', pad: 'out' })
 })
 
 test('held keys and idle kites are let go, unscored, at their exact limits', () => {
@@ -186,7 +230,7 @@ test('a split in the sixth kite is still found', () => {
   round.advance(t + 400)
   assert.equal(round.over, true)
   round.press('one', t += 500); round.release('one', t += 3000)
-  assert.deepEqual(round.result().kites[5].flags, { splitBreath: 1 })
+  assert.deepEqual([round.result().kites[5].flags, round.result().outside], [{ followed: 1 }, 1])
 })
 
 test('the guide: rest, in, pause, out from begin, then it waits for the next begin', () => {

@@ -8,6 +8,7 @@
 // The size in use is carried by each kite. More kinds (RULES_OPEN_PLAY.md R1) come later.
 
 import { RULES, PARTS, SIZES, RULE_ROWS, planOf, wholeOf } from './rules.js'
+import { inDoubt } from './input.js'
 
 // Kitewright's tolerance, in ms: 20% of the target, and never under 0.6 s.
 export const tolFor = (target) =>
@@ -138,12 +139,17 @@ export const median = (list) => {
 }
 
 // An own round has no result, only a pace. Whole breaths run from begin to the end of
-// the out-breath, so easy breathing before begin is not in them.
+// the out-breath, so easy breathing before begin is not in them. Kites in doubt are left
+// out and counted: half a breath, or two in one, says nothing about pace.
+export const isOneBreath = (kite) => isFinished(kite) && !inDoubt(kite)
+export const leftOut = (kites) => kites.filter((k) => isFinished(k) && inDoubt(k)).length
+
 export function ownPace(kites) {
-  const wholes = kites.filter(isFinished).map(wholeOf)
+  const wholes = kites.filter(isOneBreath).map(wholeOf)
   const under = (ms) => wholes.filter((w) => w < ms).length
   return {
     kites: wholes.length,
+    leftOut: leftOut(kites),
     medianWhole: median(wholes),
     underFloor: under(RULES.clean.wholeMin),            // 4.0 s
     underOwnMin: under(RULES.OWN_MIN_MEDIAN_S * 1000),  // 3.0 s
@@ -154,7 +160,7 @@ export function ownPace(kites) {
 // median whole breath of own kites 2 to 6. A preselect, never a lock.
 export function preselectSize(ownKites) {
   const { size } = RULES
-  const used = ownKites.slice(size.firstKite - 1).filter(isFinished)
+  const used = ownKites.slice(size.firstKite - 1).filter(isOneBreath)
   const c0 = median(used.map(wholeOf))
   if (used.length < size.minKites) return { size: size.fallback, c0, kites: used.length }
   const at = c0 >= size.fullFrom ? 0 : c0 >= size.mediumFrom ? 1 : 2

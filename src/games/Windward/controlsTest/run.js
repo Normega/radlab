@@ -26,9 +26,10 @@ export function stepsOf({ order, quick }) {
   steps.push({ type: 'end' })
   return steps
 }
+export const lastStep = (run) => stepsOf(run).length - 1
 
 export function newRun({ order, quick, day }) {
-  return { v: 1, rules: RULES.version, order, quick, day, step: 0, size: null, c0: null, answers: {}, rounds: [] }
+  return { v: 2, rules: RULES.version, order, quick, day, step: 0, size: null, c0: null, answers: {}, rounds: [], ended: null }
 }
 
 // No preference: the control they met first, which the link counterbalances.
@@ -53,17 +54,26 @@ export function withRound(run, record) {
   return next
 }
 
-const KEY = 'breath-controls-test'
+// The test stops here, and only the results are left. how: 'dizzy' | 'stop' | 'limit'.
+// at: what was on screen.
+export const endRun = (run, how, at) => ({ ...run, ended: run.ended ?? { how, at }, step: lastStep(run) })
 
-// A round cut short by a reload is kept, marked, and flown afresh. After "dizzy"
-// there is nothing to carry on with but the results, reload or no reload.
+const KEY = 'breath-controls-test'
+const DIZZY_KEY = 'breath-controls-dizzy'
+
+// After a reload: a round that had finished counts as finished, though the page had
+// not moved on. One cut short is kept, marked, and flown afresh.
 export function loadRun(store = globalThis.localStorage) {
   try {
     const run = JSON.parse(store.getItem(KEY))
-    if (run?.v !== 1 || run.rules !== RULES.version) return null
-    const rounds = run.rounds.map(({ open, ...r }) => (open ? { ...r, endedBy: r.endedBy ?? 'reload' } : r))
-    const dizzy = rounds.some((r) => r.endedBy === 'dizzy')
-    return { ...run, rounds, step: dizzy ? stepsOf(run).length - 1 : run.step }
+    if (run?.v !== 2 || run.rules !== RULES.version) return null
+    const open = run.rounds.find((r) => r.open)
+    if (!open) return run
+    const { open: _, ...record } = open
+    const whole = withRound(run, { ...record, endedBy: record.endedBy ?? 'reload' })
+    if (record.endedBy === null) return { ...whole, size: run.size, c0: run.c0 }
+    if (record.endedBy === 'dizzy' || record.endedBy === 'stop') return endRun(whole, record.endedBy, 'round')
+    return { ...whole, step: run.step + 1 }
   } catch { return null }
 }
 export function saveRun(run, store = globalThis.localStorage) {
@@ -71,4 +81,30 @@ export function saveRun(run, store = globalThis.localStorage) {
 }
 export function clearRun(store = globalThis.localStorage) {
   try { store.removeItem(KEY) } catch { /* nothing was kept */ }
+}
+
+const twoDigits = (list) => list.map((n) => String(n).padStart(2, '0')).join('-')
+export const dateOf = (d) => twoDigits([d.getFullYear(), d.getMonth() + 1, d.getDate()])
+
+// "Dizzy or short of air" closes the test on this device for the rest of the day. The
+// day turns at 04:00, so pressing it just before midnight is not undone at midnight.
+// Clearing the results does not clear it, and a clock set back does not either.
+const gameDay = (now) => dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() - RULES.DAY_TURNS_AT))
+let dizzyHere = null                                   // for a browser that keeps nothing
+export function markDizzy(now = new Date(), store = globalThis.localStorage) {
+  dizzyHere = gameDay(now)
+  try { store.setItem(DIZZY_KEY, dizzyHere) } catch { /* it still holds until the page is closed */ }
+}
+export function isDizzyDay(now = new Date(), store = globalThis.localStorage) {
+  let kept = null
+  try { kept = store.getItem(DIZZY_KEY) } catch { /* nothing was kept */ }
+  const today = gameDay(now)
+  return [kept, dizzyHere].some((day) => day !== null && day >= today)
+}
+// For our own testing: ?reset, and only on this computer's own server.
+export const mayReset = (hostname) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+export function resetAll(store = globalThis.localStorage) {
+  dizzyHere = null
+  clearRun(store)
+  try { store.removeItem(DIZZY_KEY) } catch { /* nothing was kept */ }
 }

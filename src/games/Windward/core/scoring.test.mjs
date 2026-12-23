@@ -78,7 +78,19 @@ test('an own round judges nothing, and reports its pace', () => {
   const r = judgeRound({ kind: 'own' }, kites)
   assert.deepEqual(r.kites.map((x) => [x.success, x.failed]), Array(6).fill([null, []]))
   assert.deepEqual([r.earned, r.marks], [null, []])
-  assert.deepEqual(ownPace(kites), { kites: 5, medianWhole: 3400, underFloor: 4, underOwnMin: 1 })
+  assert.deepEqual(ownPace(kites), { kites: 5, leftOut: 0, medianWhole: 3400, underFloor: 4, underOwnMin: 1 })
+})
+
+test('kites in doubt are left out of the pace and the size', () => {
+  const half = kite(500, 1500, 150, 1500, { flags: { followed: 1 } })
+  const whole = kite(500, 3000, 500, 3000)
+  const kites = [whole, half, whole, half, whole, whole]
+  assert.deepEqual(ownPace(kites), { kites: 4, leftOut: 2, medianWhole: 7000, underFloor: 0, underOwnMin: 0 })
+  assert.deepEqual(preselectSize(kites), { size: 'full', c0: 7000, kites: 3 })
+  for (const flag of ['pauseLost', 'turnUnsure', 'splitBreath', 'reversed', 'followed']) {
+    assert.equal(ownPace([{ ...whole, flags: { [flag]: 1 } }]).leftOut, 1, flag)
+  }
+  assert.equal(ownPace([{ ...whole, flags: { slip: 1 } }]).leftOut, 0)
 })
 
 test('size preselect from kites 2 to 6', () => {

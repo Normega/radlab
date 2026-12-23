@@ -1,5 +1,5 @@
 export { RULES, PARTS, SIZES, RULE_ROWS, planOf, wholeOf } from './rules.js'
-export { INPUT_RULES, readLog } from './input.js'
-export { KINDS, tolFor, relationsOf, fitOf, uncleanBy, earnedAt, canStillEarn, judgeRound, median, ownPace, preselectSize } from './scoring.js'
+export { INPUT_RULES, inDoubt, readLog } from './input.js'
+export { KINDS, tolFor, relationsOf, fitOf, uncleanBy, earnedAt, canStillEarn, judgeRound, median, isOneBreath, leftOut, ownPace, preselectSize } from './scoring.js'
 export { guideSchedule, guideAt } from './guide.js'
 export { LIVE_RULES, isPatterned, createLoad, createRound, replayRound } from './round.js'

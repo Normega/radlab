@@ -1,33 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Button from '../../../components/ui/Button'
 import { createRound, guideAt, guideSchedule, planOf } from '../core'
 import { createPads, timeOf } from './pads'
+import { ExitPanel, Exits } from './Exits'
 import KiteShape from './KiteShape'
-import { CONTROL, DIZZY, PLAY, SAFETY, STOP, roundCard } from './copy'
+import { CONTROL, PLAY, roundCard } from './copy'
 
 const now = () => performance.now()
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const LINGER_MS = 3000   // pads stay up after the sixth kite: a split breath shows itself just after it
-
+const LINGER_MS = 3000   // pads stay up after the sixth kite: what a one-button split leaves behind comes just after it
 const steps = (parts) => Object.fromEntries(Object.entries(parts).map(([p, ms]) => [p, Math.floor(ms / 500) * 500]))
 
-// A button that answers the touch itself. Phones make no click for a second finger
-// while the first is down, so with a thumb on a pad, stop would do nothing.
-// Keys and screen readers still arrive as clicks, with no detail.
-const onTouch = (act) => ({
-  onPointerDown: (e) => { if (e.pointerType !== 'mouse' || e.button === 0) act(e) },
-  onClick: (e) => { if (e.detail === 0) act(e) },
-})
-
 // One round on screen. `load` is the page's allowance; the parent has checked it.
-export default function PlayRound({ control, spec, size, load, onProgress, onDone }) {
+// What a press means is settled in pads.js and core/. Nothing here turns one away.
+export default function PlayRound({ control, spec, size, load, onProgress, onDone, onDizzy }) {
+  const heart = spec.kind === 'heart'
   const [round] = useState(() => createRound({ control, spec, size, load }))
   const [view, setView] = useState(() => round.view(0))
   const [held, setHeld] = useState({})
-  const [pads] = useState(() => createPads(round, (pad, on) => setHeld((h) => ({ ...h, [pad]: on }))))
+  const [pads] = useState(() => {
+    const made = createPads(round, (pad, on) => setHeld((h) => ({ ...h, [pad]: on })))
+    made.setLive(!heart)
+    return made
+  })
   const [still] = useState(calm)                       // the bead steps from part to part, and says the seconds
   const [panel, setPanel] = useState(null)             // null | 'stop' | 'dizzy'
-  const heart = spec.kind === 'heart'
   const plan = spec.kind === 'plan' || heart ? planOf(spec.row, size) : null
   const [watch, setWatch] = useState({ state: heart ? 'before' : 'done', from: null, bead: null })
   const root = useRef(null)
@@ -37,14 +33,16 @@ export default function PlayRound({ control, spec, size, load, onProgress, onDon
     const { log, endedBy, patternedMs } = round.result()
     return { control: round.control, spec: round.spec, size, endedBy, log, patternedMs, by: pads.by() }
   }, [round, pads, size])
-
   const refresh = useCallback(() => setView(round.view(now())), [round])
 
   // ── what the person does ──
-  const begin = useCallback((e) => { round.begin(timeOf(e)); refresh() }, [round, refresh])
+  const begin = useCallback((e) => {
+    if (watch.state === 'before') setWatch({ state: 'running', from: now(), bead: null })
+    else pads.begin(timeOf(e))
+    refresh()
+  }, [pads, refresh, watch.state])
   const press = useCallback((pad, source, kind, e) => { pads.press(pad, source, kind, timeOf(e)); refresh() }, [pads, refresh])
-  const release = useCallback((pad, source, e, how) => { pads.release(pad, source, timeOf(e), how); refresh() }, [pads, refresh])
-  const startWatch = useCallback(() => setWatch({ state: 'running', from: now(), bead: null }), [])
+  const release = useCallback((source, e, how) => { pads.release(source, timeOf(e), how); refresh() }, [pads, refresh])
   // The kite goes first, so a breath cut short by the game is never read as finished.
   const interrupt = useCallback((why) => {
     round.letGo(why, now())
@@ -54,15 +52,16 @@ export default function PlayRound({ control, spec, size, load, onProgress, onDon
     refresh()
     onProgress(record())
   }, [round, pads, refresh, onProgress, record])
-  const dizzy = useCallback(() => {
+  const dizzy = () => {
     round.end('dizzy', now())
     pads.releaseAll(now())
+    onDizzy()
     setPanel('dizzy')
     refresh()
     onProgress(record())
-  }, [round, pads, refresh, onProgress, record])
+  }
   const carryOn = () => { setPanel(null); title.current?.focus({ preventScroll: true }) }
-  const finish = () => { round.end('stop', now()); onDone(record(), 'finish') }
+  const finish = () => { round.end('stop', now()); onDone(record(), 'stop') }
 
   // ── time passes only while something is moving ──
   const moving = view.state === 'kite' || watch.state === 'running'
@@ -84,6 +83,7 @@ export default function PlayRound({ control, spec, size, load, onProgress, onDon
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
   }, [moving, round, heart, spec.row, size])
+  useEffect(() => { pads.setLive(watch.state === 'done') }, [pads, watch.state])
 
   // Keep each kite as it lands, and move on once the round is over.
   useEffect(() => { if (view.used > 0) onProgress(record()) }, [view.used, onProgress, record])
@@ -113,17 +113,16 @@ export default function PlayRound({ control, spec, size, load, onProgress, onDon
       e.preventDefault()
       if (e.repeat) return
       if (pad) press(pad, `key:${e.code}`, 'keys', e)
-      else if (watch.state === 'before') startWatch()
-      else if (watch.state === 'done' && !anyHeld) begin(e)
+      else begin(e)
     }
     const up = (e) => {
-      for (const pad of ['in', 'out', 'one']) release(pad, `key:${e.code}`, e)
+      release(`key:${e.code}`, e)
       if (!panel && !own(e) && padFor(e)) e.preventDefault()
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up) }
-  }, [control, panel, watch.state, anyHeld, begin, press, release, interrupt, startWatch])
+  }, [control, panel, begin, press, release, interrupt])
 
   // ── the phone's own habits: hidden pages, menus, zoom, scroll, a screen that sleeps ──
   useEffect(() => {
@@ -157,42 +156,45 @@ export default function PlayRound({ control, spec, size, load, onProgress, onDon
     }
   }, [])
 
+  const watching = watch.state === 'running'
   const padProps = (pad) => ({
+    type: 'button',
     'data-pad': pad,
     className: `wct-pad${held[pad] ? ' is-held' : ''}`,
     'aria-pressed': !!held[pad],
-    disabled: watch.state !== 'done',
+    'aria-disabled': watch.state !== 'done',
     onPointerDown: (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return
       try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* the press still counts */ }
       press(pad, e.pointerId, e.pointerType, e)
     },
-    onPointerUp: (e) => release(pad, e.pointerId, e),
-    onPointerCancel: (e) => release(pad, e.pointerId, e, { cancelled: true }),
-    onLostPointerCapture: (e) => release(pad, e.pointerId, e, { cancelled: true }),
+    // The pointer stays with the pad it landed on, so ask what is under it now.
+    onPointerMove: (e) => {
+      const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-pad]')?.dataset.pad
+      if (under && pads.slide(e.pointerId, under, timeOf(e))) refresh()
+    },
+    onPointerUp: (e) => release(e.pointerId, e),
+    onPointerCancel: (e) => release(e.pointerId, e, 'cancelled'),
+    onLostPointerCapture: (e) => release(e.pointerId, e, 'cancelled'),
   })
 
-  const waiting = view.state === 'wait'
-  const mayBegin = watch.state === 'done' && !anyHeld && (waiting || view.phase === 'rest' || view.phase === 'pause')
-  const watching = watch.state === 'running'
+  const waiting = view.state === 'wait' || view.phase === 'done'
+  const mayBegin = watch.state === 'done' ? view.beginIs !== null && !anyHeld : !watching
   const card = roundCard(spec, size)
   const hint = view.state === 'over' ? PLAY.hint[view.endedBy] ?? ''
     : watch.state !== 'done' ? PLAY.hint.watchBefore
-      : view.cue ? PLAY.cue[view.cue]
-        : waiting ? (heart && view.used === 0 ? PLAY.hint.watchDone : PLAY.hint.wait)
-          : PLAY.hint[view.phase][control] ?? PLAY.hint[view.phase]
+      : waiting ? (heart && view.used === 0 && !view.phase ? PLAY.hint.watchDone : PLAY.hint.wait)
+        : PLAY.hint[view.phase][control] ?? PLAY.hint[view.phase]
   const last = view.last?.ended === 'flown' ? view.last : null
   const parts = still && view.parts ? steps(view.parts) : view.parts ?? last
   const moved = watching ? watch.bead : view.bead
   const bead = still && moved ? { ...moved, through: 1 } : moved
   const phaseWord = view.state === 'over' ? PLAY.ended : watching ? PLAY.bead(bead?.part ?? 'rest') : view.phase ? PLAY.phase[view.phase] : PLAY.wait
+  const beginWord = watching ? PLAY.watching : watch.state === 'before' ? PLAY.watch : view.beginIs === 'over' ? PLAY.over : PLAY.begin
 
   return (
     <main className="wct-play" ref={root}>
-      <div className="wct-exits">
-        <Button variant="secondary" data-exit className="wct-exit" {...onTouch(() => interrupt('stop'))}>{PLAY.stop}</Button>
-        <Button variant="danger" data-exit className="wct-exit" aria-label={PLAY.dizzyLabel} {...onTouch(dizzy)}>{PLAY.dizzy}</Button>
-      </div>
+      <Exits onStop={() => interrupt('stop')} onDizzy={dizzy} />
       <h1 className="wct-round" ref={title} tabIndex={-1}>
         {card.name} · {CONTROL[control]}
         <span>{PLAY.kite(Math.min(6, view.used + (view.state === 'over' ? 0 : 1)))}</span>
@@ -202,62 +204,31 @@ export default function PlayRound({ control, spec, size, load, onProgress, onDon
         whole={!view.parts || view.phase === 'done'}
         plan={spec.kind === 'plan' || watch.state !== 'done' ? plan : null}
         bead={bead}
-        parked={(spec.kind === 'plan' && waiting) || watch.state === 'before'}
+        parked={(spec.kind === 'plan' && view.state === 'wait') || watch.state === 'before'}
         label={phaseWord}
       />
       <p className="wct-phase">{phaseWord}{still && bead ? ` · ${PLAY.beadLeft(bead.part, bead.left)}` : ''}</p>
-      <p className="wct-hint" role="status">{hint}</p>
-      {watch.state === 'done' ? (
-        <button
-          type="button" data-begin className={`wct-begin${waiting ? ' is-next' : ''}`} aria-disabled={!mayBegin}
-          {...onTouch((e) => { if (mayBegin) begin(e) })}
-        >
-          {view.state === 'kite' ? PLAY.over : PLAY.begin}
-        </button>
-      ) : (
-        <button
-          type="button" data-begin className={`wct-begin${watching ? '' : ' is-next'}`} aria-disabled={watching}
-          {...onTouch(() => { if (!watching) startWatch() })}
-        >
-          {watching ? PLAY.watching : PLAY.watch}
-        </button>
-      )}
+      <p className="wct-hint">{hint}</p>
+      <p className="wct-cue" role="status">{watch.state === 'done' && view.cue ? PLAY.cue[view.cue] : ''}</p>
+      <button
+        type="button" data-begin aria-disabled={!mayBegin}
+        className={`wct-begin${mayBegin && (waiting || watch.state === 'before') ? ' is-next' : ''}`}
+        onPointerDown={(e) => { if (e.pointerType !== 'mouse' || e.button === 0) begin(e) }}
+        onClick={(e) => { if (e.detail === 0) begin(e) }}
+      >
+        {beginWord}
+      </button>
       <div className="wct-pads">
         {control === 'one'
-          ? <button type="button" {...padProps('one')}>{PLAY.one}</button>
+          ? <button {...padProps('one')}>{PLAY.one}</button>
           : (
             <>
-              <button type="button" {...padProps('in')}><span aria-hidden="true">↑</span>{PLAY.in}</button>
-              <button type="button" {...padProps('out')}><span aria-hidden="true">↓</span>{PLAY.out}</button>
+              <button {...padProps('in')}><span aria-hidden="true">↑</span>{PLAY.in}</button>
+              <button {...padProps('out')}><span aria-hidden="true">↓</span>{PLAY.out}</button>
             </>
           )}
       </div>
-      {panel && (
-        <Panel key={panel} title={panel === 'stop' ? STOP.title : DIZZY.title} onClose={panel === 'stop' ? carryOn : () => onDone(record(), 'dizzy')}>
-          {(panel === 'stop' ? [STOP.line, ...SAFETY] : DIZZY.lines).map((l) => <p key={l}>{l}</p>)}
-          <div className="wct-actions">
-            {panel === 'stop' ? (
-              <>
-                <Button variant="danger" onClick={dizzy}>{PLAY.dizzy}</Button>
-                <Button onClick={carryOn}>{STOP.carryOn}</Button>
-                <Button variant="secondary" onClick={finish}>{STOP.finish}</Button>
-              </>
-            ) : <Button onClick={() => onDone(record(), 'dizzy')}>{DIZZY.next}</Button>}
-          </div>
-        </Panel>
-      )}
+      <ExitPanel open={panel} onDizzy={dizzy} onCarryOn={carryOn} onFinish={finish} onResults={() => onDone(record(), 'dizzy')} />
     </main>
-  )
-}
-
-// A browser may close a dialog on a second Esc whatever the page says.
-function Panel({ title, onClose, children }) {
-  const ref = useRef(null)
-  useEffect(() => { ref.current.showModal() }, [])
-  return (
-    <dialog ref={ref} className="ui-modal wct-panel" aria-labelledby="wct-panel-title" onCancel={(e) => e.preventDefault()} onClose={onClose}>
-      <h2 id="wct-panel-title">{title}</h2>
-      {children}
-    </dialog>
   )
 }

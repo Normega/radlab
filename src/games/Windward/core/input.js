@@ -3,9 +3,14 @@
 //
 // THE LOG is one round's array, in time order. t is whole ms on any one clock.
 //   { t, type: 'begin' }
-//   { t, type: 'press' | 'release', pad: 'in' | 'out' | 'one', cancelled?: true }
+//   { t, type: 'press' | 'release', pad: 'in' | 'out' | 'one', how? }
+//     how: 'cancelled' the phone took the touch away · 'slide' the thumb slid from one
+//     pad to the other · 'forced' the game let go for the person (stop, hidden page)
+//   { t, type: 'note', what, pad?, how? }   kept for the record; makes no kite
+//     what: 'second' | 'secondUp' another finger on a pad already held · 'ignored'
 //   { t, type: 'close', why }     the game let the open kite go: unscored
 //   { t, type: 'size', size }     a size change: also lets the open kite go
+// Any of them may carry late: ms, when it reached the page after its time was settled.
 //
 // A KITE is begin -> rest -> in -> pause -> out (W14). It ends when the out-breath
 // is let go; that is settled 300 ms later, or sooner if begin is pressed, because
@@ -19,15 +24,17 @@
 //
 // FLAGS, where the log can show them:
 //   slip         a tap or a short lift that was ignored
-//   pauseLost    the turn from in to out was read as a slip, so two breaths fused
-//   splitBreath  one breath was read as two
-//   turnUnsure   one button: two short gaps, and either could have been the turn
-//   reversed     an out-breath was read as an in-breath, or began the kite
+//   pauseLost    the turn from in to out was read as a slip, so two breaths fused.
+//                Sure on a two-pad log. On a one-button log it means "may have been":
+//                a short lift in the in-breath and a lost turn leave the same presses
+//   turnUnsure   one button: the same doubt about a short lift in the out-breath
+//   splitBreath  two pads: a lift of 300 ms or more in the in-breath
+//   reversed     two pads: the kite began with an out-breath
+//   followed     a press came within 1.5 s of the kite's end, with no begin
 //   unfinished   begin was pressed, or the log ended, before an out-breath
 //   overHeld     a pause or rest past 4 s, or a key held to its limit
-//   noBegin      the next breath started without begin
-//   cancelled    the phone took a touch away; it counts as a release
 //   sidesGuessed a one-button log read by `twoPads`
+// inDoubt() gathers the ones after which a kite's parts may not be one breath.
 //
 // WHAT NO RULE CAN SEE. A log holds presses, not breaths. Pressing late, pressing
 // the wrong pad all the way through, or pressing without breathing at all can look
@@ -90,7 +97,7 @@ function readTwoPads(kite, now) {
   }
 
   const parts = { rest: 0, in: 0, pause: 0, out: 0 }
-  let seenIn = false, seenOut = false, outEnd = null
+  let seenIn = false, seenOut = false, outEnd = null, turnAt = null
   for (const s of segs) {
     const ms = s.t1 - s.t0
     if (s.phase === 'in') {
@@ -101,6 +108,7 @@ function readTwoPads(kite, now) {
     } else if (s.phase === 'out') {
       if (!seenIn) { bump(flags, 'reversed'); parts.rest += ms; continue }
       seenOut = true
+      turnAt ??= s.t0
       parts.out += ms
       outEnd = s.t1
     } else if (!seenIn) parts.rest += ms
@@ -110,7 +118,7 @@ function readTwoPads(kite, now) {
     : active === 'out' && seenIn ? 'out'
       : seenOut ? 'done' : seenIn ? 'pause' : 'rest'
   return {
-    phase, parts, flags, seenIn,
+    phase, parts, flags, seenIn, turnAt,
     outEnd: seenOut && active !== 'out' ? outEnd : null,
     held: active, heldSince: active ? since : null, quietSince: active ? null : since,
   }
@@ -123,16 +131,16 @@ function readTwoPads(kite, now) {
 //   After a shorter hold the turn needs 300 ms, as in W15, so a tap is still a tap.
 //   Blind spots: a finger lifted for 80 ms or more in the middle of an in-breath
 //   splits it. If the real turn is slower than 300 ms the kite ends at the top of the
-//   breath and the out-breath arrives with no kite open (splitBreath). If it is
-//   quicker, the rest of the in-breath joins the out-breath and the kite looks whole;
-//   the log shows only two short gaps (turnUnsure). Also: a turn quicker than
-//   80 ms fuses the breaths; a person who starts by breathing out gets every kite
-//   upside down and nothing in the log shows it.
+//   breath and the out-breath arrives with no kite open (followed). If it is quicker,
+//   the rest of the in-breath joins the out-breath and the kite looks whole
+//   (turnUnsure). A turn quicker than 80 ms fuses the breaths (pauseLost). A turn made
+//   without lifting at all leaves one long hold and no flag. A person who starts by
+//   breathing out gets every kite upside down and nothing in the log shows it.
 // oneButton300 (W15 as written; for replay only): every gap under 300 ms is a slip.
 //   Blind spot: a natural pause of 200 to 300 ms disappears, and in and out fuse.
 //
-// On a two-pad log the pads say which breath each hold was, so what went wrong is
-// known. On a one-button log it is worked out afterwards, from how the kite ended.
+// On a two-pad log the pads say when the breath really turned, so what went wrong is
+// known. On a one-button log it can only be doubted, whatever the kite did next.
 const readOneButton = (turnGap) => (kite, now) => {
   const { slipGap, slipHold, turnHold } = RULES.input
   const down = new Set()
@@ -155,11 +163,12 @@ const readOneButton = (turnGap) => (kite, now) => {
   const lastPad = (h) => h.pads[h.pads.length - 1]
 
   const flags = {}
-  let healed = 0
   let a = null, b = null                               // the in-breath and the out-breath
-  const fuse = (into, h, turning) => {
-    if (turning && known(h) && lastPad(into) !== h.pads[0]) bump(flags, 'pauseLost')
-    else { bump(flags, 'slip'); if (turning && !known(h)) healed++ }
+  // Could this moment inside a hold have been a turn? Only between two real holds.
+  const maybeTurn = (from, at, to) => at - from >= slipHold && to - at >= slipHold
+  const fuse = (into, h, doubt) => {
+    if (!known(h) && into.t1 - into.t0 >= slipHold && end(h) - h.t0 >= slipHold) flags[doubt] = 1
+    else if (!known(h) || lastPad(into) === h.pads[0]) bump(flags, 'slip')
     into.t1 = h.t1
     into.pads = [...into.pads, ...h.pads]
   }
@@ -168,19 +177,23 @@ const readOneButton = (turnGap) => (kite, now) => {
     else if (!b) {
       const gap = h.t0 - a.t1
       const was = a.t1 - a.t0
-      if (gap < slipGap && !(was >= turnHold && gap >= turnGap)) fuse(a, h, true)
+      if (gap < slipGap && !(was >= turnHold && gap >= turnGap)) fuse(a, h, 'pauseLost')
       else if (was < slipHold) { bump(flags, 'slip'); a = h }
       else b = h
-    } else if (h.t0 - b.t1 < slipGap) {
-      const turnToo = !known(h) && h.t0 - b.t1 >= turnGap && b.t1 - b.t0 >= turnHold && b.t0 - a.t1 < slipGap
-      if (turnToo) bump(flags, 'turnUnsure')
-      fuse(b, h, false)
-    } else if (b.t1 - b.t0 < slipHold) { bump(flags, 'slip'); b = h }
+    } else if (h.t0 - b.t1 < slipGap) fuse(b, h, 'turnUnsure')
+    else if (b.t1 - b.t0 < slipHold) { bump(flags, 'slip'); b = h }
   }
   if (a && known(a)) {
-    if (a.pads[0] === 'out') bump(flags, 'reversed')
-    else if (a.pads.includes('out')) flags.pauseLost ??= 1        // pads overlapped: no gap at all
-    if (b && lastPad(a) === 'in' && b.pads[0] === 'in') bump(flags, 'splitBreath')
+    const { turnAt } = readTwoPads(kite, now)
+    if (turnAt !== null && turnAt >= a.t0 && turnAt <= end(a)) flags.pauseLost = 1
+    if (a.pads[0] === 'out') flags.reversed = 1
+    if (b && lastPad(a) === 'in' && b.pads[0] === 'in') flags.splitBreath = 1
+  } else if (a) {
+    // Two thumbs taking turns on the one button: the second lands before the first lifts.
+    for (const n of kite.notes) {
+      if (maybeTurn(a.t0, n.t, end(a))) flags.pauseLost = 1
+      if (b && maybeTurn(b.t0, n.t, end(b))) flags.turnUnsure = 1
+    }
   }
 
   const real = (h) => h && (h.t1 === null || h.t1 - h.t0 >= slipHold)
@@ -194,7 +207,7 @@ const readOneButton = (turnGap) => (kite, now) => {
   }
   const phase = !seenIn ? 'rest' : a.t1 === null ? 'in' : !seenOut ? 'pause' : b.t1 === null ? 'out' : 'done'
   return {
-    phase, parts, flags, seenIn, healed,
+    phase, parts, flags, seenIn,
     outEnd: seenOut && b.t1 !== null ? b.t1 : null,
     held: held ? holds[holds.length - 1].pads.at(-1) : null,
     heldSince: held ? since : null, quietSince: held ? null : since,
@@ -217,6 +230,10 @@ export function readKite(kite, rule, now) {
   return r
 }
 
+// After any of these, a kite's four parts may not be the four parts of one breath.
+export const inDoubt = ({ flags }) =>
+  !!(flags.pauseLost || flags.turnUnsure || flags.splitBreath || flags.reversed || flags.followed)
+
 // ── the reader ──────────────────────────────────────────────────────────────
 // One reducer for live play and for replay, so the two cannot disagree.
 export function createReader(rule, { size = 'full' } = {}) {
@@ -224,23 +241,21 @@ export function createReader(rule, { size = 'full' } = {}) {
   const kites = []
   let open = null
   let stray = null                                     // a hold with no kite open
+  let outside = 0                                      // presses with no kite open
   let sizeNow = size
 
   const finish = (reading, ended, end) => {
-    const { parts, flags, seenIn, outEnd, healed } = reading
+    const { parts, flags, seenIn, outEnd } = reading
     const flown = ended === 'flown'
     const reached = { rest: true, in: seenIn, pause: seenIn && reading.phase !== 'in', out: outEnd !== null || reading.phase === 'out' }
-    if (ended === 'unfinished') {
-      bump(flags, 'unfinished')
-      if (healed) { flags.pauseLost ??= 1; flags.slip -= healed; if (!flags.slip) delete flags.slip }
-    }
+    if (ended === 'unfinished') bump(flags, 'unfinished')
     if (parts.rest > RULES.caps.still || parts.pause > RULES.caps.still || ended === 'held') bump(flags, 'overHeld')
-    bump(flags, 'cancelled', open.presses.filter((e) => e.cancelled).length)
     const kite = { begin: open.begin, end, ms: end - open.first, size: open.size, ended, scored: flown || ended === 'unfinished', flags }
     for (const p of PARTS) kite[p] = reached[p] ? parts[p] : null
     kites.push(kite)
     // A press already under way when the kite ended belongs to what comes next.
     stray = flown && reading.held && reading.heldSince >= outEnd ? { t: reading.heldSince, pad: reading.held } : null
+    if (stray) outside++
     open = null
   }
   // Has the open kite ended by time t? Its out-breath was let go 300 ms ago or more.
@@ -251,15 +266,14 @@ export function createReader(rule, { size = 'full' } = {}) {
   }
   const strayEnds = (t) => {
     const last = kites[kites.length - 1]
-    if (last?.ended === 'flown' && t - stray.t >= RULES.input.slipHold) {
-      const split = stray.pad === 'one' ? last.pause < RULES.input.slipGap : stray.pad === 'out'
-      last.flags[split ? 'splitBreath' : 'noBegin'] ??= 1
-    }
+    const { slipHold, followOn } = RULES.input
+    if (last?.ended === 'flown' && t - stray.t >= slipHold && stray.t - last.end < followOn) last.flags.followed = 1
     stray = null
   }
 
   return {
     kites,
+    get outside() { return outside },
     get open() { return open },
     settle,
     read: (t) => (open ? readKite(open, rule, t) : null),
@@ -268,12 +282,12 @@ export function createReader(rule, { size = 'full' } = {}) {
       if (e.type === 'begin') {
         const r = open && readKite(open, rule, e.t)
         if (r && (r.held || r.phase === 'rest')) {     // a second begin re-times the rest; a held pad wins
-          if (!r.held) { open.begin = e.t; open.presses = [] }
+          if (!r.held) { open.begin = e.t; open.presses = []; open.notes = [] }
           return
         }
         if (r) finish(r, r.outEnd !== null ? 'flown' : 'unfinished', r.outEnd ?? e.t)
         stray = null
-        if (kites.length < RULES.SLOTS_PER_ROUND) open = { begin: e.t, first: e.t, size: sizeNow, presses: [] }
+        if (kites.length < RULES.SLOTS_PER_ROUND) open = { begin: e.t, first: e.t, size: sizeNow, presses: [], notes: [] }
       } else if (e.type === 'close' || e.type === 'size') {
         if (e.type === 'size') sizeNow = e.size
         if (open) {
@@ -283,13 +297,16 @@ export function createReader(rule, { size = 'full' } = {}) {
           else finish(r, e.type === 'size' ? 'size' : e.why, e.t)
         }
         stray = null
+      } else if (e.type === 'note') {
+        if (open && e.what === 'second') open.notes.push(e)
       } else if (open) open.presses.push(e)
-      else if (e.type === 'press') stray ??= { t: e.t, pad: e.pad }
+      else if (e.type === 'press') { outside++; stray ??= { t: e.t, pad: e.pad } }
       else if (stray?.pad === e.pad) strayEnds(e.t)
     },
     // The log is over: a kite still open was never finished under this rule.
     end(t) {
       settle(t)
+      if (stray) strayEnds(t)
       if (!open) return
       const r = readKite(open, rule, t)
       finish(r, r.outEnd !== null ? 'flown' : 'unfinished', r.outEnd ?? t)
@@ -297,9 +314,10 @@ export function createReader(rule, { size = 'full' } = {}) {
   }
 }
 
+// -> { kites, outside }   outside: presses made while no kite was open
 export function readLog(log, rule, { size, ended = true } = {}) {
   const reader = createReader(rule, { size })
   for (const e of log) reader.push(e)
   if (ended && log.length) reader.end(log[log.length - 1].t)
-  return reader.kites
+  return { kites: reader.kites, outside: reader.outside }
 }
