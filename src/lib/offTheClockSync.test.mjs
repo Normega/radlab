@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const html = readFileSync(new URL('../../public/prototypes/off-the-clock.html', import.meta.url), 'utf8')
+const html = readFileSync(new URL('../../public/prototypes/off-the-clock.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const rules = html.match(/\/\*SYNC-START[\s\S]*?SYNC-END\*\//)[0]
 const SYNC = new Function(`${rules};return SYNC`)()
 const close = (a, b, ms, why) => assert.ok(Math.abs(a - b) * 1000 <= ms, `${why}: ${((a - b) * 1000).toFixed(1)} ms off`)
@@ -60,9 +60,9 @@ test('a move is heard with its impact, or as soon as the device allows', () => {
   close(SYNC.heard(10, 10, 0.05), 10.05, 0.001, 'late only by the device delay')
 })
 
-const four = readFileSync(new URL('../../public/prototypes/off-the-clock-four-counts.html', import.meta.url), 'utf8')
-const light = readFileSync(new URL('../../public/prototypes/off-the-clock-last-light.html', import.meta.url), 'utf8')
-const paint = readFileSync(new URL('../../public/prototypes/off-the-clock-pulse-and-paint.html', import.meta.url), 'utf8')
+const four = readFileSync(new URL('../../public/prototypes/off-the-clock-four-counts.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const light = readFileSync(new URL('../../public/prototypes/off-the-clock-last-light.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const paint = readFileSync(new URL('../../public/prototypes/off-the-clock-pulse-and-paint.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const IMPACT_SIXTEENTH = `  // When a press takes effect: at once if it is on a sixteenth (or up to 35 ms after), otherwise on the next sixteenth\n  impact:(press,beat,six)=>{const n=Math.floor((press-beat)/six+1e-6),late=press-beat-n*six;return late<=.035?press:beat+(n+1)*six},`
 const IMPACT_NOW = `  // When a press takes effect: the moment you touch, so the note plays when you hit it, like an instrument\n  impact:press=>press,`
 const VERSIONS = [
@@ -151,7 +151,7 @@ test('pulse and paint: the order of the pads picks the move, and pads pressed to
 })
 
 // Near and Far: loops you make, aimed at an area. Its rules are its own; its timing rules are the shared ones
-const nearFar = readFileSync(new URL('../../public/prototypes/off-the-clock-near-and-far.html', import.meta.url), 'utf8')
+const nearFar = readFileSync(new URL('../../public/prototypes/off-the-clock-near-and-far.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const loops = () => new Function(`${nearFar.match(/\/\*SIM-START[\s\S]*?SIM-END\*\//)[0]};return { Sim }`)().Sim
 const COURAGE = 0, HUMOUR = 1, NEAR = 2
 const project = (kind, block) => ({ kind, area: 'near', hp: 9, max: 9, block, learn: 0, charge: -99, landed: 0, held: 0 })
