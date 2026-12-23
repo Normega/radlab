@@ -90,28 +90,28 @@ export async function advanceSchedule(participantId, studyId, completedScheduleI
 /**
  * issueLink(scheduleRowId)
  *
- * Expires any existing active participant_links for this participant + study.
- * Creates a new participant_links row.
- * Updates participant_schedule status to 'link_sent' and back-fills link_id
- * (the admin schedule table joins links via participant_links!link_id, so
- * without the back-fill an issued link is invisible and unrevocable in the UI).
- * Returns the new link token.
+ * The admin schedule table's "Issue link". The link itself is made in the
+ * database by admin_session_link(), which asks the hard gate first (CLAUDE.md
+ * "Hard gates") and raises, making nothing, when the session is closed. Only
+ * then are the participant's other links in this study closed, so a refusal
+ * never costs them the one they were using. Returns the link token.
  */
 export async function issueLink(scheduleRowId) {
+  const { data: made, error: linkErr } = await supabase
+    .rpc('admin_session_link', { p_schedule_id: scheduleRowId })
+  if (linkErr) throw linkErr
+
   const { data: schedRow, error: schedErr } = await supabase
     .from('participant_schedule')
-    .select('participant_id, study_id, study_sessions(link_expires_hours)')
+    .select('participant_id, study_id')
     .eq('id', scheduleRowId)
     .single()
   if (schedErr) throw schedErr
 
-  const expiresHours = schedRow.study_sessions?.link_expires_hours ?? 48
-  const expiresAt = new Date(Date.now() + expiresHours * 60 * 60 * 1000).toISOString()
-
-  // Close any live link for this participant in this study. 'expired' rather
-  // than 'revoked' because the link being closed is a session the participant
-  // missed, not something a human cancelled — matches _shared/issueLink.ts.
-  await supabase
+  // 'expired' rather than 'revoked': the session being closed is one the
+  // participant missed, not one a person cancelled. Parallel links are left
+  // alone. Both match _shared/issueLink.ts.
+  const { error: closeErr } = await supabase
     .from('participant_links')
     .update({
       status:       'expired',
@@ -121,23 +121,9 @@ export async function issueLink(scheduleRowId) {
     .eq('participant_id', schedRow.participant_id)
     .eq('study_id', schedRow.study_id)
     .eq('status', 'active')
+    .eq('parallel', false)
+    .neq('schedule_id', scheduleRowId)
+  if (closeErr) throw new Error(`The link was made, but an earlier one is still open: ${closeErr.message}`)
 
-  const { data: link, error: linkErr } = await supabase
-    .from('participant_links')
-    .insert({
-      schedule_id:    scheduleRowId,
-      participant_id: schedRow.participant_id,
-      study_id:       schedRow.study_id,
-      expires_at:     expiresAt,
-    })
-    .select('id, token')
-    .single()
-  if (linkErr) throw linkErr
-
-  await supabase
-    .from('participant_schedule')
-    .update({ status: 'link_sent', link_id: link.id })
-    .eq('id', scheduleRowId)
-
-  return link.token
+  return made.token
 }

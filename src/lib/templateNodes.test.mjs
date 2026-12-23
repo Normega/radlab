@@ -11,6 +11,7 @@
 // So the point of these checks is less "does the mapper work" than "can the
 // two lists drift apart again".
 
+import { readdirSync, readFileSync } from 'node:fs'
 import { NODE_REF_COLUMNS, NODE_BEHAVIOUR_COLUMNS, CLONE_NODE_SELECT, cloneNodeRows, nodeBehaviour } from './templateNodes.js'
 
 let pass = 0, fail = 0
@@ -99,6 +100,18 @@ for (const col of NODE_BEHAVIOUR_COLUMNS) {
   check('debrief_form_id survives the clone', c.debrief_form_id === 'form-retest')
   check('unset behaviour is null, not absent', a.shuffle_group === null && a.debrief_form_id === null && b.show_if === null)
   check('nodeBehaviour of nothing is all null', NODE_BEHAVIOUR_COLUMNS.every(col => nodeBehaviour(undefined)[col] === null))
+}
+
+// The Session Builder saves through save_session_template() (20261223), which
+// names every column itself: one added above and not there would be lost on save.
+{
+  const dir = new URL('../../supabase/migrations/', import.meta.url)
+  const defs = readdirSync(dir).filter(f => f.endsWith('.sql')).sort()
+    .map(f => readFileSync(new URL(f, dir), 'utf8')).filter(q => /FUNCTION public\.save_session_template/.test(q))
+  const insert = defs.at(-1)?.match(/INSERT INTO session_template_nodes\s*\(([^)]*)\)/)?.[1] ?? ''
+  for (const col of [...NODE_REF_COLUMNS, ...NODE_BEHAVIOUR_COLUMNS]) {
+    check(`save_session_template keeps ${col}`, insert.split(',').map(c => c.trim()).includes(col))
+  }
 }
 
 console.log(`templateNodes: ${pass} passed, ${fail} failed`)
