@@ -387,41 +387,25 @@ export default function SessionBuilder() {
   const save = useMutation({
     mutationFn: async () => {
       if (!label.trim()) throw new Error('Label is required.')
-      const buildNodes = (tmplId) =>
-        sequence.map((item, i) => ({
-          session_template_id: tmplId,
-          order_index:         i,
-          activity_id:         item.activity_id    ?? null,
-          questionnaire_id:    item.questionnaire_id ?? null,
-          module_id:           item.module_id      ?? null,
-          label:               item.label,
+      // One database transaction (save_session_template, 20261223): participants
+      // open these steps live, so the list is replaced whole or not at all. It
+      // used to be a delete and an insert, and a failure between them left the
+      // template empty.
+      const { data, error: saveErr } = await supabase.rpc('save_session_template', {
+        p_id:          isNew ? null : id,
+        p_label:       label,
+        p_description: description,
+        p_folder:      folder,
+        p_nodes:       sequence.map(item => ({
+          activity_id:      item.activity_id      ?? null,
+          questionnaire_id: item.questionnaire_id ?? null,
+          module_id:        item.module_id        ?? null,
+          label:            item.label,
           ...nodeBehaviour(item),
-        }))
-
-      if (isNew) {
-        const { data: tmpl, error: te } = await supabase
-          .from('session_templates')
-          .insert({ label: label.trim(), description: description.trim() || null, folder: folder.trim() || null })
-          .select('id').single()
-        if (te) throw te
-        if (sequence.length) {
-          const { error: ne } = await supabase.from('session_template_nodes').insert(buildNodes(tmpl.id))
-          if (ne) throw ne
-        }
-        return tmpl.id
-      } else {
-        const { error: ue } = await supabase
-          .from('session_templates')
-          .update({ label: label.trim(), description: description.trim() || null, folder: folder.trim() || null })
-          .eq('id', id)
-        if (ue) throw ue
-        await supabase.from('session_template_nodes').delete().eq('session_template_id', id)
-        if (sequence.length) {
-          const { error: ne } = await supabase.from('session_template_nodes').insert(buildNodes(id))
-          if (ne) throw ne
-        }
-        return id
-      }
+        })),
+      })
+      if (saveErr) throw saveErr
+      return data
     },
     onSuccess: (newId) => {
       qc.invalidateQueries({ queryKey: ['session-templates'] })

@@ -12,6 +12,16 @@ import { useScrollToTopOn } from '../../lib/scrollToTop'
 
 const PHASE = { LOADING: 'LOADING', CONSENT: 'CONSENT', RUNNING: 'RUNNING', SAVING: 'SAVING', COMPLETE: 'COMPLETE' }
 
+// Why the hard gate is closed, for the RA. Reasons: schedule_row_block_reason().
+const CLOSED_REASON = {
+  study_inactive:  'This study is switched off.',
+  withdrawn:       'This participant has withdrawn from the study.',
+  screened_out:    'This participant did not pass screening. Grant a retake first if they should screen again.',
+  no_consent:      'This participant has not consented yet. Start with their first session.',
+  enrollment_full: 'The study has reached its enrolment cap.',
+  gate_incomplete: 'An earlier session has to be completed first.',
+}
+
 // Uploaded questionnaires are referenced via questionnaire_id and have no
 // activities row. StepDispatcher keys off activity.category/subcategory, so
 // synthesize an activity-shaped object from the questionnaire for those nodes.
@@ -95,21 +105,40 @@ export default function StudySessionRunner() {
   })
 
   // Find the participant_schedule row for this session (for completion tracking)
-  const { data: scheduleRow } = useQuery({
-    queryKey: ['sched-row', enrollmentId, studySessionId],
+  // together with the hard gate's answer for it (CLAUDE.md "Hard gates"). Without
+  // a row there is nothing to mark complete, so the runner says so at the start
+  // instead of showing "complete" at the end with nothing recorded.
+  const { data: slot, isLoading: slotLoading, error: slotError } = useQuery({
+    queryKey: ['sched-row', enrollmentId, studySessionId, isSimMode],
     enabled: !!enrollment?.profile_id && !!studySessionId,
+    // Asked once, before the session starts. A refetch part-way (the window
+    // regaining focus) must not replace the step a participant is on.
+    staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data: rows, error } = await supabase
         .from('participant_schedule')
-        .select('id, status')
+        .select('id, status, completed_at')
         .eq('participant_id', enrollment.profile_id)
         .eq('study_session_id', studySessionId)
-        .maybeSingle()
-      return data
+        .order('scheduled_date', { ascending: true })
+      if (error) throw error
+      const row = (rows ?? []).find(r => !r.completed_at) ?? rows?.[0] ?? null
+      if (!row || isSimMode) return { row, block: null }
+      const { data: block, error: gateErr } = await supabase.rpc('admin_session_block', { p_schedule_id: row.id })
+      if (gateErr) throw gateErr
+      return { row, block }
     },
   })
+  const scheduleRow = slot?.row ?? null
 
-  const isLoading = enrollLoading || nodesLoading
+  const isLoading = enrollLoading || nodesLoading || slotLoading
+
+  // Fails closed: a check that could not run does not open the session.
+  const closedMessage = isSimMode || isLoading ? null
+    : slotError && !slot ? `This session could not be checked, so it was not opened: ${slotError.message}`
+    : !scheduleRow       ? 'This session is not on this participant’s schedule, so nothing could be marked complete. Go back to the study and start it from there.'
+    : slot.block         ? (CLOSED_REASON[slot.block] ?? `This session is closed (${slot.block}).`)
+    : null
 
   // In-lab participants consent here, on the lab computer, before step 1.
   // EnrollmentPanel leaves consent_date null for a study with a consent form.
@@ -230,6 +259,16 @@ export default function StudySessionRunner() {
       {(isLoading || phase === PHASE.LOADING) ? (
         <div data-scroll-root style={S.fullScreen}>
           <p style={S.loadingText}>Loading session…</p>
+        </div>
+      ) : closedMessage && currentStep === 0 && phase !== PHASE.COMPLETE ? (
+        <div data-scroll-root style={S.fullScreen}>
+          <div style={S.completeBox}>
+            <h1 style={S.completeTitle}>Session not opened</h1>
+            <p style={S.completeBody}>{closedMessage}</p>
+            <button style={S.btnPrimary} onClick={() => navigate(`/admin/studies/${studyId}`)}>
+              Return to study
+            </button>
+          </div>
         </div>
       ) : phase === PHASE.CONSENT ? (
         <div data-scroll-root style={S.fullScreen}>
