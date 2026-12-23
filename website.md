@@ -2899,6 +2899,16 @@ Part B (stage R): after Part A, 48 rating trials in 6 blocks, each with the dete
 - **Previews:** `/admin/tasks/preview/bcat_threshold_ab_pool` (lab), `/dev/bcat-threshold?step=bcat_threshold_ab_pool`
   (`npm run dev` only), with `&arm=breath|vision_hold`, `&demo=1`, `&start_order=…`.
 
+## 21i. Windward: the breath-shape game, milestone 0 (`src/games/Windward/`, 2026-12-23 →)
+
+Working name; the shown title is undecided, the code keeps `windward`. The lab's first full game built inside the app from the start (Norm, 2026-12-23), after the prototypes in §29b.
+
+- **`core/`** is plain JavaScript with no page, network or React: raw presses in, kites of rest / in / pause / out, scoring, the bead's schedule, the safety caps and a seeded synthetic breather. All thresholds are in `rules.js` (`windward-1`); the interface is in `core/README.md`.
+- **`controlsTest/`** is the milestone 0 page at **`/dev/windward-controls`** (lazy, unlisted, no sign-in). It compares two breath pads with one button on a phone. `?quick=1` is the short run; `?order=ab` or `ba` fixes which comes first. **It makes no network calls and writes to no table:** a run lives on the device, and results leave only by "copy results".
+- **Why it exists.** With one button, the 300 ms slip rule (W15) fuses an in-breath and an out-breath whose pause is shorter than 300 ms, and natural pauses are 200 to 300 ms (W10). The result picks the control for the whole game.
+- **No testers are recruited** until the ethics office has ruled on the milestones.
+- **Tests:** `core/*.test.mjs` and `controlsTest/*.test.mjs` run in CI, including one that plays the same presses through both controls and compares every summary row. `controlsTest/playthrough.mjs` is a manual run in a muted headless Chrome.
+
 ## 22. Additional Games (documentation pending)
 
 Built and routed but not yet documented here. Each needs a full section on paradigm, flow, and schema.
