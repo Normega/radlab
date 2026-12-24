@@ -31,7 +31,8 @@ export const TRAITS = {
   spread: 0.08,        // sd of in and out, as a share of the part
   spreadStill: 60,     // sd of rest and pause, ms
   always: {},          // parts they breathe their own way whatever is asked, e.g. { pause: 200 }
-  skill: null,         // null: follow the plan and see. 0 to 1: that share of kites is meant to succeed
+  skill: null,         // null: follow the plan and see. 0 to 1: that share of kites is meant to
+                       // succeed. Or a function of the round's spec that gives either
   tap: 0,              // chance a kite has a stray 60 to 200 ms tap in its rest
   lift: 0, liftMs: [40, 200], // chance the finger lifts mid in-breath, and for how long
   forgetTurn: 0,       // chance they never let go between in and out
@@ -42,21 +43,28 @@ export const TRAITS = {
   dizzy: 0,            // chance of "dizzy or short of air" in a kite
   smaller: 0,          // chance they ask for a smaller kite between kites
   wait: [600, 4000],   // easy breathing before begin, ms
+  listens: 0.9,        // chance a question on a passage is answered right
 }
 
 // Level 1 rows are breathed as the plan of the same name; these two have none.
 const RECIPE = {
   slow: 'even', matched: 'even',
 }
+// A plan's own ratio sits exactly on level 1's line, so someone meant to succeed goes past it.
+const PAST_THE_LINE = {
+  longTail: { rest: 500, in: 2500, pause: 500, out: 4500 },
+  tallTop: { rest: 500, in: 4500, pause: 500, out: 2500 },
+}
 
 export function createBreather(seed, traits = {}) {
   const me = { ...TRAITS, ...traits }
   const rng = seeded(seed)
 
-  function aim(spec, size) {
-    const from = spec.kind === 'own' ? me.own : planOf(RECIPE[spec.row] ?? spec.row, size)
-    const parts = { ...from, ...me.always }
-    if (me.skill === null) {
+  function aim(spec, size, plan) {
+    const from = spec.kind === 'own' ? me.own : plan ?? planOf(RECIPE[spec.row] ?? spec.row, size)
+    const skill = typeof me.skill === 'function' ? me.skill(spec) : me.skill
+    const parts = { ...(skill !== null && spec.kind === 'rule' && PAST_THE_LINE[spec.row]) || from, ...me.always }
+    if (skill === null) {
       for (const p of PARTS) {
         const sd = p === 'in' || p === 'out' ? me.spread * parts[p] : me.spreadStill
         parts[p] = Math.max(p === 'in' || p === 'out' ? 200 : 0, parts[p] + sd * rng.normal())
@@ -64,7 +72,7 @@ export function createBreather(seed, traits = {}) {
     } else {
       // Inside every tolerance or well outside it, so skill is the success rate.
       for (const p of PARTS) parts[p] += rng.between(-40, 40)
-      if (!rng.chance(me.skill)) parts.in = RULES.clean.breathMax + tolFor(6000) + rng.between(100, 900)
+      if (spec.kind !== 'own' && !rng.chance(skill)) parts.in = RULES.clean.breathMax + tolFor(6000) + rng.between(100, 900)
     }
     return Object.fromEntries(PARTS.map((p) => [p, Math.round(parts[p])]))
   }
@@ -83,9 +91,12 @@ export function createBreather(seed, traits = {}) {
     const still = (ms) => go(rng.chance(me.wander) ? rng.between(ms, 30000) : ms)
 
     const kite = () => {
-      const size = round.view(t).size
+      const { state, size, toAnswer } = round.view(t)
+      if (state === 'call') { round.call(1 + Math.floor(rng.next() * 6), t); return }
+      if (state === 'ask') { round.answer(toAnswer[0], rng.chance(me.listens), t); return }
       if (rng.chance(me.smaller) && size !== 'small') round.setSize(size === 'full' ? 'medium' : 'small', t)
-      const parts = aim(round.spec, round.view(t).size)
+      const now = round.view(t)
+      const parts = aim(round.spec, now.size, now.plan)
       round.begin(t)
       const cut = rng.chance(me.dizzy) ? 'dizzy' : rng.chance(me.stop) ? 'stop' : rng.chance(me.hide) ? 'hidden' : null
       const cutAt = cut ? t + rng.between(0, wholeOf(parts)) : Infinity

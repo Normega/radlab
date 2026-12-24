@@ -41,6 +41,10 @@ export const RULES = deepFreeze({
 
   SLOTS_PER_ROUND: 6,      // any kite that closes uses one, scored or not (R4)
   window: { last: 5, need: 4 },
+  // The nine breaths and their flights: a floor under the whole breath, and how many
+  // in a row under it end the round (draft 8 §8a).
+  cell: { wholeMin: 3500, quickRun: 3 },
+  callMin: 4,              // a call from 1 to 6 says "it fit" from here up (R85)
   BREAK_S: 20,
   DAY_TURNS_AT: 4,         // o'clock, local time
 

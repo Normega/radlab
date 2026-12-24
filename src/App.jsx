@@ -87,6 +87,8 @@ const PacerOpenerDemo = lazy(() => import('./games/BreathBelt/PacerOpenerDemo'))
 const BreathLab        = lazy(() => import('./games/shared/breath/BreathLab'))
 const MicBreathLab     = lazy(() => import('./games/shared/breath/MicBreathLab'))
 const WindwardControls = lazy(() => import('./games/Windward/controlsTest/ControlsTest'))
+const WindwardLab = lazy(() => import('./games/Windward/lab/Lab'))
+const WindwardLook = lazy(() => import('./games/Windward/look/Look'))
 const Kite             = lazy(() => import('./games/Kite/Kite'))
 
 const VideoTest = lazy(() => import('./pages/dev/VideoTest'))
@@ -751,6 +753,9 @@ export default function App() {
           <Route path="/dev/mic-breath" element={<MicBreathLab />} />
           {/* Windward M0: two breath pads against one button, on phones. Unlisted, no sign-in; saves nothing off the device */}
           <Route path="/dev/windward-controls" element={<WindwardControls />} />
+          {/* Windward workshop pages. Unlisted, no sign-in; nothing leaves the device */}
+          <Route path="/dev/windward-lab" element={<WindwardLab />} />
+          <Route path="/dev/windward-look" element={<WindwardLook />} />
           {/* Kite (né Free Breathing) graduated to the catalog (2026-09-04) — old dev URL forwards */}
           <Route path="/dev/free-breath" element={<Navigate to="/games/kite" replace />} />
 

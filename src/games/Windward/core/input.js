@@ -10,6 +10,8 @@
 //     what: 'second' | 'secondUp' another finger on a pad already held · 'ignored'
 //   { t, type: 'close', why }     the game let the open kite go: unscored
 //   { t, type: 'size', size }     a size change: also lets the open kite go
+//   { t, type: 'call', slot, value }            hidden rounds: how close it felt, 1 to 6
+//   { t, type: 'answer', slot, right, choice? } listening rounds. slot: a kite's, or 'round'
 // Any of them may carry late: ms, when it reached the page after its time was settled.
 //
 // A KITE is begin -> rest -> in -> pause -> out (W14). It ends when the out-breath
@@ -236,9 +238,10 @@ export const inDoubt = ({ flags }) =>
 
 // ── the reader ──────────────────────────────────────────────────────────────
 // One reducer for live play and for replay, so the two cannot disagree.
-export function createReader(rule, { size = 'full' } = {}) {
+// before: kites flown earlier in the same round, when it goes on after a reload.
+export function createReader(rule, { size = 'full', slots = RULES.SLOTS_PER_ROUND, before = [] } = {}) {
   if (!readers[rule]) throw new Error(`windward: no input rule ${rule}`)
-  const kites = []
+  const kites = [...before]
   let open = null
   let stray = null                                     // a hold with no kite open
   let outside = 0                                      // presses with no kite open
@@ -267,7 +270,7 @@ export function createReader(rule, { size = 'full' } = {}) {
   const strayEnds = (t) => {
     const last = kites[kites.length - 1]
     const { slipHold, followOn } = RULES.input
-    if (last?.ended === 'flown' && t - stray.t >= slipHold && stray.t - last.end < followOn) last.flags.followed = 1
+    if (kites.length > before.length && last.ended === 'flown' && t - stray.t >= slipHold && stray.t - last.end < followOn) last.flags.followed = 1
     stray = null
   }
 
@@ -287,7 +290,7 @@ export function createReader(rule, { size = 'full' } = {}) {
         }
         if (r) finish(r, r.outEnd !== null ? 'flown' : 'unfinished', r.outEnd ?? e.t)
         stray = null
-        if (kites.length < RULES.SLOTS_PER_ROUND) open = { begin: e.t, first: e.t, size: sizeNow, presses: [], notes: [] }
+        if (kites.length < slots) open = { begin: e.t, first: e.t, size: sizeNow, presses: [], notes: [] }
       } else if (e.type === 'close' || e.type === 'size') {
         if (e.type === 'size') sizeNow = e.size
         if (open) {
@@ -299,6 +302,8 @@ export function createReader(rule, { size = 'full' } = {}) {
         stray = null
       } else if (e.type === 'note') {
         if (open && e.what === 'second') open.notes.push(e)
+      } else if (e.type === 'call' || e.type === 'answer') {
+        // about a kite, not part of one: scoring reads these
       } else if (open) open.presses.push(e)
       else if (e.type === 'press') { outside++; stray ??= { t: e.t, pad: e.pad } }
       else if (stray?.pad === e.pad) strayEnds(e.t)
@@ -315,8 +320,8 @@ export function createReader(rule, { size = 'full' } = {}) {
 }
 
 // -> { kites, outside }   outside: presses made while no kite was open
-export function readLog(log, rule, { size, ended = true } = {}) {
-  const reader = createReader(rule, { size })
+export function readLog(log, rule, { size, slots, before, ended = true } = {}) {
+  const reader = createReader(rule, { size, slots, before })
   for (const e of log) reader.push(e)
   if (ended && log.length) reader.end(log[log.length - 1].t)
   return { kites: reader.kites, outside: reader.outside }

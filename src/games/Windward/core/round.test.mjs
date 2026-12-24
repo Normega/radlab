@@ -66,7 +66,7 @@ test('begin starts over only in the rest; anywhere else it does nothing and is w
 test('W15 is never a live rule, and a round has to exist', () => {
   assert.throws(() => createRound({ spec: own, control: 'oneButton300' }))
   assert.throws(() => createRound({ spec: { kind: 'rule', row: 'own' } }))
-  assert.throws(() => createRound({ spec: { kind: 'hidden', row: 'even' } }))
+  assert.throws(() => createRound({ spec: { kind: 'nothing', row: 'even' } }))
 })
 
 test('the result does not depend on how often advance is called', () => {

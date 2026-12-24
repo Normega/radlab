@@ -1,11 +1,22 @@
 // Did a kite succeed, and did a round? Pure functions over the kites input.js makes.
 //
 // A ROUND SPEC says what a round asks for:
-//   { kind: 'own' }           no plan and no rule: breathe as you like
-//   { kind: 'rule', row }     a level 1 shape at your own pace (RULE_ROWS)
-//   { kind: 'plan', row }     a plan, with the bead (the names in RULES.plans)
-//   { kind: 'heart', row }    a plan from memory: no bead once the round begins
-// The size in use is carried by each kite. More kinds (RULES_OPEN_PLAY.md R1) come later.
+//   { kind: 'own' }                no plan and no rule: breathe as you like
+//   { kind: 'rule', row }          a level 1 shape at your own pace (RULE_ROWS)
+//   { kind: 'plan', row }          a plan, with the bead (the names in RULES.plans)
+//   { kind: 'wind', plans }        a plan for each of the six kites, with the bead
+//   { kind: 'guided', row }        as plan, and it can never be earned
+//   { kind: 'hidden', row|plans }  as plan or wind, the kite out of sight until it is called
+//   { kind: 'heart', row }         a plan from memory: no bead once the round begins
+//   { kind: 'lastflight', row }    from memory and out of sight
+//   { kind: 'cell', cell, plan }   one of the nine breaths: its own four numbers, no size
+//   { kind: 'flight', cell, plan, rounds }  the same breath, never earned; one round or two
+//   { kind: 'through', row|plans }  as hidden, with a voice playing (level 4)
+//   { kind: 'listen', row|plans, programme, gated }   and questions afterwards (level 5):
+//       'frames' one on each kite's passage, 'serial' one on the round, which holds the
+//       round back when it is gated
+// plans holds names, at the size in use, or four numbers each. slots: a round of another
+// length (the first session's single kite). The size in use is carried by each kite.
 
 import { RULES, PARTS, SIZES, RULE_ROWS, planOf, wholeOf } from './rules.js'
 import { inDoubt } from './input.js'
@@ -17,17 +28,45 @@ export const tolFor = (target) =>
 export const isLonger = (a, b) => a >= RULES.longer.ratio * b && a - b >= RULES.longer.gap
 export const isEqual = (a, b) => Math.abs(a - b) <= tolFor(Math.max(a, b))
 
-export const KINDS = {
-  own: { patterned: false, bead: false },
-  rule: { patterned: true, bead: false },
-  plan: { patterned: true, bead: true },
-  heart: { patterned: true, bead: false },
-}
-// The plan a round follows at this size, or null. Throws on a spec that makes no sense.
-export function planFor(spec, size) {
+// ghost: when the plan's outline may be seen. watch: the bead runs the plan once first.
+// hidden: the kite waits for a call. floor: kites under RULES.cell.wholeMin never count.
+const kind = (more) => Object.freeze({
+  patterned: true, bead: true, ghost: 'always', watch: false, hidden: false, earns: true, sized: true, floor: false, asks: false, ...more,
+})
+export const KINDS = Object.freeze({
+  own: kind({ patterned: false, bead: false, ghost: 'never', earns: false }),
+  rule: kind({ bead: false, ghost: 'never' }),
+  plan: kind(),
+  wind: kind(),
+  guided: kind({ earns: false }),
+  hidden: kind({ hidden: true }),
+  heart: kind({ bead: false, ghost: 'after', watch: true }),
+  lastflight: kind({ bead: false, ghost: 'after', watch: true, hidden: true }),
+  cell: kind({ sized: false, floor: true }),
+  flight: kind({ sized: false, floor: true, earns: false }),
+  through: kind({ hidden: true }),
+  listen: kind({ hidden: true, asks: true }),
+})
+
+export const slotsOf = (spec) => spec.slots ?? RULES.SLOTS_PER_ROUND * (spec.rounds ?? 1)
+
+// The name of the plan a kite in this slot flies, or null.
+export const rowFor = (spec, slot = 0) => spec.plans?.[slot] ?? spec.row ?? spec.cell ?? null
+
+// The plan for a slot (0 is the first) at this size, or null. Throws on a spec that
+// makes no sense.
+export function planFor(spec, size, slot = 0) {
   if (!KINDS[spec.kind]) throw new Error(`windward: no round kind ${spec.kind}`)
-  if (spec.kind === 'rule' && !RULE_ROWS.includes(spec.row)) throw new Error(`windward: no rule ${spec.row}`)
-  return spec.kind === 'plan' || spec.kind === 'heart' ? planOf(spec.row, size) : null
+  if (spec.kind === 'own') return null
+  if (spec.kind === 'rule') {
+    if (!RULE_ROWS.includes(spec.row)) throw new Error(`windward: no rule ${spec.row}`)
+    return null
+  }
+  if (spec.rounds > 1 && spec.kind !== 'flight') throw new Error(`windward: a ${spec.kind} round is flown alone`)
+  if (spec.plan) return spec.plan
+  if (spec.plans && spec.plans.length < slotsOf(spec)) throw new Error(`windward: a ${spec.kind} round needs a plan for every kite`)
+  const plan = spec.plans ? spec.plans[Math.min(slot, spec.plans.length - 1)] : spec.row
+  return typeof plan === 'object' && plan ? plan : planOf(plan, size)
 }
 
 const isFinished = (kite) => kite.ended === 'flown'
@@ -78,6 +117,18 @@ export function fitOf(kite, plan) {
   return { fit: !fast && off.length === 0, fast, off: fast ? [...off, 'fast'] : off, err }
 }
 
+// Following one of the nine breaths (draft 8 §8a): it fits, it has the plan's shape and
+// not another's, and it is not too short to count.
+export function followOf(kite, plan) {
+  const fit = fitOf(kite, plan)
+  if (!isFinished(kite)) return fit
+  const even = isEqual(kite.in, kite.out)
+  const shaped = plan.in === plan.out ? even : !even && (kite.out > kite.in) === (plan.out > plan.in)
+  const short = isShort(kite)
+  return { ...fit, fit: fit.fit && shaped && !short, off: [...fit.off, ...(shaped ? [] : ['shape']), ...(short ? ['short'] : [])] }
+}
+export const isShort = (kite) => isFinished(kite) && wholeOf(kite) < RULES.cell.wholeMin
+
 // 4 of the last 5, inside one round. Returns the place of the kite that earned it,
 // or -1. Once earned it stays earned, so later kites cannot undo it.
 export function earnedAt(marks) {
@@ -98,23 +149,36 @@ export function canStillEarn(marks, left) {
 //              round it is always null: there is nothing to meet or miss
 //   failed     why not: part names for a plan, clean limits or 'shape' for a rule
 //   relations  every level 1 relation, and clean
+//   held       listening rounds: it fits, and the answer to its question is to come
 // marks is the window: scored kites since the round began or the size last changed.
-// earned is null for an own round (RULES_OPEN_PLAY.md N3 is not answered).
-export function judgeRound(spec, kites) {
+// hopes is the same with every held kite taken as a success. earned is null for a round
+// that cannot earn: own, guided, flight. earnedSlot is the kite that did it, from 0.
+// heldSlot is the kite that did it if the answers still to come are right (L21).
+// answers: { [slot]: { right }, round: { right } }, for listening rounds.
+export function judgeRound(spec, kites, answers = {}) {
   let before = null
   let size = kites[0]?.size
   let marks = []
-  let earned = false
-  const judged = kites.map((kite) => {
-    if (kite.size !== size) { size = kite.size; marks = [] }
+  let hopes = []
+  let earnedSlot = null
+  let heldSlot = null
+  const { floor, asks, earns } = KINDS[spec.kind]
+  const each = asks && spec.programme !== 'serial'     // a question for every kite
+  const judged = kites.map((kite, slot) => {
+    if (kite.size !== size) { size = kite.size; marks = []; hopes = [] }
     const relations = relationsOf(kite, before)
-    const plan = planFor(spec, kite.size)
+    const plan = planFor(spec, kite.size, slot)
     let success = null
+    let held = false
     let failed = []
     if (plan) {
-      const fit = fitOf(kite, plan)
+      const fit = floor ? followOf(kite, plan) : fitOf(kite, plan)
       success = fit.fit
       failed = fit.off
+      if (each && success) {
+        if (!answers[slot]) { success = null; held = kite.scored }
+        else if (!answers[slot].right) { success = false; failed = ['answer'] }
+      }
     } else if (spec.kind === 'rule') {
       success = relations[spec.row]
       failed = uncleanBy(kite)
@@ -122,13 +186,37 @@ export function judgeRound(spec, kites) {
     }
     if (!kite.scored) success = null
     if (isFinished(kite)) before = kite
-    if (success !== null) {
-      marks.push(success)
-      earned ||= earnedAt(marks) >= 0
-    }
-    return { ...kite, success, failed: success === true ? [] : failed, relations }
+    if (success !== null) marks.push(success)
+    if (success !== null || held) hopes.push(success !== false)
+    if (success !== null && earns && earnedSlot === null && earnedAt(marks) >= 0) earnedSlot = slot
+    if (earns && heldSlot === null && earnedAt(hopes) >= 0) heldSlot = slot
+    return { ...kite, success, failed: success === true ? [] : failed, relations, ...(held && { held }) }
   })
-  return { kites: judged, marks, earned: spec.kind === 'own' ? null : earned }
+  if (spec.gated && !answers.round?.right) {
+    earnedSlot = null
+    if (answers.round) heldSlot = null
+  }
+  if (earnedSlot !== null) heldSlot = null
+  return { kites: judged, marks, hopes, earned: earns ? earnedSlot !== null : null, earnedSlot, heldSlot }
+}
+
+// What each slot of the round shows (R68), from judged kites: 'yes' | 'no' | 'dash' for
+// one closed unscored | 'held' | 'first' for the matched set's first kite, which sets the
+// shape | null for one not flown. In an own round a finished kite is 'yes'.
+export function slotMarks(spec, judged) {
+  const of = (k) => !k ? null : !k.scored ? 'dash' : k.held ? 'held' : k.success !== null ? (k.success ? 'yes' : 'no')
+    : spec.kind === 'own' ? 'yes' : 'first'
+  return Array.from({ length: slotsOf(spec) }, (_, n) => of(judged[n]))
+}
+
+// R85: how many calls agreed with the kite, out of the scored kites that were called.
+// null for a round with no calls.
+export function callsOf(spec, judged) {
+  if (!KINDS[spec.kind].hidden) return null
+  const called = judged.map((k, slot) => ({ k, slot })).filter(({ k }) => k.scored && k.call)
+  const fits = (k) => k.success === true || !!k.held || k.failed[0] === 'answer'
+  const slots = called.filter(({ k }) => (k.call >= RULES.callMin) === fits(k)).map(({ slot }) => slot)
+  return { matched: slots.length, of: called.length, slots }
 }
 
 export const median = (list) => {
