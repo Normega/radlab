@@ -9,6 +9,8 @@
 // stores external_id outside external_identities (see _shared/externalIdentity.ts).
 // Returns:   { token } | { error } | { error, exclusion: { can_email } } (409, see findExclusionConflict)
 //            | { error, code: 'already_completed' } (409: every session done; the join page shows a thank-you)
+//            | { error, code: 'link_emailed', email_hint } (409: a multi-day SONA participant came back on a
+//              browser we don't know; `reentry_keys` in the request is how a known one says so. _shared/sonaReentry.ts)
 //
 // With action: 'send_exclusion_withdraw_link' and the same three fields, emails
 // the withdrawal link for the study that blocked the join instead.
@@ -26,6 +28,7 @@ import { hashClientIp } from '../_shared/clientIp.ts'
 import { issueLink } from '../_shared/issueLink.ts'
 import { enterSingleShotStudy, ALREADY_COMPLETED } from '../_shared/singleShotEntry.ts'
 import { accountForJoin, enrollForJoin } from '../_shared/joinRace.ts'
+import { answerWithLink, presentedKeys } from '../_shared/sonaReentry.ts'
 import { getOrCreateUnsubscribeToken } from '../_shared/unsubscribeToken.ts'
 import { resolveParticipantEmail } from '../_shared/participantEmail.ts'
 import { renderExclusionWithdrawEmail } from '../_shared/exclusionWithdrawEmail.ts'
@@ -162,7 +165,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
   try {
-    const { study_id, external_id: platformId, source, prolific_study_id, prolific_session_id, action, test } =
+    const { study_id, external_id: platformId, source, prolific_study_id, prolific_session_id, action, test, reentry_keys } =
       await req.json()
     // Reassigned to a surrogate for separate-identity studies (1a), so that
     // nothing below can write the platform id anywhere. Trimmed first
@@ -317,6 +320,32 @@ Deno.serve(async (req) => {
       return json({ status: 'sent' })
     }
 
+    // Every answer that would hand over a session link goes through this. For a
+    // multi-day SONA participant with an address on file it returns the link only
+    // to a browser we know, and otherwise emails it (_shared/sonaReentry.ts).
+    const linkAnswer = async (participantId: string, token: string) => {
+      const answer = await answerWithLink(admin, {
+        studyId: study_id,
+        participantId,
+        token,
+        hasDesignGraph: !!study.design_graph,
+        keys: presentedKeys(reentry_keys),
+        callerHash: ipHash,
+        siteUrl: Deno.env.get('SITE_URL') ?? 'https://radlab.zone',
+        supportEmail: RESEARCH_REPLY_TO,
+        send: async (mail) => {
+          const resend = new Resend(Deno.env.get('RESEND_API_KEY')!)
+          const { error } = await resend.emails.send({
+            from: Deno.env.get('FROM_EMAIL') ?? 'RADlab <research@radlab.zone>',
+            replyTo: RESEARCH_REPLY_TO,
+            ...mail,
+          })
+          return { error: error?.message ?? null }
+        },
+      })
+      return json(answer.body, answer.status)
+    }
+
     // 2. Check for an existing enrollment to support re-entry.
     const { data: existing } = await admin
       .from('study_enrollments')
@@ -350,7 +379,7 @@ Deno.serve(async (req) => {
         .limit(1)
         .maybeSingle()
 
-      if (activeLink) return json({ token: activeLink.token })
+      if (activeLink) return await linkAnswer(participantId, activeLink.token)
 
       // Existing enrollment but link expired — fall through to create a new link.
     } else {
@@ -517,7 +546,7 @@ Deno.serve(async (req) => {
           .limit(1)
           .maybeSingle()
 
-        if (activeLink) return json({ token: activeLink.token })
+        if (activeLink) return await linkAnswer(participantId, activeLink.token)
 
         // A late starter: signed up, never completed a session, and let the
         // entry session's link lapse. Nothing will ever email them -- the
@@ -572,7 +601,7 @@ Deno.serve(async (req) => {
             studyId: study_id,
             linkExpiresHours: entrySession?.link_expires_hours ?? 72,
           })
-          return json({ token: link.token })
+          return await linkAnswer(participantId, link.token)
         }
 
         return json(
@@ -615,7 +644,7 @@ Deno.serve(async (req) => {
         return json({ error: 'Failed to issue a session link.' }, 500)
       }
 
-      return json({ token: link.token })
+      return await linkAnswer(participantId, link.token)
     }
 
     // 6a. Single-shot studies (no design_graph: in_person / online_single),

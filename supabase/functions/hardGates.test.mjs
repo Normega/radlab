@@ -94,6 +94,20 @@ for (const name of readdirSync(fnDir, { withFileTypes: true })) {
   check('study-signup-verify asks the gate for a scheduled study', src.includes('gateShut(admin, unlocked.id)'))
   check('study-signup-verify fails closed', src.includes('return !!error || !!reason'))
 }
+// 1g. auto-enroll emails a returning multi-day SONA participant their link from
+//     _shared/sonaReentry.ts, outside the index.ts scan above.
+{
+  const src = read('supabase/functions/_shared/sonaReentry.ts')
+  const gate = src.indexOf("rpc('schedule_row_block_reason'")
+  const built = src.search(/\/s\/\$\{/)
+  check('sonaReentry asks the gate before building the emailed link', gate !== -1 && built !== -1 && gate < built,
+    `gate at ${gate}, link at ${built}`)
+  check('sonaReentry fails closed on a gate error or a block reason',
+    /if \(gateErr\) \{[\s\S]{0,150}return couldNotSend/.test(src) && src.indexOf('if (blockReason)') < built)
+  const enroll = read('supabase/functions/auto-enroll/index.ts')
+  check('auto-enroll hands back a link only through sonaReentry or the single-shot path',
+    !/return json\(\{ token:/.test(enroll) && (enroll.match(/return await linkAnswer\(/g) ?? []).length === 4)
+}
 // 1f. A test send carries a real link, so it asks the gate like any other.
 {
   const src = read('supabase/functions/send_message/index.ts')
