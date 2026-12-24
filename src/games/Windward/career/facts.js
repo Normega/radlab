@@ -3,15 +3,26 @@
 // them by derive(). Two devices that hold the same facts agree.
 //
 // Makers take a stamp first: fact.begun(stamp(), { ... }).
+//
+// A device may meet a type that only a newer version knows. Because it might be about safety,
+// it closes planned rounds for the day it was written. A new type that is not about safety
+// says so with `safe: true`.
+
+import { RULES } from '../core/index.js'
+import { LIMITS } from './limits.js'
 
 // A stamp gives a new fact its id, time and zone. now, tz and newId are functions, because
-// nothing in here reads a clock. latest: the state's `latest`, so that a clock set back
-// cannot put a new fact before the old ones.
+// nothing in here reads a clock. latest: the newest fact's `at`, so that a clock set back a
+// little cannot put a new fact before the old ones. One more than a day ahead was written
+// under a wrong clock (F2): it is not followed, and the stamp says so with `past`.
 export function createStamp({ now, tz, newId, latest = () => 0 }) {
   let last = 0
   return () => {
-    last = Math.max(Math.round(now()), latest() + 1, last + 1)
-    return { id: newId(), at: last, tz: tz() }
+    const at = Math.round(now())
+    const near = (t) => (t > at + LIMITS.WRONG_CLOCK_S * 1000 ? 0 : t + 1)
+    last = Math.max(at, near(latest()), near(last))
+    const wrong = near(latest()) === 0
+    return { id: newId(), at: last, tz: tz(), ...(wrong && { past: latest() }) }
   }
 }
 
@@ -24,15 +35,17 @@ const make = (type, body = (b) => b) => (stamp, data = {}) => ({ ...stamp, type,
 export const fact = Object.freeze({
   // A round. `step` is what nextStep(), roundFor() or flightFor() gave.
   begun: make('begun', ({ round, step, spec = step.spec, size = step.size, control }) => ({
-    round, key: step.key, spec, size, control, script: step.script, nine: step.nine, which: step.which,
+    round, key: step.key, spec, size, control, rules: RULES.version, script: step.script, nine: step.nine, which: step.which,
   })),
   kite: make('kite', ({ round, slot, kite, voice }) => ({ round, slot, kite: bare(kite), voice })),
+  // Patterned breathing that no kite covers, in ms: whatever round.time().outside has grown by.
+  time: make('time', ({ round, ms }) => ({ round, ms: Math.round(ms) })),
   call: make('call', ({ round, slot, value }) => ({ round, slot, value })),
   answer: make('answer', ({ round, slot, question, choice, right }) => ({ round, slot, question, choice, right })),
   // kites: round.kites. A press just after a kite can put it in doubt once it is stored.
-  ended: make('ended', ({ round, how, kites = [], log }) => {
+  ended: make('ended', ({ round, how, kites = [] }) => {
     const followed = kites.flatMap((k, slot) => (k.flags?.followed ? [slot] : []))
-    return { round, how, followed: followed.length ? followed : undefined, log }
+    return { round, how, followed: followed.length ? followed : undefined }
   }),
   dizzy: make('dizzy', ({ round = null }) => ({ round })),
   // line: 'calm' (tense to relaxed) | 'energy' (drowsy to alert). when: 'before' | 'after'.
@@ -53,4 +66,27 @@ export const fact = Object.freeze({
   seen: make('seen', ({ what }) => ({ what })),
   setting: make('setting', ({ name, value }) => ({ name, value })), // voice, captions, dial, reminder
   account: make('account', () => ({})),
+  // F2: write it when state.clock says so. Any fact stamped after a wrong clock does the same;
+  // this one makes sure there is one.
+  clock: make('clock', ({ from, past }) => ({ from, past })),
 })
+
+// F7. The note a page keeps while someone is breathing, outside the facts:
+//   { round, slot, size, at, kind: 'kite' | 'run', run }   at: when it began, on the store's clock
+// run: ms of a way in before the kite that is not yet a `time` fact. On the next start this
+// makes the facts the page did not live to write. Clear the note once they are added.
+export function factsFromAir(stamp, note, state) {
+  const r = note && state.rounds.find((x) => x.id === note.round)
+  const s = stamp()
+  if (!r || !Number.isFinite(note.at) || note.at > s.at || r.ended) return []
+  const most = LIMITS.AIR_MAX_S * 1000
+  const ms = Math.min(most, s.at - note.at)
+  const at = note.at + ms
+  const inKite = note.kind !== 'run'
+  if (inKite && (note.slot !== r.kites.length || r.kites.length >= r.need)) return []     // it was written after all
+  const run = inKite ? (note.run > 0 ? Math.min(most, note.run) : 0) : ms
+  const out = run && r.patterned ? [fact.time({ ...s, at }, { round: note.round, ms: run })] : []
+  if (!inKite) return out
+  const kite = { begin: 0, end: ms, ms, ended: 'gone', scored: false, size: note.size ?? r.size, flags: {} }
+  return [...out, fact.kite({ ...(out.length ? stamp() : s), at }, { round: note.round, slot: note.slot, kite })]
+}

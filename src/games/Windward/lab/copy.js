@@ -2,6 +2,7 @@
 // does, and nothing about how a kite went.
 
 import { RULES } from '../core/index.js'
+import { say } from '../words/index.js'
 
 const s = (ms) => (ms === null || ms === undefined ? '–' : (Math.round(ms / 100) / 10).toFixed(1))
 export const secs = s
@@ -14,6 +15,8 @@ export const SAFETY = [
   'these are common signs of breathing more air than your body needs.',
   'if you feel short of air or uneasy, stop and breathe normally.',
 ]
+// The game's own notice, read from words/ so that the two cannot differ.
+export const WHO = [say('safe.who'), say('safe.where')]
 export const INTRO = {
   what: 'each breath draws a kite with four parts: rest, in, pause, out. here are five ways to tell the game where your breath is.',
   how: 'try as many as you like, about three minutes each. fly six kites of your own, then six to a plan. answer two questions. at the end, put the ways in order.',
@@ -96,7 +99,18 @@ export const PLAY = {
     belly: 'breathe normally.',
   },
   bead: (part, left) => `bead: ${part}${left === null ? '' : ` ${Math.ceil(left / 1000)}`}`,
+  // shown after two goes in a row that made no kite
+  howTo: {
+    begin: 'a kite needs all of it: press begin as an out-breath ends, then hold “breathe in”, then hold “breathe out”.',
+    flow: 'a kite needs both pads: let go of “breathe out”, then hold “breathe in”, then hold “breathe out”.',
+    thumb: 'a kite needs both ways: slide down to join, then up as you breathe in, then down as you breathe out.',
+    touches: 'a kite needs three touches: the bottom pad, then the top pad, then the bottom pad.',
+    belly: 'it felt no whole breath. lie still, or press “teach it over”.',
+  },
   cue: {
+    slowDown: say('cue.slowDown'),
+    air: say('cue.air'),
+    airSmall: say('cue.airSmall'),
     breatheOut: 'breathe out whenever you’re ready.',
     breatheIn: 'breathe in whenever you’re ready.',
     letGo: 'let go whenever you’re ready.',
@@ -128,7 +142,7 @@ export const STOP = {
 export const DIZZY = {
   title: 'rest here until it passes.',
   lines: [
-    SAFETY[0], SAFETY[1],
+    ...SAFETY, say('dizzy.emergency'),
     'if you felt short of air, your own pace is enough.',
     'if it hasn’t passed in 10 minutes, ask someone for help.',
     'that’s enough for today. on this device the lab is closed until tomorrow.',

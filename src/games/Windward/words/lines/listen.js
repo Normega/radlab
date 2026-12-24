@@ -14,9 +14,7 @@ export default [
   ['relay.card4', 'body', 'sign', 'six kites behind the sheet, as in level 3, while a voice talks. the plan is the only thing to follow.'],
 
   // --- the voice and the words
-  ['relay.voice.choose', 'caption', 'op', "two voices on this set. pick the one you'd sooner listen to."],
-  ['relay.voice.hear1', 'button', 'ui', 'hear voice one'],
-  ['relay.voice.hear2', 'button', 'ui', 'hear voice two'],
+  ['relay.voice.choose', 'caption', 'op', "two voices on this set. press one to hear it, and keep whichever."],
   ['relay.voice.one', 'button', 'ui', 'voice one'],
   ['relay.voice.two', 'button', 'ui', 'voice two'],
   ['relay.voice.note', 'label', 'sign', 'the voice is changed in your profile, any time.'],

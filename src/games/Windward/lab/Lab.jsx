@@ -9,7 +9,7 @@ import { DizzyPanel, Exits, StopPanel } from './Exits'
 import Play from './Play'
 import { ROUNDS_A_DAY, openDay } from './day'
 import { clearRun, loadRun, move, newRun, newTry, orderOf, recordOf, saveRun, textOf } from './run'
-import { ASK, BLOCKED, CLOSED, END, HOW, INTRO, KEYS, MEASURED, PICK, RANK, ROUND, SAFETY, STOP, TITLE, secs } from './copy'
+import { ASK, BLOCKED, CLOSED, END, HOW, INTRO, KEYS, MEASURED, PICK, RANK, ROUND, SAFETY, STOP, TITLE, WHO, secs } from './copy'
 import './lab.css'
 
 const EVEN = { kind: 'plan', row: 'even' }
@@ -30,7 +30,7 @@ export default function Lab() {
   const clear = () => { clearRun(); setRun(newRun()) }
   const onDizzy = useCallback(() => { day.markDizzy(); load.endForDizzy() }, [day, load])
 
-  // A planned round counts from its first kite, and is followed by a break.
+  // A planned round counts from its first press. Every round is followed by a break.
   const planned = at.spec?.kind === 'plan'
   const counted = useRef(false)
   const onBegun = useCallback(() => {
@@ -39,7 +39,7 @@ export default function Lab() {
     day.save({ rounds: day.rounds + 1 })
   }, [planned, day])
   const keepDay = useCallback(() => {
-    if (counted.current) day.save({ patternedMs: load.patternedMs, restUntil: Date.now() + RULES.BREAK_S * 1000 })
+    day.save({ patternedMs: load.patternedMs, restUntil: Date.now() + RULES.BREAK_S * 1000 })
   }, [day, load])
   const onDone = useCallback((result, view) => {
     keepDay()
@@ -88,7 +88,7 @@ export default function Lab() {
         <Screen title={TITLE}>
           <p>{INTRO.what}</p>
           <p>{INTRO.how}</p>
-          <div className="wwl-card">{lines(SAFETY)}</div>
+          <div className="wwl-card">{lines([...SAFETY, ...WHO])}</div>
           <p>{INTRO.seat} {INTRO.privacy}</p>
           <div className="wwl-actions">
             <Button onClick={() => go('pick')}>{tried.length ? INTRO.carryOn : INTRO.start}</Button>

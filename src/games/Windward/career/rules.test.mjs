@@ -2,14 +2,14 @@
 // round, the offers, the nine breaths, the relay hut.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createBook, kite } from './testkit.js'
+import { createBook, kite, kitesFor } from './testkit.js'
 import { nextStep, mayBegin, roundFor, flightFor, answersTo, finishStep, readyFor, questionStep, loadFor } from './next.js'
 import { homeView, listView, chartView, recapView, profileView, logBook } from './views.js'
-import { breakLeft } from './derive.js'
-import { cellOrder, CELLS } from './nine.js'
+import { breakLeft, restLeft, nextDay, derive } from './derive.js'
+import { cellOrder, paceSaid, cellPlan, CELLS } from './nine.js'
 import { drawSix } from './wind.js'
 import { rankOf } from './limits.js'
-import { createStamp, fact } from './facts.js'
+import { createStamp, fact, factsFromAir } from './facts.js'
 import { createRound } from '../core/index.js'
 
 const say = (book, choice, more) => { for (const { type, ...body } of answersTo(book.next(), choice, more)) book.add(type, body); return book }
@@ -31,30 +31,41 @@ test('the first session, step by step', () => {
 })
 
 test('the meeting says only what is true', () => {
-  const said = (kites, end) => createBook().add('script', { step: 'F1' }).round('1.own', kites, { end }).next().said
+  const said = (kites, end) => createBook().add('script', { step: 'F1' }).round('1.own', kites, { end }).wait(end ? 86400 : 0).next().said
   assert.deepEqual(said(Array(6).fill(kite(500, 2000, 500, 3000))), { whole: 6000, longest: 'out', alike: true })
   assert.equal(said(Array(6).fill(kite(500, 2500, 500, 2500))).longest, null)
   assert.equal(said([kite(500, 2000, 500, 3000), kite(500, 5000, 500, 3000), kite(500, 2000, 500, 3000), kite(500, 2000, 500, 3000)], 'dizzy').alike, false)
   assert.equal(said([kite(500, 2000, 500, 3000)], 'dizzy'), null)
 })
 
-test('R16: dizzy in the first round: the meeting, the closing, and the rest another day', () => {
+test('S4: dizzy in the first round ends the first session; the meeting and the rest are another day', () => {
   const book = createBook().add('script', { step: 'F1' }).round('1.own', 'SSU', { end: 'dizzy' })
+  for (const wait of [0, 599, 1, 3600]) {
+    book.wait(wait)
+    assert.deepEqual([book.next().type, book.next().why, finishStep(book.state()).type], ['free', 'dizzy', 'home'])
+  }
+  book.wait(86400)
   assert.deepEqual([book.next().type, book.next().size], ['meeting', 'medium'])
   say(book, 'begin')
-  assert.equal(book.next().type, 'closing')
-  say(book, 'done')
-  assert.deepEqual([book.next().type, book.next().why], ['free', 'dizzy'])
-  book.wait(86400)
   assert.equal(book.next().script, 'F4')
   book.round(book.next()).round(book.next())
   assert.equal(book.next().type, 'lastKite')           // no guided round after a dizzy press
   say(book, 'skip')
+  assert.deepEqual([book.next().type, book.next().account], ['closing', true])
+  say(book, 'done')
   assert.deepEqual([book.next().key, book.next().skip], ['1.own', false])   // still to earn
+})
+test('S4: dizzy later in the first session: no closing and no account question that day', () => {
+  const book = createBook().met().round('1.even', 'SU', { end: 'dizzy' })
+  assert.deepEqual([book.next().type, finishStep(book.state()).type], ['free', 'home'])
+  book.wait(86400)
+  assert.equal(book.next().key, '1.slow')
 })
 test('R16: dizzy before a single kite: the first round starts afresh', () => {
   const book = createBook().add('script', { step: 'F1' }).round('1.own', 'U', { end: 'dizzy' })
-  assert.deepEqual([book.next().key, book.next().script], ['1.own', 'F2'])
+  assert.equal(book.next().step, null)
+  assert.deepEqual([book.wait(600).next().step.key, book.next().step.script], ['1.own', 'F2'])
+  assert.deepEqual([book.wait(86400).next().key, book.next().script], ['1.own', 'F2'])
 })
 test('R16: a round ended early in the script is done, and earned later', () => {
   const book = createBook().met().round('1.even', 'SM', { end: 'stop' })
@@ -73,7 +84,7 @@ test('R11: back within 30 minutes the round goes on; later, or on another day, i
   assert.equal(round.view(0).used, 3)
   assert.notEqual(cut(1801).next().type, 'resume')
   assert.equal(cut(1801).state().rounds.at(-1).endedBy, 'left')
-  assert.notEqual(cut(600, '2027-03-10T03:55:00Z').next().type, 'resume')
+  assert.equal(cut(600, '2027-03-10T03:55:00Z').next().type, 'resume')     // F1: 04:00 has not opened a new day
   const other = cut(60).round('2.longTail')            // something else was begun: the first is over
   assert.deepEqual([other.state().open, other.state().day.sixUsed], [null, 2])
 })
@@ -203,8 +214,11 @@ test('R45: a quicker round waits for another round or ten minutes, and 04:00 doe
   book.round(flightFor(book.state(), 'lively'))
   assert.equal(flightFor(book.at('2027-03-10T04:01:00Z').state(), 'lively').swap, 'quickerGap')
   assert.equal(flightFor(book.wait(600).state(), 'lively').swap, null)
-  book.round(flightFor(book.state(), 'lively')).round('2.even')
-  assert.equal(flightFor(book.state(), 'lively').swap, null)
+  const other = createBook().upTo('level3').add('pass', { list: 0 })
+  CELLS.forEach((cell) => other.add('aside', { cell }))
+  other.add('seen', { what: 'picks.1' }).add('pick', { which: 'lively', cell: 'even.quicker' }).at(NOON)
+  other.round(flightFor(other.state(), 'lively')).round('2.even')
+  assert.equal(flightFor(other.state(), 'lively').swap, null)
   book.round(flightFor(book.state(), 'lively')).wait(3600)
   assert.equal(flightFor(book.state(), 'lively').swap, 'quickerTwo')
 })
@@ -218,11 +232,11 @@ test('R46: a third flight uses one of the six, and none is offered when they are
   for (let n = 0; n < 5; n++) book.round('2.even')
   assert.equal(mayBegin(book.state(), flightFor(book.state(), 'calm')), 'flights')
 })
-test('R50: 20 s after a round with a plan, none after an own round', () => {
+test('R50, S10: 20 s after any round, own rounds too', () => {
   const book = createBook().upTo('level2').at(NOON).round('2.even')
   assert.equal(breakLeft(book.state()), 20000)
   assert.equal(breakLeft(book.wait(12).state()), 8000)
-  assert.equal(breakLeft(book.wait(10).round('1.own').state()), 0)
+  assert.equal(breakLeft(book.wait(10).round('1.own').state()), 20000)
 })
 test('R57: the daily round is begun once, and adds one at most', () => {
   const book = createBook().upTo('level3').at(NOON).round('day.wind', 'SM', { end: 'stop' })
@@ -321,4 +335,351 @@ test('L5: the hut has one closing scene, and closes nothing', () => {
   say(book, 'done')
   assert.equal(mayBegin(book.state(), roundFor(book.state(), '5.tallTop')), null)
   assert.notEqual(nextStep(book.state()).type, 'relayed')
+})
+
+// ── the safety changes (S) and the rule fixes (F) of 23 December ────────────
+
+const six = (state) => mayBegin(state, roundFor(state, '2.even'))
+test('S3: ten minutes after a dizzy press nothing may begin, on any path', () => {
+  const book = createBook().upTo('ended').add('pass', { list: 0 }).at(NOON)
+  CELLS.forEach((cell) => book.add('aside', { cell }))
+  book.add('seen', { what: 'picks.1' }).add('pick', { which: 'calm', cell: 'even.slower' })
+  for (const press of [() => book.round('1.own', 'SU', { end: 'dizzy' }), () => book.add('dizzy', { round: null })]) {
+    press()
+    for (const wait of [0, 300, 299]) {
+      book.wait(wait)
+      const s = book.state()
+      for (const step of [roundFor(s, '1.own'), roundFor(s, '2.even'), roundFor(s, 'day.wind'), flightFor(s, 'calm'), { kind: 'own' }, { kind: 'own', slots: 1 }]) assert.equal(mayBegin(s, step), 'resting')
+      assert.equal(listView(s, 1).rows[0].blocked, 'resting')
+      assert.deepEqual([nextStep(s).type, nextStep(s).step, nextStep(s).restUntil > s.now, homeView(s).resting > 0, homeView(s).closed], ['free', null, true, true, 'dizzy'])
+      assert.throws(() => createRound({ spec: { kind: 'own' }, load: loadFor(s) }))
+    }
+    book.wait(2)
+    const s = book.state()
+    assert.deepEqual([restLeft(s), mayBegin(s, roundFor(s, '1.own')), nextStep(s).step.key, six(s)], [0, null, '1.own', 'dizzy'])
+    assert.ok(createRound({ spec: { kind: 'own' }, load: loadFor(s) }))
+  }
+})
+test('S3: the ten minutes hold across 04:00, a new zone and a clock set back', () => {
+  const book = createBook().upTo('level2').at('2027-03-10T03:58:00Z').add('dizzy')
+  assert.equal(mayBegin(book.wait(300).state(), { kind: 'own' }), 'resting')
+  assert.equal(mayBegin(book.zone('Asia/Tokyo').state(), { kind: 'own' }), 'resting')
+  assert.equal(mayBegin(book.wait(-7200).state(), { kind: 'own' }), 'resting')
+  assert.ok(restLeft(book.state()) <= 600000)
+})
+test('S5, F11: an own round needs four finished kites and 3 s a breath, and says which was missing', () => {
+  const own = (kites) => {
+    const book = createBook().add('script', { step: 'F1' }).round('1.own', kites)
+    const s = book.state()
+    return [s.rows['1.own'].earned, s.explore.count, recapView(s, book.last).own.why, s.script.F2]
+  }
+  const lost = kite(500, 1000, 0, 0, { ended: 'stop', scored: false })
+  const of = (whole, flags = {}) => kite(300, (whole - 600) / 2, 300, (whole - 600) / 2, { flags })
+  assert.deepEqual(own(Array(6).fill(of(3000))), [true, 1, null, true])
+  assert.deepEqual(own(Array(6).fill(of(2990))), [false, 0, 'fast', true])
+  assert.deepEqual(own([lost, lost, lost, of(5000), of(5000), of(5000)]), [false, 0, 'few', true])
+  assert.deepEqual(own([lost, lost, of(5000), of(5000), of(5000), of(5000)]), [true, 1, null, true])
+  assert.deepEqual(own(Array(6).fill(of(5000, { splitBreath: 1 }))), [true, 1, null, true])
+  // The next own round says why, until the kite is earned.
+  const book = createBook().met({ whole: 2800 }).round('1.even').round('1.slow').round('guided').add('script', { step: 'F7' }).add('script', { step: 'F8' }).add('fly')
+  assert.deepEqual([book.next().key, book.next().why, book.next().skip], ['1.own', 'fast', false])
+  assert.equal(book.round('1.own').add('fly').next().why, undefined)
+})
+test('S9: a slow kite over 15 s earns nothing now; one stored under the old rules stands', () => {
+  const long = Array(6).fill(kite(1000, 7000, 1000, 7000))
+  const book = createBook().met().round('1.slow', long)
+  assert.equal(book.state().rows['1.slow'].earned, false)
+  const old = book.facts.map(({ rules: _, ...f }) => f)
+  assert.equal(derive(old, { now: book.now, tz: 'UTC' }).rows['1.slow'].earned, true)
+  assert.equal(old.length, book.facts.length)
+})
+test('S12: a card says "a little quicker" only when that is so, and "middle" when the limits moved the pace', () => {
+  const said = (own) => { const n = Math.min(7300, Math.max(5000, own)); return ['quicker', 'yours'].map((p) => { const s = paceSaid(`even.${p}`, { own, n }); return p === 'quicker' ? s.little : s.name }) }
+  assert.deepEqual(said(6000), [true, 'yours'])
+  assert.deepEqual(said(4000), [false, 'middle'])      // a 4.0 s bead is no quicker than a 4.0 s breath
+  assert.deepEqual(said(4500), [true, 'middle'])
+  assert.deepEqual(said(8200), [true, 'middle'])
+  assert.deepEqual(said(9000), [false, 'middle'])      // over 30% quicker
+  const book = createBook().upTo('level3').add('pass', { list: 6 }).add('fly')
+  book.round(book.next(), Array(6).fill(kite(500, 4000, 500, 5000)))
+  const step = [book.next(), book.round(book.next()).next()].find((x) => x.spec.cell.endsWith('quicker'))
+  assert.deepEqual([step.said.own, step.said.little], [10000, false])
+  assert.equal(chartView(book.state()).cells.find((c) => c.pace === 'yours').said.name, 'middle')
+})
+
+test('F1: changing the zone, with a round of any kind in it, opens no day', () => {
+  for (const dizzy of [false, true]) {
+    const book = createBook({ tz: 'America/Toronto' }).upTo('level2').at('2027-06-05T01:00:00Z', 'America/Toronto')
+    if (dizzy) book.round('2.even', 'SS', { end: 'dizzy' }).wait(601)
+    else for (let n = 0; n < 6; n++) book.round('2.even')
+    const { date } = book.state().day
+    for (const zone of ['Asia/Tokyo', 'Pacific/Kiritimati', 'Europe/London', 'Asia/Tokyo']) {
+      book.zone(zone).wait(60).round('1.own').wait(60)
+      assert.deepEqual([book.state().day.date, six(book.state())], [date, dizzy ? 'dizzy' : 'six'], zone)
+    }
+  }
+})
+test('F1: the hour the next day opens, never told too soon', () => {
+  const book = createBook().upTo('level2').at('2027-03-09T20:00:00Z').round('2.even')
+  assert.deepEqual([nextDay(book.state()).hour, new Date(nextDay(book.state()).at).toISOString()], [4, '2027-03-10T04:00:00.000Z'])
+  book.at('2027-03-10T03:05:00Z').round('2.even')
+  assert.equal(nextDay(book.state()).hour, 8)          // 07:06
+  for (const zone of ['UTC', 'Asia/Tokyo', 'America/St_Johns', 'Pacific/Pago_Pago']) {
+    const at = nextDay(book.zone(zone).state()).at
+    const [before, after] = [at - 1000, at].map((now) => derive(book.facts, { now, tz: zone }).day.sixUsed)
+    assert.deepEqual([before > 0, after], [true, 0], zone)
+  }
+})
+test('F1: a dizzy press before any round of the day belongs to that day', () => {
+  const book = createBook().upTo('level2').at(NOON).add('dizzy')
+  for (const wait of [0, 601, 3600, 5 * 3600]) {
+    const s = book.wait(wait).state()
+    assert.deepEqual([s.day.date, s.day.dizzy], ['2027-03-10', true])
+  }
+})
+test('F1: 04:00 opens a day four hours after the last planned round or dizzy press, and not before', () => {
+  const early = createBook().upTo('level2').at('2027-03-10T03:00:00Z')
+  for (let n = 0; n < 6; n++) early.round('2.even')
+  const closed = early.now
+  early.round('1.own')                                 // an own round does not hold the day
+  assert.equal(six(early.at(new Date(closed + 4 * 3600000 - 1000).toISOString()).state()), 'six')
+  assert.equal(six(early.at(new Date(closed + 4 * 3600000 + 1000).toISOString()).state()), null)
+  const pressed = createBook().upTo('level2').at('2027-03-10T03:59:00Z').add('dizzy')
+  assert.equal(six(pressed.at('2027-03-10T07:58:00Z').state()), 'dizzy')
+  assert.equal(six(pressed.at('2027-03-10T08:00:00Z').state()), null)
+  const evening = createBook().upTo('level2').at('2027-03-09T20:00:00Z').round('2.even')
+  assert.equal(evening.at('2027-03-10T04:01:00Z').state().day.sixUsed, 0)
+})
+
+// A clock a year ahead, put right. `noticed`: the page wrote down that it was.
+function wrongClock({ noticed, dizzy }) {
+  const book = createBook().upTo('level2')
+  const right = new Date(book.now).toISOString()
+  book.at('2028-02-01T12:00:00Z')
+  if (dizzy) book.round('2.even', 'S', { end: 'dizzy' })
+  else for (let n = 0; n < 6; n++) book.round('2.even')
+  book.at(right)
+  if (noticed) book.add('clock', book.state().clock)
+  return book
+}
+test('F2: what was used under a wrong clock is today’s, once, and nobody is shut out past a day', () => {
+  for (const dizzy of [false, true]) {
+    const book = wrongClock({ dizzy, noticed: true })
+    const why = dizzy ? 'dizzy' : 'six'
+    if (dizzy) { assert.equal(six(book.state()), 'resting'); book.wait(601) }
+    assert.equal(six(book.state()), why)
+    assert.equal(book.state().clock, null)
+    assert.equal(book.state().rows['2.even'].earned, !dizzy)
+    book.wait(86400)
+    assert.equal(six(book.state()), null)
+    assert.equal(nextStep(book.state()).type !== 'free', true)
+    assert.equal(book.round('2.longTail').state().day.sixUsed, 1)
+  }
+})
+test('F2: until it is noticed the facts are today’s, and the state asks for the note', () => {
+  const book = wrongClock({ dizzy: true })
+  assert.deepEqual([mayBegin(book.state(), { kind: 'own' }), book.state().clock.past > book.now], ['resting', true])
+  assert.equal(book.wait(3600).state().day.dizzy, true)
+})
+test('F2: a phone that wakes in the wrong year loses nothing when it is put right', () => {
+  const book = createBook().upTo('ended')
+  const before = book.state()
+  const right = new Date(book.now).toISOString()
+  book.round('2.even').round('2.even')
+  book.at('1999-01-01T00:00:00Z')
+  book.add('clock', book.state().clock)
+  assert.notEqual(six(book.state()), null)             // everything ever flown is "today's", for a day
+  assert.equal(six(book.wait(86400).state()), null)
+  book.at(right).wait(300)
+  const s = book.state()
+  assert.deepEqual([s.hill.count, s.day.sixUsed, s.career], [before.hill.count + 2, 2, before.career])
+  assert.deepEqual([s.explore.count, s.rows['1.even'].earnedAt !== null], [before.explore.count, true])
+})
+test('F2: a stamp does not follow a clock that was wrong', () => {
+  const now = Date.parse(NOON)
+  const at = (latest) => createStamp({ now: () => now, tz: () => 'UTC', newId: () => 'a', latest: () => latest })().at
+  assert.deepEqual([at(now + 3600000), at(now + 400 * 86400000)], [now + 3600001, now])
+  // The first fact stamped after it puts things right by itself.
+  const book = wrongClock({ dizzy: true })
+  const stamp = createStamp({ now: () => book.now, tz: () => 'UTC', newId: () => 'fly1', latest: () => Math.max(...book.facts.map((f) => f.at)) })
+  book.facts.push(fact.fly(stamp()))
+  assert.deepEqual([book.state().clock, book.state().day.dizzy, book.wait(86400).state().day.dizzy], [null, true, false])
+})
+
+test('F3: breathing outside a kite counts for the day, and goes with a round that is taken up again', () => {
+  const book = createBook().upTo('level2').at(NOON).round('2.even', 'SS')
+  const { patternedMs } = book.state().day
+  book.add('time', { round: book.last, ms: 40000 })
+  const step = book.next()
+  assert.deepEqual([book.state().day.patternedMs - patternedMs, step.type, step.outsideMs], [40000, 'resume', 40000])
+  const round = createRound({ spec: step.step.spec, size: step.step.size, load: loadFor(book.state()), kites: step.kites, outsideMs: step.outsideMs })
+  assert.equal(round.time(0).total, 62000)
+  const spent = createBook().upTo('level2').at(NOON).round('2.even', '', { end: 'stop' })
+  assert.equal(six(spent.add('time', { round: spent.last, ms: 720000 }).state()), 'minutes')
+})
+
+test('F7: a kite in the air when the page died is unscored, breathed for at most 30 s, and uses its slot', () => {
+  const book = createBook().upTo('level2').at(NOON).round('2.even', 'S', { id: 'k' })
+  let id = 0
+  const stamp = () => ({ id: `air${id++}`, at: book.now, tz: 'UTC' })
+  const add = (note) => { const out = factsFromAir(stamp, note, book.state()); book.facts.push(...out); return out }
+  const at = book.now
+  book.wait(12)
+  add({ round: 'k', slot: 1, size: 'full', at, kind: 'kite', run: 0 })
+  let r = book.state().rounds.at(-1)
+  assert.deepEqual([r.kites.length, r.slots[1], r.kites[1].ended, r.patternedMs], [2, 'dash', 'gone', 23000])
+  assert.deepEqual(add({ round: 'k', slot: 1, size: 'full', at, kind: 'kite' }), [])       // already there
+  const later = book.now
+  book.wait(86400)
+  const [run, lost] = add({ round: 'k', slot: 2, size: 'full', at: later, kind: 'kite', run: 4000 })
+  r = book.state().rounds.at(-1)
+  assert.deepEqual([run.ms, lost.kite.ms, lost.at - later, r.patternedMs, r.over, book.next().type !== 'resume'], [4000, 30000, 30000, 57000, true, true])
+  for (const bad of [null, {}, { round: 'nobody', slot: 0, at }, { round: 'k', slot: 9, at }, { round: 'k', slot: 3, at: at + 9e9 }]) assert.deepEqual(add(bad), [])
+  // Killing the page in every kite is no way round the limits.
+  const chain = createBook().upTo('level2').at(NOON)
+  chain.add('begun', { round: 'c', step: roundFor(chain.state(), '2.even'), control: 'two' })
+  let n = 0
+  for (; chain.next().type === 'resume' && n < 50; n++) {
+    const from = chain.now
+    chain.wait(12)
+    chain.facts.push(...factsFromAir(() => ({ id: `c${n}`, at: chain.now, tz: 'UTC' }), { round: 'c', slot: chain.state().open.kites.length, size: 'full', at: from, kind: 'kite' }, chain.state()))
+  }
+  assert.deepEqual([n, chain.state().day.patternedMs], [6, 72000])
+})
+
+test('F8: a smaller size taken inside a round is kept if the page dies there', () => {
+  const book = createBook().upTo('level2').at(NOON).round('2.square', [kite(3000, 3000, 3000, 0, { ended: 'size', scored: false, out: null })])
+  assert.deepEqual([book.state().size, book.next().step.size], ['medium', 'medium'])
+  const small = createBook().upTo('level2').at(NOON).round('2.square', [...kitesFor({ kind: 'plan', row: 'square' }, 'SS'), kite(2500, 2500, 2500, 2500, { size: 'medium' })])
+  assert.equal(small.next().step.size, 'medium')
+  // A size chosen between rounds still wins, and a cell has none.
+  assert.equal(small.add('size', { size: 'full', from: 'list' }).state().size, 'full')
+})
+
+test('F10: one missing or damaged kite leaves the others standing', () => {
+  const book = createBook().upTo('level2').at(NOON).round('2.even')
+  const without = (slot, put = []) => derive([...book.facts.filter((f) => !(f.type === 'kite' && f.round === book.last && f.slot === slot)), ...put], { now: book.now, tz: 'UTC' })
+  for (const slot of [0, 2, 5]) {
+    const s = without(slot)
+    assert.deepEqual([s.rows['2.even'].earned, s.rounds.at(-1).slots[slot] ?? 'dash', s.day.patternedMs], [true, 'dash', 55000], `${slot}`)
+  }
+  const [first] = book.facts.filter((f) => f.type === 'kite' && f.round === book.last)
+  for (const kiteOf of [undefined, null, {}, { ...first.kite, size: 'tiny' }, { ...first.kite, in: 'long' }]) {
+    const s = without(0, [{ ...first, id: 'x', kite: kiteOf }])
+    assert.equal(s.rows['2.even'].earned, true)
+    assert.ok(s.day.patternedMs >= 66000)              // unknown time is taken at its longest
+  }
+})
+test('F10: a round this version cannot read still uses the day, and stops nothing', () => {
+  const base = createBook().upTo('ended').at(NOON)
+  const kite1 = kite(500, 5000, 500, 5000)
+  for (const begun of [
+    { key: '6.even', spec: { kind: 'newkind', row: 'even' }, size: 'full' }, { key: '2.dart', spec: { kind: 'plan', row: 'dart' }, size: 'full' },
+    { key: '2.even', spec: { kind: 'plan', row: 'even' }, size: 'tiny' }, { spec: { kind: 'plan', row: 'even' }, size: 'full' }, { key: '2.even' },
+    { key: 'nine.even.yours', spec: { kind: 'cell', cell: 'even.yours' }, size: 'full' }, null,
+  ]) {
+    const more = [begun && { type: 'begun', round: 'q', ...begun }, { type: 'kite', round: 'q', slot: 0, kite: kite1 }].filter(Boolean).map((f, i) => ({ id: `z${i}`, at: base.now + 1 + i, tz: 'UTC', ...f }))
+    const s = derive([...base.facts, ...more], { now: base.now + 9000, tz: 'UTC' })
+    assert.deepEqual([s.day.sixUsed, s.day.patternedMs, six(s)], [1, 11000, null], JSON.stringify(begun))
+    nextStep(s); homeView(s); chartView(s); profileView(s); [1, 2, 3, 'heart', 4, 5].forEach((l) => listView(s, l)); s.rounds.forEach((r) => recapView(s, r.id))
+  }
+})
+test('F10: what might have been a dizzy press is taken as one, for its day', () => {
+  const book = createBook().upTo('level2').at(NOON)
+  const now = book.now + 1000
+  const read = (facts, more) => derive([...book.facts, ...facts], { now, tz: 'UTC', ...more })
+  const f = (body) => ({ id: 'n', at: now - 500, tz: 'UTC', ...body })
+  assert.equal(read([f({ type: 'unwell' })]).day.dizzy, true)
+  assert.equal(read([f({ type: 'moonrise', safe: true })]).day.dizzy, false)
+  assert.equal(six(read([f({ type: 'ended', round: book.last, how: 'faint' })])), 'resting')
+  // Records the store could not hand over.
+  assert.equal(six(read([], { unread: [{ fact: f({ type: 'dizzy' }) }] })), 'resting')
+  assert.equal(six(read([], { unread: [{ fact: null, seenAt: now - 700000 }] })), 'dizzy')
+  assert.equal(six(read([], { unread: [{ fact: f({ type: 'seen' }) }, { fact: null }, { fact: null, seenAt: now - 3 * 86400000 }, null] })), null)
+})
+test('F10: no bad fact is stored as a size, a dial or a pick', () => {
+  const s = createBook().upTo('ended').add('size', { size: 'tiny' }).add('setting', { name: 'dial', value: 'storm' }).add('pick', { which: 'calm', cell: 'dart.slower' }).state()
+  assert.deepEqual([s.size, s.hut.dial, s.picks.calm, flightFor(s, 'calm')], ['full', 'fair', null, null])
+})
+
+test('F12: two tabs on one round, or two daily rounds: all of it breathed, once counted', () => {
+  const book = createBook().upTo('level2').at(NOON).round('2.even', 'SS', { id: 'same' })
+  for (let slot = 2; slot < 6; slot++) for (let tab = 0; tab < 2; tab++) book.add('kite', { round: 'same', slot, kite: kite(500, 5000, 500, 5000) })
+  const s = book.state()
+  assert.deepEqual([s.day.patternedMs, s.rows['2.even'].count, s.day.sixUsed], [110000, 1, 1])
+  const daily = createBook().upTo('level3').at(NOON).round('day.wind').round('day.wind')
+  assert.deepEqual([daily.state().rows['day.wind'].count, daily.state().day.sixUsed], [1, 2])
+  assert.equal(daily.wait(86400).round('day.wind').state().rows['day.wind'].count, 2)
+})
+
+test('F13: an own round of under three finished kites opens no half and sets no pace', () => {
+  const book = createBook().upTo('level3').at(NOON).add('pass', { list: 0 }).add('fly')
+  for (const flown of ['', 'SS', 'SSU']) {
+    book.round(book.next(), flown, { end: 'stop' }).wait(30)
+    assert.deepEqual([book.next().nine.opener, book.next().nine.half, book.state().nine.n], [true, 'A', null], flown)
+  }
+  book.round(book.next(), Array(6).fill(kite(500, 2000, 500, 2200)))
+  assert.deepEqual([book.next().nine.place, book.state().nine.n, book.state().nine.own], [1, 5200, 5200])
+})
+test('F13: every cell set aside before an own round: a flight still has a pace, or there is none', () => {
+  const book = createBook().upTo('level3').add('pass', { list: 0 })
+  CELLS.forEach((cell) => book.add('aside', { cell }))
+  book.add('seen', { what: 'picks.1' }).add('pick', { which: 'calm', cell: 'longTail.slower' }).at(NOON)
+  assert.deepEqual(flightFor(book.state(), 'calm').spec.plan, cellPlan('longTail.slower', 6000))
+  assert.throws(() => cellPlan('longTail.slower', null))
+})
+
+test('F14: a stamp that waited for its answer has the day of the answer', () => {
+  const book = createBook().upTo('level5').at(NOON).round('5.even', 'SSSS', { end: 'dizzy' })
+  const id = book.last
+  book.at('2027-03-13T12:00:00Z').add('answer', { round: id, slot: 'round', question: 'ferry.1.a', choice: 0, right: true })
+  assert.deepEqual([book.state().rows['5.even'].earnedDate, book.state().rounds.at(-1).earnedDay > book.state().rounds.at(-1).day], ['2027-03-13', true])
+})
+
+// ── a browser that keeps nothing ────────────────────────────────────────────
+
+const bare = (book, guarded = false) => derive(book.facts, { now: book.now, tz: 'UTC', guarded })
+test('unguarded: nothing with a plan or a rule begins, on any path; own rounds do', () => {
+  const book = createBook().upTo('ended').add('pass', { list: 0 }).at(NOON)
+  CELLS.forEach((cell) => book.add('aside', { cell }))
+  book.add('seen', { what: 'picks.1' }).add('pick', { which: 'calm', cell: 'even.slower' })
+  const s = bare(book)
+  const planned = [roundFor(s, '1.even'), roundFor(s, '2.even'), roundFor(s, 'heart.even'), roundFor(s, '4.even'), roundFor(s, 'day.wind'), flightFor(s, 'calm'), { kind: 'plan', row: 'even' }]
+  for (const step of planned) assert.equal(mayBegin(s, step), 'unguarded')
+  assert.deepEqual(flightFor(s, 'calm').choices, [])
+  assert.throws(() => createRound({ spec: { kind: 'plan', row: 'even' }, load: loadFor(s) }))
+  for (const own of [roundFor(s, '1.own'), { kind: 'own' }, { kind: 'own', slots: 1 }]) assert.equal(mayBegin(s, own), null)
+  assert.ok(createRound({ spec: { kind: 'own' }, load: loadFor(s) }))
+  assert.deepEqual([nextStep(s).type, nextStep(s).why, nextStep(s).step.key], ['free', 'unguarded', '1.own'])
+  assert.deepEqual([homeView(s).closed, homeView(s).sixLeft, listView(s, 2).rows[0].blocked, listView(s, 1).rows[0].blocked], ['unguarded', 0, 'unguarded', null])
+  // It goes as soon as saving works, with nothing written down.
+  const again = bare(book, true)
+  assert.deepEqual([mayBegin(again, roundFor(again, '2.even')), nextStep(again).type, homeView(again).closed], [null, 'round', null])
+  assert.equal(derive(book.facts, { now: book.now, tz: 'UTC' }).guarded, true)
+  for (const odd of [null, 0, 'yes']) assert.equal(bare(book, odd).guarded, false)
+})
+test('unguarded: a first visit has its own round, the meeting, and never a dead end', () => {
+  const book = createBook()
+  const answer = (choice) => { for (const { type, ...body } of answersTo(nextStep(bare(book)), choice)) book.add(type, body) }
+  assert.equal(nextStep(bare(book)).type, 'welcome')
+  answer('go')
+  const first = nextStep(bare(book))
+  assert.deepEqual([first.key, first.script, mayBegin(bare(book), first)], ['1.own', 'F2', null])
+  book.round(first).wait(20)
+  assert.equal(nextStep(bare(book)).type, 'meeting')
+  answer('begin')
+  for (let n = 0; n < 3; n++) {
+    const s = bare(book)
+    assert.deepEqual([nextStep(s).type, nextStep(s).why, mayBegin(s, nextStep(s).step), homeView(s).open], ['free', 'unguarded', null, true])
+    book.round(nextStep(s).step).wait(20)
+  }
+  // The first session is taken up where it was.
+  assert.deepEqual([nextStep(bare(book, true)).key, nextStep(bare(book, true)).script], ['1.even', 'F4'])
+})
+test('unguarded: a planned round cut off is not gone on with until saving works; an own round is', () => {
+  const book = createBook().upTo('level2').at(NOON).round('2.even', 'SS')
+  assert.deepEqual([nextStep(bare(book)).type, nextStep(bare(book, true)).type], ['free', 'resume'])
+  const own = createBook().upTo('level2').at(NOON).round('1.own', 'SS')
+  assert.equal(nextStep(bare(own)).type, 'resume')
+  assert.equal(nextStep(bare(createBook().upTo('level2').at(NOON).add('dizzy'))).why, 'dizzy')      // the nearer reason
 })

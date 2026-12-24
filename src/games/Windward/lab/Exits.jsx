@@ -29,9 +29,10 @@ export function Exits({ onStop, onDizzy }) {
   )
 }
 
-export function StopPanel({ onDizzy, onGoOn, onSmaller, onEnd, endWord }) {
+// note: how to press, when the round stopped because no kites came.
+export function StopPanel({ note, onDizzy, onGoOn, onSmaller, onEnd, endWord }) {
   return (
-    <Panel key="stop" title={STOP.title} lines={[STOP.line, ...SAFETY]} onClose={onGoOn}>
+    <Panel key="stop" title={STOP.title} lines={[note, STOP.line, ...SAFETY].filter(Boolean)} onClose={onGoOn}>
       <NowButton variant="danger" onNow={onDizzy}>{PLAY.dizzy}</NowButton>
       <NowButton onNow={onGoOn}>{STOP.goOn}</NowButton>
       {onSmaller && <NowButton variant="secondary" onNow={onSmaller}>{STOP.smaller}</NowButton>}

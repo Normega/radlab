@@ -85,9 +85,12 @@ export function uncleanBy(kite) {
   return out
 }
 
+// Logs from before results named their rules were scored by these.
+export const FIRST_RULES = 'windward-1'
+
 const shape = {
   even: (k) => isEqual(k.in, k.out),
-  slow: (k) => wholeOf(k) >= RULES.slowWhole[k.size],
+  slow: (k, before, rules) => wholeOf(k) >= RULES.slowWhole[k.size] && (rules === FIRST_RULES || wholeOf(k) <= RULES.slowTop),
   longTail: (k) => isLonger(k.out, k.in),
   tallTop: (k) => isLonger(k.in, k.out),
   rightWing: (k) => isLonger(k.pause, k.rest),
@@ -102,9 +105,9 @@ const shape = {
 
 // Every level 1 relation for one kite, whatever was asked for, and whether it is
 // clean. `matched` is null until there is a kite before it to match.
-export function relationsOf(kite, before = null) {
+export function relationsOf(kite, before = null, rules = RULES.version) {
   const clean = uncleanBy(kite).length === 0
-  const rows = RULE_ROWS.map((id) => [id, id === 'matched' && !before ? null : clean && shape[id](kite, before)])
+  const rows = RULE_ROWS.map((id) => [id, id === 'matched' && !before ? null : clean && shape[id](kite, before, rules)])
   return { clean, ...Object.fromEntries(rows) }
 }
 
@@ -155,7 +158,8 @@ export function canStillEarn(marks, left) {
 // that cannot earn: own, guided, flight. earnedSlot is the kite that did it, from 0.
 // heldSlot is the kite that did it if the answers still to come are right (L21).
 // answers: { [slot]: { right }, round: { right } }, for listening rounds.
-export function judgeRound(spec, kites, answers = {}) {
+// rules: the version the kites were flown under.
+export function judgeRound(spec, kites, answers = {}, rules = RULES.version) {
   let before = null
   let size = kites[0]?.size
   let marks = []
@@ -166,7 +170,7 @@ export function judgeRound(spec, kites, answers = {}) {
   const each = asks && spec.programme !== 'serial'     // a question for every kite
   const judged = kites.map((kite, slot) => {
     if (kite.size !== size) { size = kite.size; marks = []; hopes = [] }
-    const relations = relationsOf(kite, before)
+    const relations = relationsOf(kite, before, rules)
     const plan = planFor(spec, kite.size, slot)
     let success = null
     let held = false

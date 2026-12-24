@@ -16,7 +16,9 @@ const deepFreeze = (o) => {
 }
 
 export const RULES = deepFreeze({
-  version: 'windward-1',
+  // windward-2 (SAFETY_CHANGES.md): the slow kite has a top. Nothing else a log is scored by
+  // changed, so a log that names windward-1, or no version, is read without the top.
+  version: 'windward-2',
 
   input: {
     slipGap: MERGE_GAP_MS,   // a lift shorter than this, on the same side, is a slip
@@ -37,6 +39,7 @@ export const RULES = deepFreeze({
   longer: { ratio: 1.5, gap: 1000 },
   fast: 0.7,                                          // of the plan, for in + out and the whole
   slowWhole: { full: 10000, medium: 8000, small: 6000 },
+  slowTop: 15000,          // a longer whole breath is not a success (S9)
   square: { min: 2000, max: 4000 },
 
   SLOTS_PER_ROUND: 6,      // any kite that closes uses one, scored or not (R4)
@@ -44,6 +47,10 @@ export const RULES = deepFreeze({
   // The nine breaths and their flights: a floor under the whole breath, and how many
   // in a row under it end the round (draft 8 §8a).
   cell: { wholeMin: 3500, quickRun: 3 },
+  // Two kites in a row bring a line (S5, S6): a whole breath quicker than 20 a minute; or,
+  // where a plan holds still this long, a pause or rest under this share of it.
+  tooQuick: 3000,
+  air: { stillFrom: 1500, share: 0.5 },
   callMin: 4,              // a call from 1 to 6 says "it fit" from here up (R85)
   BREAK_S: 20,
   DAY_TURNS_AT: 4,         // o'clock, local time

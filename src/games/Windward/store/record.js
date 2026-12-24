@@ -4,6 +4,8 @@
 // it, its place in that device's order, a checksum, and the fact itself. The fact is
 // kept exactly as given; its own shape belongs to career/.
 
+import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate'
+
 export const VERSION = 1
 // UPGRADES[1] turns a version 1 record into a version 2 one, and so on. They run each
 // time a record is read. What is on the device is never rewritten.
@@ -62,24 +64,48 @@ export function freeze(value) {
   return Object.freeze(value)
 }
 
-export function wrap(fact, d, n) {
-  const r = { v: VERSION, d, n, f: fact }
+// v: only for a fact written down by an earlier version and fetched back from an account.
+export function wrap(fact, d, n, v = VERSION) {
+  const r = { v, d, n, f: fact }
   return JSON.stringify({ ...r, s: sumOf(r) })
 }
 
 // { fact, d, n, raw }, or { why: 'damaged' | 'newer' }. A newer record is sound, but
 // only a newer version of the game can read it.
-export function unwrap(raw, { version = VERSION, upgrades = UPGRADES } = {}) {
-  let r
-  try { r = JSON.parse(raw) } catch { return { why: 'damaged' } }
+// known: the parsed record, when a block's checksum has vouched for it.
+export function unwrap(raw, { version = VERSION, upgrades = UPGRADES } = {}, known) {
+  let r = known
+  const block = !r && BLOCK.exec(raw)
+  if (block) return { why: Number(block[1]) > BLOCK_VERSION ? 'newer' : 'damaged', count: Number(block[2]) }
+  try { r ??= JSON.parse(raw) } catch { return { why: 'damaged' } }
   if (!r || typeof r !== 'object' || !Number.isInteger(r.v) || r.v < 1) return { why: 'damaged' }
   if (r.v > version) return { why: 'newer' }
-  if (r.s !== sumOf(r)) return { why: 'damaged' }
+  if (!known && r.s !== sumOf(r)) return { why: 'damaged' }
   try {
     while (r.v < version) r = { ...upgrades[r.v](r), v: r.v + 1 }
   } catch { return { why: 'damaged' } }
-  if (problemIn(r.f) || typeof r.d !== 'string' || !Number.isInteger(r.n)) return { why: 'damaged' }
+  if ((!known && problemIn(r.f)) || typeof r.d !== 'string' || !Number.isInteger(r.n)) return { why: 'damaged' }
   return { fact: freeze(r.f), d: r.d, n: r.n, raw }
+}
+
+// A block: many records in one entry, compressed, each exactly as it was written.
+//   version . how many . checksum of them all . the compressed text
+const BLOCK_VERSION = 1
+const BLOCK = /^(\d{1,3})\.(\d{1,6})\.([0-9a-f]{8})\./
+export function pack(raws) {
+  const text = raws.join('\n')                           // JSON has no line breaks of its own
+  const bytes = strFromU8(deflateSync(strToU8(text)), true)
+  return `${BLOCK_VERSION}.${raws.length}.${checksum(text)}.${btoa(bytes)}`
+}
+// The records again, or null if they are not all there exactly as they were.
+export function unpack(block) {
+  const head = BLOCK.exec(block)
+  if (!head || Number(head[1]) !== BLOCK_VERSION) return null
+  try {
+    const text = strFromU8(inflateSync(strToU8(atob(block.slice(head[0].length)), true)))
+    const raws = text.split('\n')
+    return checksum(text) === head[3] && raws.length === Number(head[2]) ? raws : null
+  } catch { return null }
 }
 
 // One order on every device: by time, then as the device wrote them, then by id.

@@ -10,6 +10,7 @@
 //     what: 'second' | 'secondUp' another finger on a pad already held · 'ignored'
 //   { t, type: 'close', why }     the game let the open kite go: unscored
 //   { t, type: 'size', size }     a size change: also lets the open kite go
+//   { t, type: 'run' | 'runEnd' }  breathing outside a kite begins and ends; makes no kite
 //   { t, type: 'call', slot, value }            hidden rounds: how close it felt, 1 to 6
 //   { t, type: 'answer', slot, right, choice? } listening rounds. slot: a kite's, or 'round'
 // Any of them may carry late: ms, when it reached the page after its time was settled.
@@ -302,7 +303,7 @@ export function createReader(rule, { size = 'full', slots = RULES.SLOTS_PER_ROUN
         stray = null
       } else if (e.type === 'note') {
         if (open && e.what === 'second') open.notes.push(e)
-      } else if (e.type === 'call' || e.type === 'answer') {
+      } else if (['call', 'answer', 'run', 'runEnd'].includes(e.type)) {
         // about a kite, not part of one: scoring reads these
       } else if (open) open.presses.push(e)
       else if (e.type === 'press') { outside++; stray ??= { t: e.t, pad: e.pad } }
