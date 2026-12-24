@@ -5,6 +5,23 @@ import { rounds } from '../fmt.js'
 
 export default [
   // --- profile
+  ['keep.notOpenYet', 'body', 'sign', 'accounts are not open yet.'],
+  ['keep.textInstead', 'body', 'sign', 'for now your kites travel as text: copy them here, then put them back on another device.'],
+  ['records.what', 'body', 'sign', 'every kite, mark and call, as text you can copy out and put back.'],
+  ['records.copyByHand', 'body', 'sign', 'the copy was refused. select the text below and copy it by hand.'],
+  ['records.restore', 'button', 'ui', 'put records back'],
+  ['records.pasteHere', 'body', 'sign', 'paste the text you copied from windward.'],
+  ['records.putBack', 'button', 'ui', 'put them back'],
+  ['records.added', 'body', 'sign', 'put back. those kites are on this device now.'],
+  ['records.addedNotSaved', 'body', 'sign', 'read, but this browser would not save them. they last until the page closes.'],
+  ['records.nothingNew', 'body', 'sign', 'every record in that text is already here.'],
+  ['records.unreadable', 'body', 'sign', 'that text could not be read. nothing was changed.'],
+  ['records.notKites', 'body', 'sign', 'that text is not a set of windward records. nothing was changed.'],
+  ['records.newer', 'body', 'sign', 'those records come from a newer windward. load the page, then put them back.'],
+  ['records.clearWhat', 'body', 'sign', 'this removes every kite, mark and call from this device. it cannot be undone.'],
+  ['records.notCleared', 'body', 'sign', 'this browser would not delete them. nothing was removed.'],
+  ['reminders.notYet', 'body', 'sign', 'reminders are not open yet. these are the three choices to come.'],
+  ['quicker.title', 'title', 'sign', 'quicker breaths'],
   ['profile.title', 'title', 'sign', 'profile'],
   ['profile.guest', 'body', 'sign', 'you are flying as a guest. your kites live in this browser only.'],
   ['profile.guestWarn', 'body', 'sign', 'a browser can clear them. an iphone does after seven days without a visit.'],

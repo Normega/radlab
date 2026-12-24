@@ -269,6 +269,14 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `play.dizzy` | button | ui · kw |  | dizzy or short of air |
 | `play.dizzy.aria` | aria | ui · kw |  | i feel dizzy or short of air; stop the plans |
 | `play.list` | button | ui · d8 |  | kite list |
+| `play.flight.tail` | caption | km | seed (3) | that long tail is your out-breath. it's slow to come round. |
+| `play.flight.hang` | caption | km | seed (3) | it hangs there, barely moving. the wide pause did that. |
+| `play.flight.climb` | caption | km | seed (3) | it's up high and nodding. the long in-breath gave it that top. |
+| `play.flight.drift` | caption | km | seed (3) | it wanders side to side. that's the wide rest at the foot. |
+| `play.flight.steady` | caption | km | seed (3) | it sits level and holds its place. the four parts were near even. |
+| `play.flight.streamer` | caption | km | seed (3) | that one's a streamer. it was let go before the last spar. |
+| `play.sky.lean` | cue | sign |  | a finger on the sky leans the kites. |
+| `play.sky.lean.aria` | aria | ui |  | the sky. the left and right arrow keys lean the kites. |
 | `play.free` | chip | sign |  | free flying from here |
 | `play.stage.aria` | aria | ui · kw | n, kite | kite 3: in 4.1, pause 0.6, out 4.4, rest 0.8 seconds |
 | `mark.legend` | body | sign |  | a filled kite met the rule or plan. an outline was flown. a dash was let go. |
@@ -495,6 +503,8 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `keep.signIn` | button | ui |  | sign in |
 | `keep.forgot` | button | ui |  | send a new password link |
 | `keep.signInFail` | label | sign |  | that email and password do not match an account. |
+| `keep.notOpenYet` | body | sign |  | accounts are not open yet. |
+| `keep.textInstead` | body | sign |  | for now your kites travel as text: copy them here, then put them back on another device. |
 
 ### the reminder question
 
@@ -930,6 +940,21 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `profile.deleted` | body | sign |  | deleted. nothing of yours is kept. |
 | `profile.research` | label | ui |  | let the lab use my game records in research |
 | `profile.research.note` | body | sign |  | off unless you tick it. the game is the same either way. |
+| `records.what` | body | sign |  | every kite, mark and call, as text you can copy out and put back. |
+| `records.copyByHand` | body | sign |  | the copy was refused. select the text below and copy it by hand. |
+| `records.restore` | button | ui |  | put records back |
+| `records.pasteHere` | body | sign |  | paste the text you copied from windward. |
+| `records.putBack` | button | ui |  | put them back |
+| `records.added` | body | sign |  | put back. those kites are on this device now. |
+| `records.addedNotSaved` | body | sign |  | read, but this browser would not save them. they last until the page closes. |
+| `records.nothingNew` | body | sign |  | every record in that text is already here. |
+| `records.unreadable` | body | sign |  | that text could not be read. nothing was changed. |
+| `records.notKites` | body | sign |  | that text is not a set of windward records. nothing was changed. |
+| `records.newer` | body | sign |  | those records come from a newer windward. load the page, then put them back. |
+| `records.clearWhat` | body | sign |  | this removes every kite, mark and call from this device. it cannot be undone. |
+| `records.notCleared` | body | sign |  | this browser would not delete them. nothing was removed. |
+| `reminders.notYet` | body | sign |  | reminders are not open yet. these are the three choices to come. |
+| `quicker.title` | title | sign |  | quicker breaths |
 
 ### settings
 
@@ -987,6 +1012,13 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `app.wait` | label | sign |  | one moment. |
 | `app.broken` | body | sign |  | this page did not load. your kites are still on this device. |
 | `app.reload` | button | ui |  | load the page |
+| `save.full` | body | sign |  | this browser's storage is full. new kites last until the page closes. |
+| `save.blocked` | body | sign |  | this browser is not saving. your kites last until the page closes. |
+| `save.conflict` | body | sign |  | two records had the same label. the one already here was kept, the other left out. your profile has “copy my records”. |
+| `save.bad` | body | sign |  | one record could not be saved. the others are kept. |
+| `save.damaged` | body | sign |  | some saved kites could not be read. the others are untouched. |
+| `save.missing` | body | sign |  | some kites on this page are no longer on this device. something cleared them. your profile has “copy my records”. |
+| `save.newer` | body | sign |  | some kites were saved by a newer windward. load the page to see them. |
 
 ### names
 

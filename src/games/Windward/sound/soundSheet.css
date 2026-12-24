@@ -1,0 +1,17 @@
+/* The listening page only. Everything else comes from look/. */
+.ww.ws { min-height: 100vh; padding: 24px 16px 96px; font-size: 16px; line-height: 1.5; }
+.ww.ws > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+.ww .ws-head { display: grid; gap: 12px; justify-items: start; }
+.ww .ws-head p { margin: 0; }
+.ww .ws-switches { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.ww .ws-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
+.ww .ws-switch input { width: 24px; height: 24px; }
+.ww .ws-section { margin-top: 32px; }
+.ww .ws-about { margin: 4px 0 16px; }
+.ww .ws-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.ww .ws-list li { display: grid; grid-template-columns: 136px 1fr; gap: 16px; align-items: center; }
+.ww .ws-list p { margin: 0; display: grid; }
+.ww .ws-list small { font-size: 14px; }
+.ww .ws-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+.ww .ws-row p { margin: 0; width: 100%; }
+.ww .ws-stop { position: sticky; top: 8px; z-index: 2; margin-top: 16px; }
