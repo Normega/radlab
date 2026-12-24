@@ -190,6 +190,8 @@ export default function PlayRound({ control, spec, size, load, onProgress, onDon
   const moved = watching ? watch.bead : view.bead
   const bead = still && moved ? { ...moved, through: 1 } : moved
   const phaseWord = view.state === 'over' ? PLAY.ended : watching ? PLAY.bead(bead?.part ?? 'rest') : view.phase ? PLAY.phase[view.phase] : PLAY.wait
+  // The button says when to press it: a kite starts where an out-breath ends.
+  const beginWhen = watch.state !== 'done' || !mayBegin ? null : view.beginIs === 'over' ? PLAY.overWhen : PLAY.beginWhen
   const beginWord = watching ? PLAY.watching : watch.state === 'before' ? PLAY.watch : view.beginIs === 'over' ? PLAY.over : PLAY.begin
 
   return (
@@ -216,7 +218,7 @@ export default function PlayRound({ control, spec, size, load, onProgress, onDon
         onPointerDown={(e) => { if (e.pointerType !== 'mouse' || e.button === 0) begin(e) }}
         onClick={(e) => { if (e.detail === 0) begin(e) }}
       >
-        {beginWord}
+        {beginWord}{beginWhen && <span> {beginWhen}</span>}
       </button>
       <div className="wct-pads">
         {control === 'one'
