@@ -50,6 +50,7 @@ export default [
   ['card.back', 'button', 'ui', 'back to the list', { src: 'd8' }],
   ['card.rule', 'label', 'sign', 'four of five in one round', { src: 'd8' }],
   ['card.six', 'body', 'sign', 'a round is six kites. it uses one of the six rounds in a day.'],
+  ['card.inNumbers', 'button', 'ui', 'the rule in numbers'],
   ['card.begun', 'body', 'sign', 'a round counts as one of the six once it is begun, finished or not.'],
   ['card.numbers', 'label', 'sign', (d) => numbers(d.plan), { src: 'kw', eg: { plan: egPlan } }],
   ['card.whole', 'label', 'sign', (d) => `${plain(whole(d.plan))} seconds a breath`, { eg: { plan: egPlan } }],
