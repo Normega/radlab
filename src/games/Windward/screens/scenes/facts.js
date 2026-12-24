@@ -18,10 +18,6 @@ export const wholeSeconds = (ms) => Math.max(1, Math.round(ms / 1000))
 const lastRound = (state, test) => state.rounds.findLast((r) => r.kites.length && test(r)) ?? null
 const atLevel = (id) => (r) => r.key.startsWith(`${id}.`)
 
-export function kitesToday(state) {
-  return state.rounds.filter((r) => r.day === state.day.number).flatMap(flownOf)
-}
-
 export function lastPace(state) {
   const kites = flownOf(lastRound(state, () => true))
   return kites.length ? { seconds: wholeSeconds(median(kites.map((k) => k.rest + k.in + k.pause + k.out))) } : null

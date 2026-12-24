@@ -3,6 +3,7 @@ import { InkButton, Label } from '../../look'
 import { flightFor } from '../../career'
 import { cardFor } from '../places/parts/card'
 import { useGame } from '../shell/useGame'
+import { useHold } from '../shell/useHold'
 import { useBreak } from './parts'
 import { Line } from './Rate'
 import { breakLine, isCell, isFlight, teacherOf } from './model'
@@ -18,13 +19,14 @@ export default function Foot({ step, onFly }) {
   const flight = isFlight(step)
   const two = flight && step.choices.includes(2) ? flightFor(state, step.which, { rounds: 2 }) : null
   const wait = left > 0
+  const hold = useHold(step.key)
   // The first card of each later day says once more where not to do this (S1).
   const laterDay = state.day.begun === 0 && state.rounds.length > 0
   const seconds = Math.ceil(left / 1000)
   const name = step.script === 'F2' ? 'first.go' : flight && two ? 'flight.one' : step.type === 'lastKite' || step.key === 'guided' ? 'press.start' : 'card.fly'
   const line = flight && !why ? step.rate.before[0] : null
   return (
-    <div className="wwr-foot">
+    <div className="wwr-foot" {...hold}>
       {laterDay && <p className="ww-body wwr-daily" data-line="safe.daily">{say('safe.daily')}</p>}
       {rested && (
         <div className="wwr-break" role="status">

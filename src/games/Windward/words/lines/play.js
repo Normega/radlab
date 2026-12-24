@@ -6,7 +6,7 @@ import { RULES } from '../../core/rules.js'
 import { ROW, PART, BREATH, RANK } from './names.js'
 import { secs, shown, rounds, whole } from '../fmt.js'
 
-const SLOW_TOP = 15000
+const SLOW_TOP = RULES.slowTop
 const PARTS = ['rest', 'in', 'pause', 'out']
 const tol = (ms) => Math.max(RULES.tol.floor, Math.round(RULES.tol.share * ms))
 const two = (a, b) => `${a}\n${b}`
@@ -15,12 +15,33 @@ const two = (a, b) => `${a}\n${b}`
 // the rule's number. It reads the durations only, so it cannot sound different
 // for a kite that met the shape and one that did not.
 
+// Y1: a pause or rest too short to count says what to do, never what was counted.
+const RESTS = {
+  pause: two('rest a moment before you breathe out', 'the short rest is part of the kite'),
+  rest: two('rest a moment before you breathe in', 'the short rest is part of the kite'),
+}
+const shortStill = (kite) => ['pause', 'rest'].find((p) => kite[p] < RULES.clean.partMin)
+
+const isLonger = (a, b) => a >= RULES.longer.ratio * b && a - b >= RULES.longer.gap
+const alike = (a, b) => Math.abs(a - b) <= tol(Math.max(a, b))
+const meets = {
+  even: (k) => alike(k.in, k.out),
+  slow: (k, size) => whole(k) >= RULES.slowWhole[size] && whole(k) <= SLOW_TOP,
+  longTail: (k) => isLonger(k.out, k.in),
+  tallTop: (k) => isLonger(k.in, k.out),
+  rightWing: (k) => isLonger(k.pause, k.rest),
+  leftWing: (k) => isLonger(k.rest, k.pause),
+  square: (k) => PARTS.every((p) => k[p] >= RULES.square.min && k[p] <= RULES.square.max) && alike(Math.max(...PARTS.map((p) => k[p])), Math.min(...PARTS.map((p) => k[p]))),
+  matched: (k, size, before) => !before || PARTS.every((p) => Math.abs(k[p] - before[p]) <= tol(before[p])),
+}
+
 function limitPassed(kite) {
   const c = RULES.clean
   for (const p of PARTS) {
     const breath = p === 'in' || p === 'out'
     const least = breath ? c.breathMin : c.partMin
     const most = breath ? c.breathMax : c.stillMax
+    if (!breath && kite[p] < least) continue
     if (kite[p] < least) return two(`${BREATH[p]} ${shown(kite[p] / 1000, least / 1000, true)} s`, `counted from ${secs(least)} s`)
     if (kite[p] > most) return two(`${BREATH[p]} ${shown(kite[p] / 1000, most / 1000, false)} s`, `counted up to ${secs(most)} s`)
   }
@@ -71,7 +92,38 @@ const facts = {
 
 // data: { row, kite: { rest, in, pause, out } in ms, size, before }
 export function factLine({ row, kite, size = 'full', before = null }) {
-  return limitPassed(kite) ?? facts[row](kite, size, before)
+  const limit = limitPassed(kite)
+  if (limit) return limit
+  // a short rest alone gets the note about resting; with the shape's own miss, the shape is named
+  const still = shortStill(kite)
+  if (still && meets[row](kite, size, before)) return RESTS[still]
+  return facts[row](kite, size, before)
+}
+
+// Y3: the player's typical kite beside the rule, one form whatever happened.
+// data: { row, kite: the round's median parts in ms, size }
+const about = (ms) => secs(ms)
+const typical = {
+  even: (k) => `your in-breaths ran about ${about(k.in)} seconds, your out-breaths ${about(k.out)}. the even kite wants them within ${secs(tol(Math.max(k.in, k.out)))}.`,
+  slow: (k, size) => `your whole breath ran about ${about(whole(k))} seconds. the slow kite wants ${secs(RULES.slowWhole[size])} to ${secs(SLOW_TOP)}.`,
+  longTail: (k) => `your out-breaths ran about ${about(k.out)} seconds, your in-breaths ${about(k.in)}. the long tail wants out at 1.5 times in.`,
+  tallTop: (k) => `your in-breaths ran about ${about(k.in)} seconds, your out-breaths ${about(k.out)}. the tall top wants in at 1.5 times out.`,
+  rightWing: (k) => `your pauses ran about ${about(k.pause)} seconds, your rests ${about(k.rest)}. the right wing wants the pause at 1.5 times the rest.`,
+  leftWing: (k) => `your rests ran about ${about(k.rest)} seconds, your pauses ${about(k.pause)}. the left wing wants the rest at 1.5 times the pause.`,
+  square: (k) => `your four parts ran from about ${about(Math.min(...PARTS.map((p) => k[p])))} to ${about(Math.max(...PARTS.map((p) => k[p])))} seconds. the square sail wants all four from ${secs(RULES.square.min)} to ${secs(RULES.square.max)}.`,
+  matched: (k) => `your kites ran about in ${about(k.in)}, pause ${about(k.pause)}, out ${about(k.out)}, rest ${about(k.rest)}. the matched set wants each like the one before.`,
+}
+
+// A typical kite whose rest was too short to count says so as part of what the shape wants (Y1).
+// Without it an even breath is told only the numbers it already met.
+function typicalLine({ row, kite, size = 'full' }) {
+  const line = typical[row](kite, size)
+  const short = ['pause', 'rest'].filter((p) => kite[p] < RULES.clean.partMin)
+  if (!short.length || row === 'square') return line               // the square's own numbers say it
+  if (row === 'rightWing' || row === 'leftWing') return line.replace(/\.$/, ', and some of each.')
+  if (row === 'matched') return line.replace(/\.$/, `, with some ${short.length === 2 ? 'rest' : short[0]}.`)
+  const where = short.length === 2 ? 'at each end' : short[0] === 'pause' ? 'at the top' : 'at the bottom'
+  return line.replace(/\.$/, `, and a rest ${where}.`)
 }
 
 // The same for a kite flown to a plan: what was flown, over the plan.
@@ -114,20 +166,28 @@ export default [
     'see it nod, up there. a long in-breath does that.',
   ]],
   ['play.flight.drift', 'caption', 'km', [
-    "it wanders side to side. that's the wide rest at the foot.",
-    "a long rest, so it drifts about. there's room up there.",
+    "it wanders side to side. that's the rest at the foot.",
+    "the rest gave it room, so it drifts about.",
     'see it roam left and right. the rest made it that way.',
   ]],
   ['play.flight.steady', 'caption', 'km', [
-    'it sits level and holds its place. the four parts were near even.',
+    'it sits level and holds its place. in and out were alike.',
     'nothing pulls it one way. in and out were near the same length.',
-    'it flies level. no side was much longer than another.',
+    'it flies level. your in-breath and out-breath were about alike.',
+  ]],
+  ['play.flight.square', 'caption', 'km', [
+    'four sides near even, so it sits square on the wind.',
+    'it flies like a box. in, pause, out and rest were all alike.',
+    'square as a window. the four parts ran about the same.',
   ]],
   ['play.flight.streamer', 'caption', 'km', [
     "that one's a streamer. it was let go before the last spar.",
     'a streamer, all ribbon. it left the bench with a part still open.',
     'it went up as a streamer. they fly too, loose and long.',
   ]],
+  ['play.picture.1', 'cue', 'sign', 'the kite grows tall as you breathe.'],
+  ['play.picture.2', 'cue', 'sign', 'it grows wide while you rest.'],
+  ['play.picture.3', 'cue', 'sign', 'tall is breathing. wide is resting.'],
   ['play.sky.lean', 'cue', 'sign', 'a finger on the sky leans the kites.'],
   ['play.sky.lean.aria', 'aria', 'ui', 'the sky. the left and right arrow keys lean the kites.'],
   ['save.low', 'body', 'sign', 'this device has little room left. everything so far is saved. “copy my records” in your profile keeps a copy.'],
@@ -187,9 +247,14 @@ export default [
   ['dizzy.3', 'body', 'sign', "if it hasn't passed in 10 minutes, ask someone for help.", { src: 'kw' }],
   ['dizzy.4', 'body', 'sign', "that's enough plans for today. the kites will keep.", { src: 'kw' }],
   ['dizzy.emergency', 'body', 'sign', 'chest pain, fainting, or trouble speaking or moving: call emergency services now.'],
-  ['dizzy.sit', 'body', 'sign', 'lie or sit down. do not drive until it passes.'],
-  ['dizzy.wait', 'body', 'sign', 'nothing flies for ten minutes. after that, your own kite is open.'],
-  ['dizzy.day', 'body', 'sign', 'rounds with a plan or a rule open tomorrow.'],
+  // Y4: first view, in this order: dizzy.1, dizzy.now, dizzy.emergency, dizzy.3, dizzy.opens, dizzy.done.
+  // under dizzy.more: dizzy.drive, safe.1, safe.2, safe.3, dizzy.2, dizzy.4, dizzy.quicker.
+  ['dizzy.now', 'body', 'sign', 'sit or lie down. breathe normally. do not drive.'],
+  ['dizzy.opens', 'body', 'sign', (d) => (d.first
+    ? `the yard opens ${d.clock ? `at ${d.clock}` : 'in ten minutes'}.`
+    : `your own kite opens ${d.clock ? `at ${d.clock}` : 'in ten minutes'}. plans and rules open tomorrow morning.`), { eg: { clock: '9:52 pm' } }],
+  ['dizzy.more', 'button', 'ui', 'more about this'],
+  ['dizzy.drive', 'body', 'sign', 'do not drive until it passes.'],
   ['dizzy.quicker', 'body', 'sign', 'quicker breaths are now switched off. your profile can switch them on, from tomorrow.'],
   ['dizzy.done', 'button', 'ui', 'done for today', { src: 'kw' }],
 
@@ -205,7 +270,7 @@ export default [
   ['blocked.unguarded', 'body', 'sign', 'this browser is not letting windward keep anything, so only your own kite is open.'],
   ['blocked.unguarded.help', 'body', 'sign', 'a private window, or a device with no room left, is often the cause.'],
   ['blocked.resting', 'body', 'sign', 'you pressed “dizzy or short of air”. nothing flies for {minutes} more min.', { eg: { minutes: 7 } }],
-  ['blocked.dizzy', 'body', 'sign', 'you pressed “dizzy or short of air” today. plans and rules open tomorrow.'],
+  ['blocked.dizzy', 'body', 'sign', 'you pressed “dizzy or short of air” today. plans and rules open tomorrow morning.'],
   ['blocked.ended', 'body', 'sign', "the ending closed today's rounds. your own kite and your flights are open."],
   ['blocked.guided', 'body', 'sign', 'the round with a plan is flown once, on the first day. level 2 has the bead.'],
   ['blocked.quickerTwo', 'body', 'sign', 'two quicker rounds are flown today. two is the most in a day.'],
@@ -213,21 +278,21 @@ export default [
   ['blocked.quickerOff', 'body', 'sign', 'quicker breaths are switched off since a dizzy press. your profile holds the switch.'],
   ['blocked.flights', 'body', 'sign', "today's two flights are flown, and the six rounds as well."],
   ['blocked.twoRounds', 'body', 'sign', 'two rounds do not fit in what is left of today. one round does.'],
-  ['blocked.dailyBegun', 'body', 'sign', (d) => `today's round was begun once, and once is all. a new one is chalked at ${d.hour ?? 4} in the morning.`, { eg: { hour: 4 } }],
+  ['blocked.dailyBegun', 'body', 'sign', "today's round was begun once, and once is all. a new one is chalked tomorrow morning."],
   ['blocked.dailyClosed', 'body', 'sign', "today's wind opens when level 2's four knotted kites are earned."],
   ['blocked.half', 'body', 'sign', "the other half of the nine would pass today's six. it waits for another day."],
   ['blocked.level', 'body', 'sign', (d) => `${d.level} opens when these are earned: ${d.rows.map((r) => ROW[r]).join(', ')}.`, { eg: { level: 'level 2', rows: ['tallTop', 'square'] } }],
   ['blocked.row', 'body', 'sign', (d) => `${ROW[d.row]} opens when these are earned: ${d.rows.map((r) => ROW[r]).join(', ')}.`, { eg: { row: 'changing', rows: ['longTail', 'square'] } }],
   ['blocked.break', 'label', 'sign', 'begin opens in {seconds} s', { eg: { seconds: 14 } }],
-  // F1: the day opens at 4, or four hours after the last planned round or dizzy press. pass the hour.
-  ['blocked.tomorrow', 'label', 'sign', (d) => `the day turns at ${d.hour ?? 4} in the morning.`, { eg: { hour: 7 } }],
+  ['blocked.tomorrow', 'label', 'sign', 'the day turns tomorrow morning.'],
 
   // --- leaving and coming back
   ['away.clock', 'body', 'sign', "this device's clock has changed. what was flown under the old time counts as today's."],
   ['away.elsewhere', 'body', 'sign', 'windward is flying in another tab. this one goes on when that round is over.'],
   ['away.back', 'body', 'sign', 'you were away, so that kite was let go and left out.'],
-  ['away.late', 'body', 'sign', 'that round closed while you were away. its {n} kites are kept.', { eg: { n: 3 } }],
-  ['away.script', 'body', 'sign', (d) => `the first round starts over. the ${d.n === 1 ? 'kite' : `${d.n} kites`} you flew are kept.`, { eg: { n: 2 } }],
+  ['away.late', 'body', 'sign', (d) => `that round closed while you were away. ${d.n === 1 ? 'its kite is' : `its ${d.n} kites are`} kept.`, { eg: { n: 3 } }],
+  ['away.lateNone', 'body', 'sign', 'that round closed while you were away, with no kite made yet.'],
+  ['away.script', 'body', 'sign', (d) => `the first round starts over. the ${d.n === 1 ? 'kite you flew is' : `${d.n} kites you flew are`} kept.`, { eg: { n: 2 } }],
 
   // --- the break
   ['break.1', 'body', 'sign', "round's done. a 20-second break: breathe your own way. no need to press anything.", { src: 'kw' }],
@@ -260,7 +325,10 @@ export default [
   // --- the recap of a round
   ['recap.title', 'title', 'sign', 'the round'],
   ['recap.plan', 'body', 'sign', '{k} of {s} kites lay on the plan, all four sides.', { eg: { k: 4, s: 6 }, pair: { k: 6, s: 6 } }],
-  ['recap.rule', 'body', 'sign', '{k} of {s} kites met the shape.', { eg: { k: 3, s: 5 }, pair: { k: 5, s: 5 } }],
+  ['recap.shape', 'say', 'km', typicalLine, { eg: { row: 'even', kite: evenB, size: 'medium' }, pair: { row: 'even', kite: evenA, size: 'medium' } }],
+  // the typical kite can sit inside the rule in a round that earned nothing, and outside it in one that did
+  ['recap.each', 'label', 'sign', 'each kite is laid against the shape on its own.'],
+  ['recap.fine', 'caption', 'km', 'some shapes take a few rounds. the next one is open either way.'],
   ['recap.left', 'body', 'sign', '{n} let go and left out.', { eg: { n: 1 } }],
   ['recap.early', 'body', 'sign', 'the round ended at kite {n}.', { eg: { n: 3 } }],
   ['recap.own', 'body', 'sign', (d) => `six kites, your own way. a typical breath took ${secs(d.median)} seconds.`, { eg: { median: 4900 } }],

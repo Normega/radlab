@@ -5,16 +5,18 @@
 // time and holds it to the limits (F3 in the rule fixes); this only says when.
 //
 // A try is a go at a kite that ended without one. Two in a row and the page should say
-// how to press (howTo); six and the round pauses until the page lets go (F5).
+// how to press (howTo); six and the round pauses until the page lets go (F5). A second
+// way in straight after the first is already two holds with no kite (Y2).
 
 export const TRIES = { howTo: 2, pause: 6 }
 
 export function createTries(round) {
   let running = false
   let count = 0
+  let twice = false
   return {
     get running() { return running },
-    get howTo() { return count >= TRIES.howTo },
+    get howTo() { return twice || count >= TRIES.howTo },
     get paused() { return count >= TRIES.pause },
     open(t) {
       if (running || round.over) return
@@ -27,7 +29,8 @@ export function createTries(round) {
       round.runEnd(t)
     },
     miss() { count++ },
-    clear() { count = 0 },
+    again() { count++; twice = true },
+    clear() { count = 0; twice = false },
   }
 }
 

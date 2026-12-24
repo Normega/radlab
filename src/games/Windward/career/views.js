@@ -1,6 +1,6 @@
 // What each screen draws, worked out from the state. Plain data, no sentences.
 
-import { RULES, SIZES, planOf, wholeOf } from '../core/index.js'
+import { RULES, SIZES, planOf, wholeOf, answersOf, typicalOf, numbersOf } from '../core/index.js'
 import { logBook as episodes } from '../listen/index.js'
 import { RANKS, rankOf } from './limits.js'
 import { LEVELS, levelOf, keyOf, partsOf } from './levels.js'
@@ -154,6 +154,7 @@ export function recapView(state, id) {
   const rose = (n) => (n ? rankOf(n).id !== rankOf(n - 1).id : false)
   const own = r.spec.kind === 'own'
   const counts = own ? !!r.explores : r.ordinal !== undefined
+  const typical = typicalOf(r.kites)
   return {
     id, key: r.key, spec: r.spec, size: r.size, kites: r.kites, slots: r.slots, endedBy: r.endedBy ?? null, completed: r.completed,
     earned: r.earned, stamp: r.earnedSlot, held: r.heldSlot,
@@ -164,10 +165,27 @@ export function recapView(state, id) {
     newHillRank: r.hillOrdinal && rose(r.hillOrdinal) ? rankOf(r.hillOrdinal).id : null,
     // An own round: { finished, median, why }. why: null, 'fast' (S5's line) or 'few'.
     own: r.own ?? null,
+    // Its middle kite, and the rule's numbers at the size it ended on, in one form whatever came
+    // of it. See typicalOf and numbersOf in core.
+    typical, rule: numbersOf(r.spec, r.kites.at(-1)?.size ?? r.size, typical),
+    // Listening rounds: { each, round, right, of }. slots then says only which kites fit.
+    answers: answersOf(r.spec, r.kites, r.answers),
     calls: r.calls, pace: r.pace ?? null, marks: pairsOf(r),
     quicker: r.quicker, day: state.day,
     set: r.spec.kind === 'cell' ? state.nine.pass?.cells.find((c) => c.round === id)?.state ?? null : null,
   }
+}
+
+// Every whole kite flown today, in the order they went up: [{ key, round, slot, size, parts }].
+// The first session's last kite is among them, with round null. It is in no other count.
+export function kitesToday(state) {
+  const today = state.day.number
+  const isWhole = (k) => k.ended === 'flown' && k.in > 0 && k.out > 0
+  const kite = (k, key, round, slot) => ({ key, round, slot, size: k.size, parts: { rest: k.rest, in: k.in, pause: k.pause, out: k.out } })
+  const { lone } = state
+  const groups = state.rounds.filter((r) => r.day === today).map((r) => ({ at: r.at, kites: r.kites.flatMap((k, slot) => (isWhole(k) ? [kite(k, r.key, r.id, slot)] : [])) }))
+  if (lone?.day === today && isWhole(lone.kite)) groups.push({ at: lone.at, kites: [kite(lone.kite, 'lastKite', null, 0)] })
+  return groups.sort((a, b) => a.at - b.at).flatMap((g) => g.kites)
 }
 
 export const logBook = (state) => episodes(state.hut.heard)

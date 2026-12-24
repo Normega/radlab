@@ -33,6 +33,7 @@ const LOOKS = [
   ['profile-first', 'firstDay', 'profile'], ['profile-everything', 'everything', 'profile'],
   ['settings-first', 'firstDay', 'settings'], ['settings-everything', 'everything', 'settings'], ['settings-dizzy', 'dizzy', 'settings'], ['settings-dizzyNext', 'dizzyNext', 'settings'],
   ['keep', 'one', 'keep'],
+  ['just-home', 'just', ''], ['just-list', 'just', 'list'], ['just-card', 'just', 'list?level=1&row=slow'], ['just-chart', 'just', 'chart'], ['just-levels', 'just', 'levels'], ['just-line', 'just', 'line'], ['just-profile', 'just', 'profile'],
 ]
 const SIZES = {
   small: { width: 360, height: 640, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
@@ -76,7 +77,7 @@ async function shoot(browser, { size, viewport, look: [name, book, at, more = ''
         cut: words.filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline' && !el.closest('.ww-sr') && getComputedStyle(el).clipPath === 'none').map(show),
         off: words.filter((el) => { const b = el.getBoundingClientRect(); return b.left < -1 || b.right > innerWidth + 1 }).map(show),
         onTop: (() => {
-          const tags = [...document.querySelectorAll('.ww-spot-tag, .wwh-door')].map((el) => [el, el.getBoundingClientRect()])
+          const tags = [...document.querySelectorAll('.ww-spot-tag, .wwh-door, .wwh-home-top button')].map((el) => [el, el.getBoundingClientRect()])
           return tags.flatMap(([a, x], i) => tags.slice(i + 1).filter(([, y]) => x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1).map(([b]) => `${show(a)} on ${show(b)}`))
         })(),
         unnamed: all.filter((el) => el.matches('button') && !(el.getAttribute('aria-label') || el.textContent.trim())).map(show),

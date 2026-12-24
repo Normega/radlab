@@ -36,11 +36,13 @@ html.wwr-flying, html.wwr-flying body { overflow: hidden; overscroll-behavior: n
 .ww .wwr-fact p { white-space: pre-line; font-variant-numeric: tabular-nums; line-height: 1.3; }
 .ww .wwr-next { position: absolute; right: 20px; bottom: 16px; display: grid; justify-items: center; gap: 2px; color: var(--ww-pencil); pointer-events: none; }
 .ww .wwr-line {
-  margin: 0; min-height: 60px; display: flex; align-items: center; justify-content: center; text-align: center;
+  margin: 0; min-height: 76px; display: flex; align-items: center; justify-content: center; text-align: center;
   padding: 6px 12px; font: 600 18px/1.25 var(--ww-serif); color: var(--ww-ink); background: var(--ww-cream);
 }
 .ww .wwr-strip.is-blank { visibility: hidden; }
 .ww .wwr-line { text-wrap: balance; }
+.ww .wwr-note { display: block; margin-top: 2px; font: 700 15px/1.25 var(--ww-sans); }
+.ww .wwr-six-means { text-align: center; }
 .ww .wwr-line:empty, .ww .wwr-line.is-blank { visibility: hidden; }
 /* what to do now, when there is one thing to do: ink, and a point toward the pad it is about */
 .ww .wwr-line[data-due] { position: relative; color: var(--ww-cream); background: var(--ww-ink); }
@@ -84,8 +86,6 @@ html.wwr-flying, html.wwr-flying body { overflow: hidden; overscroll-behavior: n
 .ww .wwr-call-row { display: grid; grid-template-columns: repeat(6, minmax(48px, 1fr)); gap: 4px; }
 .ww .wwr-call-row .ww-btn { padding: 0; min-height: 64px; font: 500 22px/1 var(--ww-mono); }
 .ww .wwr-call .ww-pick-ends { max-width: none; margin: 0; }
-.ww .wwr-late { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(38, 42, 61, 0.55); }
-.ww .wwr-late-card { max-width: 420px; padding: 24px; display: grid; gap: 16px; color: var(--ww-ink); background: var(--ww-cream); }
 
 /* the card, the ratings, the recap */
 .ww.wwr-page .wwg-content { justify-content: flex-start; padding-top: max(8px, env(safe-area-inset-top)); }
@@ -96,6 +96,10 @@ html.wwr-flying, html.wwr-flying body { overflow: hidden; overscroll-behavior: n
 .ww .wwr-dizzy:focus { outline: none; }
 .ww .ww-dialog:has(.wwr-dizzy) .ww-dialog-actions { position: sticky; bottom: -24px; margin: 12px -8px -12px; padding: 12px 8px 36px; background: var(--ww-cream); }
 .ww .wwr-help { display: grid; gap: 8px; padding: 10px 14px; border: 2px solid var(--ww-plum); }
+.ww .wwr-more { display: grid; }
+.ww .wwr-more summary { list-style: none; width: 100%; }
+.ww .wwr-more summary::-webkit-details-marker { display: none; }
+.ww .wwr-more > .wwr-lines { padding-top: 12px; }
 .ww .wwr-air-line { margin: 0; width: 100%; }
 /* a tall panel on a short phone scrolls inside itself */
 .ww .ww-dialog:has(.wwr-lines) { max-height: 100dvh; overflow-y: auto; }
@@ -106,7 +110,7 @@ html.wwr-flying, html.wwr-flying body { overflow: hidden; overscroll-behavior: n
 .ww .wwr-go { display: flex; gap: 12px; }
 .ww .wwr-go > * { flex: 1 1 0; }
 /* a foot with a line to mark is too tall to hold in sight */
-.ww .wwh-go:has(.wwr-rate) { position: static; }
+.ww .wwh-go.is-near:has(.wwr-rate) { position: static; }
 .ww .wwr-past { display: flex; flex-wrap: wrap; gap: 8px; }
 .ww .wwr-past > * { flex: 1 1 auto; padding: 10px 12px; font-size: 16px; }
 .ww .wwr-break { display: flex; align-items: center; gap: 12px; text-align: left; }
@@ -122,14 +126,18 @@ html.wwr-flying, html.wwr-flying body { overflow: hidden; overscroll-behavior: n
 .ww .wwr-rate { display: grid; gap: 8px; padding: 12px 0; }
 .ww .wwr-rate + .wwr-rate { border-top: 1.5px dashed var(--ww-pencil); }
 .ww .wwr-air { position: relative; pointer-events: none; height: clamp(180px, 34dvh, 340px); }
+@media (max-height: 700px) { .ww .wwr-air { height: 172px; } }
 .ww .wwr-stamp { position: absolute; right: 16px; bottom: 12px; padding: 8px; background: var(--ww-cream); }
 .ww .wwr-recap-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
 .ww .wwr-six { display: grid; grid-template-columns: repeat(6, 1fr); justify-items: center; align-items: center; }
+.ww .wwr-six > span { display: grid; justify-items: center; }
+.ww .wwr-six.is-called { grid-template-columns: repeat(3, 1fr); gap: 8px 4px; text-align: center; }
 .ww .wwr-dash { display: block; width: 14px; border-top: 3px solid var(--ww-pencil); }
 .ww .wwr-says { display: grid; gap: 4px; }
 .ww .wwr-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; }
-.ww .wwr-ways { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
-.ww .wwr-ways > :first-child { flex: 1 1 40%; }
+/* always in sight: the card scrolls behind them (Y7) */
+.ww .wwr-ways { position: sticky; bottom: 0; z-index: 1; display: grid; gap: 8px; margin: 4px -8px -12px; padding: 10px 8px max(12px, env(safe-area-inset-bottom)); background: var(--ww-cream); }
+.ww .wwr-answers { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; }
 .ww .wwr-said { border-left: 3px solid var(--ww-ink); padding-left: 12px; }
 .ww .wwr-ask .wwg-content { justify-content: flex-start; }
 
@@ -146,4 +154,35 @@ html.wwr-flying, html.wwr-flying body { overflow: hidden; overscroll-behavior: n
   .ww .wwr-again ol { gap: 4px; }
   .ww .wwr-again .ww-body { font-size: 14px; line-height: 1.35; }
   .ww .wwr-head h1 { font-size: 20px; white-space: nowrap; }
+}
+
+/* a phone on its side: the sheet on the left, everything else beside it, nothing below the edge (X5) */
+@media (max-height: 500px) and (min-aspect-ratio: 5 / 4) {
+  .ww.wwr-fly .wwg-content { max-width: none; }
+  .ww .wwr-board {
+    display: grid; gap: 6px 12px; grid-template-columns: minmax(0, 1fr) minmax(300px, 46%); grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .ww .wwr-board > * { grid-column: 2; min-width: 0; }
+  .ww .wwr-board > .wwr-mid { grid-column: 1; grid-row: 1 / -1; padding-top: 74px; }
+  .ww .wwr-board > .ww-sr { grid-column: 1; grid-row: 1; }
+  .ww .wwr-board > .wwr-hands { grid-row: 5; align-self: stretch; }
+  .ww .wwr-leaving { left: 0; width: 100%; transform: none; }
+  .ww .wwr-line { min-height: 64px; }
+  .ww .wwr-strip { min-height: 34px; }
+  .ww .wwr-hands .wwc, .ww .wwr-hands > div:first-child { height: 100%; }
+  .ww .wwr-hands .wwc-pads, .ww .wwr-hands .wwc-pads.is-stacked, .ww .wwr-hands .wwc .wwc-track { flex: 1 1 0; height: auto; min-height: 0; }
+  .ww .wwr-hands .wwc-pad small { min-height: 18px; }
+  .ww .wwr-line[data-due][data-way='flow']::after { left: 75%; }
+  /* a foot that stays in sight would leave no room for the card it belongs to */
+  .ww.wwr-page .wwh-go.is-near { position: static; }
+  .ww .wwr-air { height: 88px; }
+  .ww .wwr-sheet { padding-top: 14px; }
+  .ww .wwr-ways { grid-template-columns: 2fr 1fr; }
+  .ww .wwr-ways > :only-child { grid-column: 1 / -1; }
+  /* what a dizzy person is told is on the screen without scrolling */
+  .ww .ww-dialog:has(.wwr-dizzy) { padding-top: 6px; padding-bottom: 6px; }
+  .ww .ww-dialog:has(.wwr-dizzy) .ww-card { padding: 14px 20px 12px; }
+  .ww .wwr-dizzy { gap: 6px; }
+  .ww .ww-dialog:has(.wwr-dizzy) .ww-dialog-actions { bottom: -6px; margin: 8px -4px 0; padding: 8px 4px 10px; }
 }

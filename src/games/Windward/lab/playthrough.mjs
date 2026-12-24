@@ -285,10 +285,10 @@ const parts = {
     await choose(ui, 'flow')
     await ui.click('fly your own kites')
     const out = async (ms) => { await ui.down('[data-pad="out"]'); await sleep(ms); await ui.up() }
-    for (let n = 0; n < 3; n++) { await out(900); await sleep(900) }
+    for (let n = 0; n < 3; n++) { await out(1300); await sleep(700) }
     assert.match(await ui.said(), /a kite needs both pads/)
     await ui.shot('stuck-360-how')
-    for (let n = 0; n < 4; n++) { await out(900); await sleep(900) }
+    for (let n = 0; n < 4; n++) { await out(1300); await sleep(700) }
     assert.match(await ui.page.$eval('dialog', (d) => d.innerText), /stopped[\s\S]*a kite needs both pads/)
     await ui.shot('stuck-360-paused')
     await ui.click('go on')
@@ -306,6 +306,37 @@ const parts = {
     const text = await ui.text()
     assert.equal([...text.matchAll(/^ +[1-6] +0\.[4-7] +1\.[4-8] +0\.0 +1\.[6-9]$/gm)].length, 6, text)
     return [ui, text]
+  },
+  // Someone who reads nothing: quick taps, then "breathe in" held first. Every control answers.
+  tapper: async (browser) => {
+    const ui = await open(browser, { width: 360, height: 640 })
+    const line = () => ui.page.$eval('.wwl-hint', (el) => el.textContent)
+    const away = async () => {
+      await ui.down('[data-exit="stop"]', 5); await ui.up(5); await sleep(200)
+      await ui.click('end this round'); await ui.click('go to the questions'); await sleep(200)
+      await ui.page.evaluate(() => document.querySelectorAll('.is-skip').forEach((l) => l.click()))
+      await ui.click('next')
+    }
+    const pads = { begin: ['in', 'out'], flow: ['in', 'out'], thumb: ['track'], touches: ['bottom', 'top'] }
+    for (const [id, names] of Object.entries(pads)) {
+      await choose(ui, id)
+      await ui.click('fly your own kites')
+      const at = (n) => (n === 'track' ? '[data-track]' : `[data-pad="${n}"]`)
+      for (let n = 0; n < 6; n++) { await ui.down(at(names[n % names.length])); await sleep(120); await ui.up(); await sleep(200) }
+      const want = { begin: 'begin first, as an out-breath ends.', thumb: /thumb down/, touches: /one touch at each end/, flow: /finger down/ }[id]
+      assert.match(await line(), new RegExp(want), id)
+      await ui.shot(`tip-360-${id}`)
+      if (id === 'flow') {
+        await ui.down('[data-pad="in"]'); await sleep(600)
+        assert.match(await line(), /an out-breath is the way in/)
+        await ui.shot('tip-360-flow-in-first')
+        await ui.up(); await ui.down('[data-pad="out"]'); await sleep(1200)
+        assert.equal(await line(), '')
+        await ui.up()
+      }
+      await away()
+    }
+    return [ui, '']
   },
   sizes: async (browser) => {
     for (const [width, height] of [[360, 640], [390, 844], [1280, 800], [740, 360]]) {

@@ -19,6 +19,7 @@ export function bench(id, people, options) {
     lost: share(each, (e) => e.is === 'lost'),
     split: share(each, (e) => e.is === 'split'),
     extra: all.reduce((sum, a) => sum + a.extra, 0) / people,
+    tips: all.reduce((sum, a) => sum + a.tips, 0) / people,
   }
 }
 
@@ -26,8 +27,8 @@ const IDS = ['begin', 'flow', 'thumb', 'touches', 'taps', 'belly']
 if (process.argv[1]?.endsWith('bench.mjs')) {
   const people = Number(process.argv[2] ?? 300)
   const pc = (x) => `${Math.round(x * 100)}%`.padStart(5)
-  const row = (name, r) => console.log(name.padEnd(28), ...PARTS.map((p) => `${pc(r.near[p])} (${String(r.bias[p]).padStart(4)})`), pc(r.lost), pc(r.split), r.extra.toFixed(2))
-  const head = (what) => console.log(`\n${what}\n${''.padEnd(28)} rest         in           pause        out          lost split  kites a round that are no breath`)
+  const row = (name, r) => console.log(name.padEnd(28), ...PARTS.map((p) => `${pc(r.near[p])} (${String(r.bias[p]).padStart(4)})`), pc(r.lost), pc(r.split), r.extra.toFixed(2).padEnd(8), r.tips.toFixed(2))
+  const head = (what) => console.log(`\n${what}\n${''.padEnd(28)} rest         in           pause        out          lost split  a round: kites that are no breath, tips shown`)
   console.log(`${people} made-up people each. within 200 ms of the true part, (middle error in ms). not what people will do.`)
   head('natural pauses, 100 to 400 ms')
   for (const id of IDS) row(id, bench(id, people))

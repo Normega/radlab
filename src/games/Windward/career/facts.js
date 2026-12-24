@@ -27,7 +27,7 @@ export function createStamp({ now, tz, newId, latest = () => 0 }) {
 
 // What a kite fact keeps of a kite from round.result() or round.view().last.
 const KITE = ['begin', 'end', 'ms', 'rest', 'in', 'pause', 'out', 'ended', 'scored', 'size', 'flags', 'success']
-const bare = (kite) => Object.fromEntries(KITE.map((k) => [k, kite[k] ?? null]))
+export const bare = (kite) => Object.fromEntries(KITE.map((k) => [k, kite[k] ?? null]))
 const some = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
 const make = (type, body = (b) => b) => (stamp, data = {}) => ({ ...stamp, type, ...some(body(data)) })
 
@@ -52,7 +52,9 @@ export const fact = Object.freeze({
   rating: make('rating', ({ round, line, when, value }) => ({ round, line, when, value })),
 
   // Everything else a player does.
-  script: make('script', ({ step }) => ({ step })),            // F1, F3, F7, F8
+  // F1, F3, F7, F8. F7 keeps its one kite, which counts toward nothing (R15). It sits on this
+  // fact, and not on one of its own, so that an older version simply does not see it.
+  script: make('script', ({ step, kite }) => ({ step, kite: kite ? bare(kite) : undefined })),
   fly: make('fly', () => ({})),                                // "fly today's kites" was pressed
   skip: make('skip', () => ({ what: 'own' })),
   size: make('size', ({ size, from }) => ({ size, from })),    // from: meeting | smaller | list

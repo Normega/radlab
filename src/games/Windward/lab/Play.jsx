@@ -85,8 +85,9 @@ export default function Play({ id, spec, size, load, onBegun, onKite, onDone, on
   const parts = view.parts ?? (view.last?.ended === 'flown' ? view.last : null)
   const cue = view.cue === 'air' && view.size === 'small' ? 'airSmall' : view.cue
   const hint = BREATH_CUES.includes(cue) || cue === 'letGo' ? PLAY.cue[cue]
-    : view.howTo ? PLAY.howTo[id]
-      : cue ? PLAY.cue[cue] : view.state === 'wait' && !view.joining ? PLAY.hint[id] : ''
+    : view.tip ? PLAY.tip(id, view.tip)
+      : view.howTo ? PLAY.howTo[id]
+        : cue ? PLAY.cue[cue] : view.state === 'wait' && !view.joining ? PLAY.hint[id] : ''
   const smaller = () => { round.setSize(view.size === 'full' ? 'medium' : 'small', now()); setPanel(null) }
   return (
     <main className="wwl-play" data-screen="play" ref={root}>

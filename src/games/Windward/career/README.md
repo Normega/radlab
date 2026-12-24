@@ -39,7 +39,7 @@ on it means: `answersTo(step, 'stay').forEach((f) => store.add({ ...stamp(), ...
 | `round` | a round to fly (below) | | `skip`, when `step.skip` |
 | `resume` | a round cut off under 30 minutes ago | `round`, `step`, and `kites`, `outsideMs` for `createRound` | end it: `fact.ended(…, { how: 'stop' })` |
 | `meeting` | F3 | `size`, `c0`, `said` (`{ whole, longest, alike }` or null: leave out beat 2) | `begin` |
-| `lastKite` | F7: one kite, not a round, no `begun` fact | `spec` | `done`, `skip` |
+| `lastKite` | F7: one kite, not a round, no `begun` fact | `spec` | `done` (`{ kite: round.kites[0] }`), `skip` |
 | `closing` | F8 | `account`: offer one | `done` |
 | `offer` | a level's core rows are earned | `level` (to open), `from` | `open`, `stay` |
 | `nineOffer` | the nine breaths, offered once | | `nine` (`{ list: 0 to 8, random }`), `level3` |
@@ -80,7 +80,8 @@ at your pace). `finishStep(state)` is what "finish for today" does. `loadFor(sta
 | `listView(state, level)` | `rows`: `{ key, row, core, state: locked \| open \| earned, needs, count, shown, earnedAt, size, rank, nextRank, next }`, `left` (core rows to earn), `opens` (what "i'm ready" opens, or null) |
 | `chartView(state)` | `cells` (3 × 3, with every rated pair), `own`, `pass`, `may` (`start`, `again`, `goOn` or null), `picks` |
 | `profileView(state)` | every row with its count, exploration, strip, size, quicker switch, settings |
-| `recapView(state, roundId)` | the round as judged, `stamp`, `first`, `count`, `newRank`, `calls`, what it added; `own` for an own round: `{ finished, median, why }` |
+| `recapView(state, roundId)` | the round as judged, `stamp`, `first`, `count`, `newRank`, `calls`, what it added; `own` for an own round: `{ finished, median, why }`; `typical` and `rule`, the middle kite beside the rule's numbers; `answers` for a listening round |
+| `kitesToday(state)` | every whole kite flown today, F7's single one included: `[{ key, round, slot, size, parts }]` |
 | `logBook(state)` | level 5's episodes heard |
 
 `state` itself has `career` (R76), `script`, `day` (R78), `rows`, `rounds`, `nine`, `picks`, `daily`, `hut`, `hill`, `explore`.
@@ -92,7 +93,7 @@ at your pace). `finishStep(state)` is what "finish for today" does. `loadFor(sta
 `begun { round, key, spec, size, control, rules, script?, nine?, which? }` · `kite { round, slot, kite, voice? }` ·
 `call { round, slot, value }` · `answer { round, slot | 'round', question, choice, right }` ·
 `rating { round, line, when, value | null }` · `time { round, ms }` · `ended { round, how, followed? }` · `dizzy { round | null }` ·
-`script { step }` · `fly {}` · `skip { what }` · `size { size, from }` · `offer { level, answer }` · `open { level }` ·
+`script { step, kite? }` · `fly {}` · `skip { what }` · `size { size, from }` · `offer { level, answer }` · `open { level }` ·
 `pass { list }` · `aside { cell }` · `pick { which, cell | null }` · `quickerOn {}` · `seen { what }` ·
 `setting { name, value }` · `account {}` · `clock { from, past, spans }`
 

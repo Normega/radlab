@@ -2,18 +2,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PARTS, KINDS, planFor } from '../../core'
 import { flightWord, traitsOf } from '../../play'
 import { CONTROLS } from '../../controls'
-import { KiteStage, KiteStill } from '../../look'
+import { Dialog, InkButton, KiteStage, KiteStill } from '../../look'
 import { has, howSteps, padWords } from '../../words'
 import Backdrop from '../shell/Backdrop'
 import { useGame } from '../shell/useGame'
-import { Exits, SixMarks, StopPanel, Whole } from './parts'
+import { HOLD_MS, useHold } from '../shell/useHold'
+import { Exits, NowButton, SixMarks, StopPanel, Whole } from './parts'
 import { canShrink, stitchesOf } from './session'
-import { colourAt, cueNow, placeOf, sceneOf, sideOf, HOURS } from './model'
+import { colourAt, cueKind, cueNow, noteNow, placeOf, sceneOf, sideOf, HOURS } from './model'
 import Leaving from './Leaving'
 import Ask from './Ask'
 
 const LINGER_MS = 2900                                 // the sixth kite is up before the page moves on
-const CALL_GUARD_MS = 250                              // a finger still landing from the breath is no answer
+
+// Away too long, or into another day, and a round has closed (R11). One with all its kites
+// flown waits for its last call or its questions as long as the day lasts (X1).
+function waitsFor(state, id) {
+  if (state.open?.id === id) return true
+  const mine = state.rounds.find((r) => r.id === id)
+  return !!mine?.completed && mine.day === state.day.number && !state.day.dizzy
+}
 
 // A round in the air. The kite is drawn straight from the round on every frame; React draws
 // again only when something it says has changed.
@@ -39,7 +47,7 @@ export default function Fly({ session, step, title, novice, resumed = false, onO
   const seen = useRef('')
   const refresh = useCallback(() => {
     const next = session.look(t())
-    const key = JSON.stringify([next.state, next.phase === 'done' ? 'rest' : next.phase, next.joining, next.cue, next.size, next.slot, next.used, next.slots, next.onShow, next.hidden, next.talking, next.caption, next.plan, next.heldSlot, next.endedBy, next.lastSlot, next.aloft, next.howTo, next.aways,
+    const key = JSON.stringify([next.state, next.phase === 'done' ? 'rest' : next.phase, next.joining, next.cue, next.size, next.slot, next.used, next.slots, next.onShow, next.hidden, next.talking, next.caption, next.plan, next.heldSlot, next.endedBy, next.lastSlot, next.aloft, next.howTo, next.aways, next.tip,
       still && next.watchLeft !== null ? Math.ceil(next.watchLeft / 1000) : 0])
     if (key !== seen.current) { seen.current = key; setLook(next) }
     return next
@@ -108,8 +116,7 @@ export default function Fly({ session, step, title, novice, resumed = false, onO
     const turn = () => {
       if (document.hidden) { stop('hidden'); return }
       wake()
-      // Away too long, or into another day: the round has closed (R11).
-      if (session.begun && !session.ended && career().open?.id !== session.id) setLate(true)
+      if (!session.single && session.begun && !session.ended && !waitsFor(career(), session.id)) setLate(true)
     }
     const key = (e) => { if (e.code === 'Escape' && !e.target.closest?.('dialog')) { e.preventDefault(); stop('stop') } }
     wake()
@@ -128,6 +135,12 @@ export default function Fly({ session, step, title, novice, resumed = false, onO
   }, [session, stop, career])
 
   const calling = look.state === 'call' && !paused
+  // The six buttons go away with the answer: back to the round's title, not to nowhere (X10).
+  const called = useRef(false)
+  useEffect(() => {
+    if (called.current && !calling && !paused) head.current?.focus({ preventScroll: true })
+    called.current = calling
+  }, [calling, paused])
   const call = useCallback((value) => { if (session.call(value, t())) { refresh(); return true } return false }, [session, t, refresh])
   // With a begin button, Enter works because the button has the focus.
   useEffect(() => { if (!paused && !calling && way.usesBegin) root.current.querySelector('[data-begin]')?.focus({ preventScroll: true }) }, [paused, calling, way])
@@ -167,17 +180,23 @@ export default function Fly({ session, step, title, novice, resumed = false, onO
     return () => clearTimeout(wait)
   }, [due, asking])
   // It stays until what was said has been read, though the round is over by then.
-  if (asking && !panel) return <Ask session={session} onStop={() => stop('stop')} onDizzy={dizzy} onDone={onOver} place={placeOf(step)} />
+  if (asking && !panel && !late) return <Ask session={session} onStop={() => stop('stop')} onDizzy={dizzy} onDone={onOver} place={placeOf(step)} />
 
   const kites = session.kites()
   const last = look.lastSlot >= 0 ? kites[look.lastSlot] : null
-  const cue = cueNow(look, { way: controlId, novice: novice || look.howTo, has, spec })
+  const cue = cueNow(look, { way: controlId, novice: novice || look.howTo, has })
+  const note = noteNow(look, { way: controlId, spec, first: step.script === 'F2' })
   const watching = look.state === 'watching' || look.state === 'watch'
   const line = watching ? say(look.used || look.size !== first ? 'watch.resize' : 'watch.title')
     : look.state === 'ending' ? say('relay.stillTalking')
       : look.state === 'call' ? say('call.ask')
-        : cue && look.state === 'wait' && look.watch && !look.used && !look.joining && !look.cue ? say(`press.${controlId}.watch.done`)
+        : cue && look.state === 'wait' && look.watch && !look.used && !look.joining && !look.cue && !look.tip ? say(`press.${controlId}.watch.done`)
           : cue ? say(...cue) : ''
+  // What is said aloud by a screen reader. Where a voice or its words are given, only safety.
+  const aloud = [[cue, line], [note, note && say(...note)]].filter(([c, text]) => {
+    const kind = cueKind(c)
+    return !!text && (session.passages ? !watching && kind === 'safety' : kind !== 'phase')
+  }).map(([, text]) => text).join(' ')
   const n = (look.slot % 6) + 1
   const quiet = look.state === 'kite'
   const facts = last && factOf(step, last, look.lastSlot, kites, say)
@@ -187,6 +206,7 @@ export default function Fly({ session, step, title, novice, resumed = false, onO
   const ahead = spec.plans && !watching && look.slot + 1 < session.slotCount ? planFor(spec, look.size, look.slot + 1) : null
   // Where words are printed the strip keeps its place, so that the kite never moves for it.
   const printed = !!session.passages && (settings.captions !== 'off' || settings.sound !== true || look.caption !== null)
+  const how = look.howTo && look.state === 'wait' && !look.joining
   const dial = settings.dial === 'all' && session.passages && !calm
 
   return (
@@ -204,18 +224,19 @@ export default function Fly({ session, step, title, novice, resumed = false, onO
         <div className="wwr-mid" ref={mid}>
           <div className="wwr-stage">
             <KiteStage key={look.aways} live={draw} plan={look.plan} colour={colourAt(look.onShow ? look.lastSlot : look.slot)} label={last ? say('play.stage.aria', { n: (look.lastSlot % 6) + 1, kite: last }) : say('play.kite', { n })} />
-            <div className="wwr-fact" aria-live="polite">
-              {last && facts && <><KiteStill parts={last} stitched={stitchesOf(spec, last)} colour={colourAt(look.lastSlot)} size={36} /><p className="ww-small">{facts}</p></>}
+            <div className="wwr-fact" aria-live={session.passages ? undefined : 'polite'}>
+              {last && facts && !bare && !how && <><KiteStill parts={last} stitched={stitchesOf(spec, last)} colour={colourAt(look.lastSlot)} size={36} /><p className="ww-small">{facts}</p></>}
             </div>
             {ahead && <span className="wwr-next"><span className="ww-small">{say('list.next')}</span><KiteStill plan={ahead} size={40} label={say(`name.row.${spec.plans[look.slot + 1]}`)} /></span>}
-            {look.howTo && look.state === 'wait' && !look.joining ? <How way={controlId} /> : bare && <Join joining={look.joining} way={controlId} line={line} />}
+            {how ? <How way={controlId} /> : bare && <Join joining={look.joining} way={controlId} line={line} />}
           </div>
           <Leaving host={mid} kites={up} side={sideOf(placeOf(step))} hour={HOURS[placeOf(step)]} making={quiet} plan={look.plan} />
         </div>
         {printed && <p className={`wwr-strip ${look.caption === null ? 'is-blank' : ''}`} aria-hidden={look.given === 'both' || undefined}>{look.caption}</p>}
-        <p className={`wwr-line ${bare || !line ? 'is-blank' : ''}`} role="status" data-due={look.state === 'wait' || undefined} data-way={controlId}>
-          <span><Whole>{line}</Whole></span>{still && watching && look.watchLeft !== null && ` ${Math.ceil(look.watchLeft / 1000)}`}
+        <p className={`wwr-line ${(bare || !line) && !note ? 'is-blank' : ''}`} data-due={look.state === 'wait' || undefined} data-way={controlId}>
+          <span>{!bare && <Whole>{line}</Whole>}{note && <small className="wwr-note" data-note><Whole>{say(...note)}</Whole></small>}</span>{still && watching && look.watchLeft !== null && ` ${Math.ceil(look.watchLeft / 1000)}`}
         </p>
+        <p className="ww-sr" role="status">{aloud}</p>
         {look.whole && <p className="ww-sr" aria-live="polite">{look.whole}</p>}
         <div className="wwr-hands">
           <div className={calling || watching ? 'wwr-away' : ''} inert={calling || watching}>
@@ -226,14 +247,14 @@ export default function Fly({ session, step, title, novice, resumed = false, onO
         </div>
       </div>
       {panel && !late && (
-        <StopPanel open words={panel.lost} away={panel.away} spec={spec} canShrink={canShrink(spec, look.size)}
+        <StopPanel open words={panel.lost} away={panel.away} spec={spec} canShrink={kites.length < session.slotCount && canShrink(spec, look.size)}
           onGoOn={goOn} onSmaller={smaller} onEnd={end} onDizzy={dizzy}>
           {panel.how && <ol className="wwr-how">{Array.from({ length: howSteps(controlId) }, (_, k) => <li key={k} className="ww-body">{say(`press.${controlId}.how.${k + 1}`)}</li>)}</ol>}
         {dial && <button type="button" className="ww-btn ww-btn--quiet" onClick={() => { set('dial', 'fair'); session.calmWeather(t()); setCalm(true) }}>{say('relay.dial.off')}</button>}
           {calm && <p className="ww-small">{say('relay.dial.off.done')}</p>}
         </StopPanel>
       )}
-      {late && <Late n={kites.length} first={step.script === 'F2'} onDone={onOver} />}
+      {late && <Late n={kites.filter((k) => k.ended === 'flown').length} first={step.script === 'F2'} onDone={onOver} onDizzy={dizzy} />}
     </Backdrop>
   )
 }
@@ -283,31 +304,37 @@ function Call({ onCall }) {
   const { say } = useGame()
   const since = useRef(0)
   const first = useRef(null)
+  const hold = useHold('call')
   useEffect(() => { since.current = performance.now(); first.current?.focus({ preventScroll: true }) }, [])
-  const give = useCallback((n) => { if (performance.now() - since.current > CALL_GUARD_MS) onCall(n) }, [onCall])
+  const give = useCallback((n) => { if (performance.now() - since.current > HOLD_MS) onCall(n) }, [onCall])
   useEffect(() => {
     const key = (e) => { if (/^[1-6]$/.test(e.key) && !e.repeat && !e.target.closest?.('dialog')) give(Number(e.key)) }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [give])
   return (
-    <div className="wwr-call" role="group" aria-label={say('call.ask')} ref={first} tabIndex={-1}>
+    <div className="wwr-call" role="group" aria-label={say('call.ask')} ref={first} tabIndex={-1} {...hold}>
       <div className="wwr-call-row">
         {[1, 2, 3, 4, 5, 6].map((n) => <button key={n} type="button" className="ww-btn" data-call={n} aria-label={say('call.n.aria', { n })} onClick={() => give(n)}>{say('call.n', { n })}</button>)}
       </div>
       <div className="ww-pick-ends"><span>{say('call.low')}</span><span>{say('call.high')}</span></div>
+      <p className="ww-small wwr-six-means">{say('call.six')}</p>
     </div>
   )
 }
 
-function Late({ n, first, onDone }) {
+// The round closed while the player was away. "dizzy or short of air" is on it, because it lies
+// over the one on the screen (X11).
+function Late({ n, first, onDone, onDizzy }) {
   const { say } = useGame()
+  const line = n === 0 ? say('away.lateNone') : say(first ? 'away.script' : 'away.late', { n })
   return (
-    <div className="wwr-late" role="alertdialog" aria-label={say('away.late', { n })}>
-      <div className="wwr-late-card">
-        <p className="ww-body">{say(first ? 'away.script' : 'away.late', { n })}</p>
-        <button type="button" className="ww-btn ww-btn--wide" data-main onClick={onDone}>{say('app.next')}</button>
-      </div>
-    </div>
+    <Dialog open dismissable={false} title={line}
+      actions={(
+        <>
+          <InkButton wide data-main data-late onClick={onDone}>{say('app.next')}</InkButton>
+          <NowButton wide quiet data-exit="dizzy" onNow={onDizzy}>{say('play.dizzy')}</NowButton>
+        </>
+      )} />
   )
 }

@@ -155,7 +155,7 @@ export function createSession({ step, size: startSize, wrap = (r) => r, load, id
   }
 
   const session = {
-    id, spec, round,
+    id, spec, round, single,
     get begun() { return begun },
     get ended() { return ended },
     get passages() { return passages },
@@ -192,7 +192,7 @@ export function createSession({ step, size: startSize, wrap = (r) => r, load, id
         : onShow ? planFor(spec, onShow.size, shownSlot)
           : heartPlan ? null : v.plan
       return {
-        state, phase: v.phase, joining: !!v.joining, cue: v.cue, size: v.size, howTo: !!v.howTo, aways, paused: !!v.paused,
+        state, phase: v.phase, joining: !!v.joining, cue: v.cue, size: v.size, howTo: !!v.howTo, aways, paused: !!v.paused, tip: v.tip ?? null,
         slot: v.slot, used: v.used, row: rowFor(spec, v.slot), plan,
         slots: v.slots, earned: v.earned, earnedSlot: v.earnedSlot, heldSlot: v.heldSlot,
         last, lastSlot: shownSlot, onShow: !!onShow, aloft: shownSlot + (onShow ? 0 : 1), hidden: kind.hidden && !onShow && state !== 'watch' && state !== 'watching',
@@ -212,7 +212,7 @@ export function createSession({ step, size: startSize, wrap = (r) => r, load, id
     },
 
     stop(why, t) {
-      const used = core.kites.length
+      const used = kept                                // the pads may have let go already: count from what was last seen
       const talking = kite?.cue
       round.letGo(why, t)
       watchAt = null

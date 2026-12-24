@@ -53,7 +53,7 @@ export default [
     "i'd say the third is the long one. i'm often out.",
     "it's drawn from the date. i still bet on it every morning.",
   ]],
-  ['wind.flown', 'label', 'sign', (d) => `flown for today. the next is chalked at ${d.hour ?? 4} in the morning.`, { eg: { hour: 4 } }],
+  ['wind.flown', 'label', 'sign', 'flown for today. the next is chalked tomorrow morning.'],
   ['wind.heart.title', 'title', 'sign', 'by heart of the day'],
   ['wind.heart.card', 'body', 'sign', (d) => `today: ${ROW[d.row]}. the bead goes round once, then six kites without it.`, { eg: { row: 'longTail' } }],
   ['wind.kite', 'chip', 'sign', (d) => `kite ${d.n}: ${ROW[d.row]}`, { eg: { n: 2, row: 'leftWing' } }],
@@ -115,6 +115,7 @@ export default [
 
   // --- the wind chart
   ['chart.title', 'title', 'sign', 'the wind chart', { src: 'plan' }],
+  ['chart.lines', 'body', 'sign', 'each breath has two lines:'],
   ['chart.what', 'body', 'sign', 'your marks, before and after, as you made them. the chart adds nothing up.'],
   ['chart.empty', 'body', 'sign', 'nothing is marked yet. the nine breaths fill it.'],
   ['chart.notFlown', 'chip', 'ui', 'not yet flown'],

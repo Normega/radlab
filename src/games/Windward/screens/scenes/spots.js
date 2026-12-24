@@ -49,7 +49,7 @@ export function spotFor(item, L, { roomy = false } = {}) {
     case 'mine': if (item.over && !wide) return { x: w * (left ? 0.28 : 0.72), y: main.y + h * 0.004, h: h * 0.1 }
       return { x: wide ? teacher.x + card * w * 0.13 : left ? w * 0.8 : w * 0.2, y: teacher.y + h * (wide ? 0.02 : 0.004), h: h * (wide ? 0.15 : 0.1) }
     case 'middle': return { x: w * (wide ? 0.2 : 0.32), y: h * (wide ? 0.44 : 0.345), h: h * (wide ? 0.34 : 0.25) }
-    case 'line': return { x: 0, y: h * (wide ? 0.4 : 0.33), h: h * (wide ? 0.32 : 0.27) }
+    case 'line': return { x: 0, y: h * (wide ? 0.4 : 0.35), h: h * (wide ? 0.32 : 0.25) }
     case 'back': return { x: 0, y: h * (wide ? 0.72 : 0.6), h: h * (wide ? 0.66 : 0.55) }
     case 'all': return { x: 0, y: h, h }
     default: break

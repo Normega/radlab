@@ -2,15 +2,16 @@ import { useEffect, useRef } from 'react'
 import { InkButton, Marks, Paper } from '../../look'
 import { levelsView } from '../../career'
 import { useGame } from '../shell/useGame'
+import Unwell from '../shell/Unwell'
 import { Baked, drawSky, drawStrip } from './parts/Land'
-import { Ways, useHeading } from './parts/Place'
+import { Ways, useBed, useHeading } from './parts/Place'
 import { hillOf, levelWhy } from './parts/model'
 
 // The levels as the hill they are on: the shed yard at the foot, the relay hut on top, each
 // strip in the paper of its hour. Read from the foot up, which is the order they open in.
 export default function Levels() {
-  const { state, go, add, say, sound } = useGame()
-  useEffect(() => { sound.bed('home') }, [sound])
+  const { state, go, add, say } = useGame()
+  useBed('home')
   const hill = hillOf(state, levelsView(state))
   const title = useHeading('levels')
   const here = useRef(null)
@@ -21,9 +22,10 @@ export default function Levels() {
     <Paper as="main" hour="night" className="wwh-page wwh-hill" data-screen="levels">
       <div className="wwh-hill-top">
         <Baked draw={drawSky('night')} className="wwh-back" />
-        <Ways><InkButton onClick={() => go('list')}>{say('home.list')}</InkButton></Ways>
+        <Ways unwell={false}><InkButton onClick={() => go('list')}>{say('home.list')}</InkButton></Ways>
         <h1 className="ww-title" ref={title} tabIndex={-1}>{say('name.place.home')}</h1>
       </div>
+      <Unwell inline />
       <ol className="wwh-strips" aria-label={say('list.levels')}>
         {hill.map((l, i) => (
           <li key={l.id} style={{ zIndex: hill.length - i }} ref={l === now ? here : undefined} className="wwh-strip" data-level={l.id} aria-current={l === now ? 'step' : undefined}>

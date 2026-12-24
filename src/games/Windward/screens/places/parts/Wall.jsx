@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Paper, paper, tokens } from '../../../look'
-import { useGame } from '../../shell/useGame'
+import { useBed } from './Place'
 
 // What the papers are pinned to. Each place has its own: the shed's upright planks, the
 // weather hut's grey boards, the relay hut at night, the top of the workbench, the open sky.
@@ -69,8 +69,7 @@ function drawEaves(ctx, { w, h, dpr }, { hour, roof }) {
 
 export default function Wall({ kind = 'shed', className = '', children, ...rest }) {
   const k = KINDS[kind]
-  const { sound } = useGame()
-  useEffect(() => { sound.bed(kind === 'bench' ? 'shed' : kind) }, [sound, kind])
+  useBed(kind === 'bench' ? 'shed' : kind)
   const host = useRef(null)
   const eaves = useRef(null)
   const [w, setW] = useState(() => Math.min(1920, window.innerWidth))

@@ -1,7 +1,7 @@
 // How a finished kite flies. Everything follows from the kite's own proportions and the
 // wind of the day, never from whether it fit a plan. Pure: time and wind are passed in.
 
-import { PARTS } from '../core/index.js'
+import { PARTS, tolFor } from '../core/index.js'
 import { seeded } from '../core/breather.js'
 
 const TAU = Math.PI * 2
@@ -14,9 +14,10 @@ export const partsOf = (kite) => Object.fromEntries(PARTS.map((p) => [p, Math.ma
 export function traitsOf(kite) {
   const p = partsOf(kite)
   const whole = p.rest + p.in + p.pause + p.out
-  if (!(p.in > 0 && p.out > 0)) return { loose: true, tail: 0.3, climb: 0.15, hang: 0, drift: 0.5 }
+  if (!(p.in > 0 && p.out > 0)) return { loose: true, tail: 0.3, climb: 0.15, hang: 0, drift: 0.5, ms: p }
   return {
     loose: false,
+    ms: p,                                           // for the word only; flight never reads seconds
     tail: clamp01((p.out / p.in - 0.6) / 1.3),       // a longer out-breath: a longer, slower tail
     climb: clamp01((p.in / p.out - 0.6) / 1.3),      // a longer in-breath: flies higher, nods
     hang: clamp01(p.pause / whole / 0.25),           // a wider pause: hangs nearly still
@@ -80,11 +81,29 @@ export function tailShape(traits, wind, t, { slot = 0, amp = 1, n = 9 } = {}) {
   return pts
 }
 
-// One plain line about how a kite flies. It describes the kite, never the breath.
-// Placeholder ids for the writer: todo.play.flight.<id>
+// The word for how a kite flies. Shares decide the flight; the word must also be true of
+// the breath as a person would say it, so it reads seconds too (PLAYER_FIXES Y10):
+//   square    all four parts alike, none under 1.5 s
+//   hang      a wide pause: its share, and at least 1.5 s
+//   drift     a wide rest: its share, and at least 1.5 s
+//   tail      the out-breath the longer of the two breaths, beyond "alike"
+//   climb     the in-breath the longer
+//   steady    in and out alike. It says nothing about pause or rest.
+//   streamer  let go before it was whole
+// "alike" is the engine's own: within tolFor of the longer.
+export const WIDE_MS = 1500
+const alike = (a, b) => Math.abs(a - b) <= tolFor(Math.max(a, b))
+
 export function flightWord(traits) {
   if (traits.loose) return 'streamer'
-  const top = [['tail', 0.55], ['hang', 0.6], ['climb', 0.55], ['drift', 0.6]]
-    .filter(([k, min]) => traits[k] >= min).sort((x, y) => traits[y[0]] - traits[x[0]])[0]
-  return top ? top[0] : 'steady'
+  const { rest, in: inn, pause, out } = traits.ms
+  const all = [rest, inn, pause, out]
+  if (Math.min(...all) >= WIDE_MS && alike(Math.max(...all), Math.min(...all))) return 'square'
+  const even = alike(inn, out)
+  const can = []
+  if (traits.hang >= 0.6 && pause >= WIDE_MS) can.push(['hang', traits.hang])
+  if (traits.drift >= 0.6 && rest >= WIDE_MS) can.push(['drift', traits.drift])
+  if (!even) can.push(out > inn ? ['tail', Math.max(traits.tail, 0.5)] : ['climb', Math.max(traits.climb, 0.5)])
+  can.sort((x, y) => y[1] - x[1])
+  return can.length ? can[0][0] : 'steady'
 }

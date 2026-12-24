@@ -33,7 +33,7 @@ export default [
   ['safe.1', 'body', 'sign', 'if you feel dizzy, light-headed or tingly, stop and breathe normally.', { src: 'kw' }],
   ['safe.2', 'body', 'sign', 'these are common signs of breathing more air than your body needs.', { src: 'kw' }],
   ['safe.3', 'body', 'sign', 'if you feel short of air or uneasy, stop and breathe normally.', { src: 'kw' }],
-  ['safe.exits', 'body', 'sign', 'two buttons stay on screen: stop, and dizzy or short of air.'],
+  ['safe.exits', 'body', 'sign', 'while you fly, two buttons stay on screen: stop, and dizzy or short of air.'],
   ['safe.sound', 'label', 'sign', 'paper, a breeze and bells. sound is your choice.'],
   ['safe.goSound', 'button', 'ui', 'go on with sound'],
   ['safe.goQuiet', 'button', 'ui', 'go on without sound'],
@@ -43,7 +43,6 @@ export default [
   ['first.1', 'body', 'sign', 'six kites, breathing as you like.'],
   ['first.2', 'body', 'sign', 'there is no shape to make. each breath draws one kite.'],
   ['first.go', 'button', 'ui', 'start'],
-  ['first.dizzy', 'body', 'sign', 'that is all for today. the rest of the yard is here another day.'],
   ['first.close', 'body', 'sign', 'this page can be closed now. the yard is kept as it is.'],
 
   // --- the meeting: Norm's four beats, as he wrote them

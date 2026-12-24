@@ -1,6 +1,8 @@
 // Two controls that hold nothing through a breath. Both mark moments, so both tell the
 // flow of an in-breath only when it ends: a person who stops marking has not lost a kite.
 
+import { RULES } from '../core/index.js'
+
 const BOUNCE_MS = 80
 
 // ── four taps: dropped ──────────────────────────────────────────────────────
@@ -38,9 +40,25 @@ export function createTouches(flow) {
   let outFrom = null
   let inFrom = null
   let inMs = 0
+  const on = new Set()
+  let lifted = null                                    // the last touch: { where, t }
+  let brief = 0                                        // breaths under a second, in a row
+
+  // A quick touch is right here. What is wrong is touches with no breath between them.
+  function look(where, t) {
+    if (!lifted || on.size) return
+    const gap = t - lifted.t
+    const again = lifted.where === where
+    if (gap >= RULES.clean.breathMin) {
+      brief = 0
+      if (!again) flow.tell(null)
+    } else if (again || gap < RULES.input.slipHold || ++brief > 1) flow.tell('hold')
+  }
   return {
     down(where, t) {
       flow.advance(t)
+      look(where, t)
+      on.add(where)
       if (where === 'bottom') {
         if (flow.mode === 'kite' && outFrom !== null) { flow.release('out', t); outFrom = null; return }
         if (flow.mode === 'kite') flow.miss(t)
@@ -55,6 +73,8 @@ export function createTouches(flow) {
     },
     up(where, t) {
       flow.advance(t)
+      on.delete(where)
+      lifted = { where, t }
       if (where === 'bottom') {
         if (flow.outDone || (flow.mode === 'rest' && !flow.inPending)) { flow.press('in', t); inFrom = t }
       } else if (flow.mode === 'kite' && outFrom === null) { flow.press('out', t); outFrom = t }

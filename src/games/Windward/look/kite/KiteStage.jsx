@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { deviceDensity } from '../paper/index.js'
 import { frameFor, reachFor, tip, ORDER } from './geometry.js'
+import { prefersStill } from '../ui/useStep.js'
 import { bakeSheet, bakeTracing, drawAxes, drawBead, drawKite, drawPlan, STAGE_MARGIN } from './drawKite.js'
 
 const STEP = 1000 / 12
 const LIFT_STEPS = 6
-const still = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 // The live kite. Give it props, or a `live(now)` function that returns
 // { parts, bead, stitched } and is read on every frame.
@@ -44,17 +44,17 @@ export default function KiteStage({ parts, plan, bead, hidden = false, stitched,
       for (const k of ORDER) {
         s.goal[k] = Math.max(s.goal[k], want[k])
         const gap = s.goal[k] - s.reach[k]
-        if (gap > 1) { s.reach[k] += still() ? gap : gap * 0.18; busy = true }
+        if (gap > 1) { s.reach[k] += prefersStill() ? gap : gap * 0.18; busy = true }
       }
       const fr = frameFor(s.reach, s.w, s.h, STAGE_MARGIN)
 
       const stitchKey = (fit ?? []).join()
       if (stitchKey !== s.stitchKey) { s.stitchKey = stitchKey; s.stitchAt = now }
-      const stitchCount = still() ? Infinity : 1 + Math.floor((now - s.stitchAt) / STEP)
+      const stitchCount = prefersStill() ? Infinity : 1 + Math.floor((now - s.stitchAt) / STEP)
       if (stitchKey && stitchCount < 40) busy = true
 
       if (isHidden) s.cover = 'down'
-      else if (s.cover === 'down') { s.cover = still() ? 'off' : 'lifting'; s.coverAt = now }
+      else if (s.cover === 'down') { s.cover = prefersStill() ? 'off' : 'lifting'; s.coverAt = now }
       let liftStep = 0
       if (s.cover === 'lifting') {
         liftStep = Math.floor((now - s.coverAt) / STEP)

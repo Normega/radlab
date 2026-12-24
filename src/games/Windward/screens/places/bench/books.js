@@ -78,6 +78,10 @@ export const BOOKS = {
   ended: () => book().upTo('ended'),
   heartDay: () => { const b = book().upTo('ended'); if (b.state().daily.kind !== 'heartDay') b.wait(DAY); return b },
   relay: () => spoken(book().upTo('relay').add('setting', { name: 'sound', value: true }), 3).wait(DAY),
+  // went on without sound, and has reached the hut
+  quiet: () => book().upTo('relay').add('setting', { name: 'sound', value: false }).wait(DAY),
+  // a round has only just ended: the dizzy button is still up
+  just: () => { const b = BOOKS.relay(); b.add('pick', { which: 'calm', cell: 'longTail.slower' }); return b.add('fly').round('5.longTail').wait(60) },
   everything: () => {
     const b = flyNine(book('2026-03-01T09:00:00Z').upTo('relay'))
     b.add('pick', { which: 'calm', cell: 'longTail.slower' }).add('pick', { which: 'lively', cell: 'tallTop.quicker' }).add('seen', { what: 'picks.1' })

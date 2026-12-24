@@ -238,6 +238,7 @@ const start = () => ({
   rounds: [], voiced: [], heard: [],
   quickerOff: null, size: null, account: false, dizzyAt: null,
   first: null,                                         // the first session's round, for the size and the fact
+  lone: null,                                          // its last kite, on its own: { day, at, kite }
   oddExplore: {},
   settled: 0, rows: blankRows(), hill: 0, explore: 0, endedDay: null, dailyCounted: new Set(), lastRow: null,
 })
@@ -361,7 +362,10 @@ function fold(w, items, { byId, strange }, limits, dayOf = null) {
         if (f.how === 'flown') complete(r)
         if (f.how === 'quick' && nine.pass && r.spec.kind === 'cell') settleCell(nine.pass, r.spec.cell, 'aside', r.day ?? n, { why: 'quick', round: r.id })
         break
-      case 'script': if (f.step in script) script[f.step] = true; break
+      case 'script':
+        if (f.step in script) script[f.step] = true
+        if (f.step === 'F7' && isKite(f.kite)) w.lone ??= { day: n, at, kite: f.kite }
+        break
       case 'fly': day.runFrom = at; day.ownInRun = false; break
       case 'skip': day.ownInRun = true; break
       case 'size': if (SIZES.includes(f.size)) w.size = f.size; break
@@ -529,6 +533,7 @@ function finish(w, { ahead, gathered, latest, limits, now, tz, unread, guarded }
     met: script.F3,
     size: w.size ?? preselectSize(w.first?.kites ?? []).size,
     first: w.first,
+    lone: w.lone,
     open: last && !last.over ? last : null,
     ended, endedDay,
     offered: w.offered, seen: w.seen,

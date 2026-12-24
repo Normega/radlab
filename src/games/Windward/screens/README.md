@@ -51,6 +51,7 @@ export default function Offer() {
 | `start(step)` | one round of the player's choosing: `start(roundFor(state, '2.even'))`, `start(flightFor(state, 'calm'))`. Afterwards the player is back where they pressed it |
 | `start(step, { carded: true })` | the same, from a screen that has shown the round's card already: the card is skipped |
 | `finish()` | "finish for today": the first closing if it is owed, or home |
+| `rest()` | after a dizzy press: home, or in the first session the page to rest on |
 | `restart()` | after `store.clear()`: back to the landing |
 | `back()` | out of a card, to where it was opened |
 | `go(view, args)` | to a place: `go('list', { level: 2 })` |
@@ -61,6 +62,12 @@ export default function Offer() {
 | `saveProblem` | null, or the store's status. The shell already shows a note |
 
 **Ways of pressing** offered in settings: `flow` (the default), `begin`, `thumb`, `touches`. Not `belly`, which stays in the lab. `null` means the default.
+
+**Dizzy, everywhere.** `shell/Unwell.jsx` is the "dizzy or short of air" button for every screen that is not a round. Put `<Unwell />` first in a scene's `<main>` (it takes the top right corner), or `<Unwell inline />` in a row. It draws nothing unless a breath was flown in the last ten minutes, and does the rest itself.
+
+**Less motion.** The shell puts `data-still` on `<html>` for the player's setting or the phone's own; `shell.css` stops every CSS animation under `.ww` from there. Give `still` from `useGame()` to anything drawn by script.
+
+**A press that writes an answer** is held for 320 ms after its screen appears, so that a double tap answers one thing: `shell/useHold.js`.
 
 ## Steps
 
@@ -87,7 +94,9 @@ After `closing`, `ending` and `relayed` the player is home.
 
 `round/Round.jsx` goes card, before, load, fly, after, recap, then the shell's `next()`. `round/Fly.jsx` is the live screen. What happens in the air is `round/session.js`, which has no React and no clock: the engine's round, the facts as they happen, the voice, the bells, and what the screen may show. The kite is drawn from `session.draw(t)` on every frame; React draws again only when `session.look(t)` says something new.
 
-- **One line at a time.** `cueNow` in `round/model.js` picks it: cues about the breath first, then what to press now. After two rounds with one way of pressing, the hints shorten to the name of the part.
+- **What to do now always stays.** `cueNow` in `round/model.js` picks the one instruction: the breath cues that stop a round's clock first, then what just went wrong (`tip`, from the controls), then what to press. `noteNow` is the smaller line under it: "slow down", a smaller kite, small breaths, and what the first three kites teach. After two rounds with one way of pressing, the hints shorten to the name of the part.
+- **A recap gives no verdict in words.** Level 1 has the typical kite beside the rule (`recap.shape`), and the six marks. The first round of all has only its breath, and no mark to meet.
+- **The dizzy panel** is `Dizzy` in `round/parts.jsx`: what to do, when to call for help, when flying opens, one button. Everything else is under one fold.
 - **What stopping costs is on the card only.** The dizzy panel and the ten minutes after it are in `round/parts.jsx` and `round/Free.jsx`.
 - **One tab flies at a time**, by a browser lock (`windward/flying`). The tab that holds it settles a kite a dead page left in the air.
 - **The pads never change size or place** during a round, whatever they say.
@@ -99,7 +108,7 @@ node --test src/games/Windward/screens/round/session.test.mjs src/games/Windward
 node src/games/Windward/screens/shell/walk.play.mjs http://localhost:5409 <folder> [small|phone|desk] [state,state]
 node src/games/Windward/screens/round/round.play.mjs http://localhost:5409 <folder> [scene,scene] [small|phone|desk] [touch|keys]
 ```
-`round.play.mjs` plays with real touches or keys in real time and compares what was saved with what was pressed. Its scenes are the names in `SCENES`: every kind of round, stop, dizzy, a hidden page, a reload, two tabs, the caps, the safety lines, the first session from the first tap to home, the other ways of pressing, frame times on a slow processor, and a whole career at 16 times the speed. **Run it against a server with `hmr: false` and `watch: null`**: a file saved by anyone else restarts the page in the middle of a kite.
+`round.play.mjs` plays with real touches or keys in real time and compares what was saved with what was pressed. Its scenes are the names in `SCENES`: every kind of round, stop, dizzy, a hidden page, a reload, two tabs, the caps, the safety lines, every fault two reviews found, the first session from the first tap to home, the other ways of pressing, frame times on a slow processor, and a whole career at 16 times the speed. **Run it against a server with `hmr: false` and `watch: null`**: a file saved by anyone else restarts the page in the middle of a kite.
 
 `shell/browser.mjs` has the muted browser both use: `open(browser, base, '/windward?dev', 'small')` gives `press(words)`, `jump(id)`, `shot(file)`, `faults()` (small targets, small text, missing words, sideways scroll).
 

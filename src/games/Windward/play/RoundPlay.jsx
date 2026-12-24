@@ -12,7 +12,8 @@ const FLIGHT = {
   hang: 'it hangs nearly still.',
   climb: 'it climbs high and nods.',
   drift: 'it wanders wide.',
-  steady: 'it sits steady on its line.',
+  steady: 'it sits steady on its line. in and out were alike.',
+  square: 'a square sail. all four sides were alike.',
   streamer: 'let go early. it goes up as a streamer.',
 }
 const PHASE = { rest: 'resting. breathe in when you are ready.', in: 'breathing in', pause: 'pausing', out: 'breathing out', done: '' }

@@ -2,9 +2,10 @@ import { useEffect, useMemo } from 'react'
 import { recapView } from '../../career'
 import { planFor } from '../../core'
 import { cueFor, episodeOf, whereItFell } from '../../listen'
-import { Card, InkButton, Label, RankBadge, RatingLine, Stamp } from '../../look'
+import { Card, InkButton, Label, Marks, RankBadge, RatingLine, Stamp } from '../../look'
 import Backdrop from '../shell/Backdrop'
 import { useArrive, useGame } from '../shell/useGame'
+import { useHold } from '../shell/useHold'
 import Aloft from './Aloft'
 import { Exits, SixKites, SixMarks } from './parts'
 import { stitchesOf } from './session'
@@ -16,15 +17,16 @@ const ENDS = { calm: ['tense', 'relaxed'], energy: ['drowsy', 'alert'] }
 export default function Recap({ id, step, onDizzy }) {
   const { state, say, next, finish, picked, sound } = useGame()
   const title = useArrive()
+  const hold = useHold(id)
   const view = recapView(state, id)
   const { spec } = step
   const whole = useMemo(() => (view?.kites ?? []).slice(-6), [view?.kites])
-  const stamped = !!view && view.stamp !== null && !['cell'].includes(spec.kind) && view.earned
-  const newRank = view?.newRank && (view.count ?? 0) >= 2
+  const stamped = !!view && view.stamp !== null && spec.kind !== 'cell' && step.script !== 'F2' && view.earned
+  const newRank = view?.newRank && (view.count ?? 0) >= 2 && step.script !== 'F2'
   useEffect(() => { if (stamped) sound.play('stamp') }, [stamped, sound])
   if (!view) return null
   const more = voicedParts(state, id, step, view)
-  const { lines, chips, small } = recapOf(view, step, more)
+  const { shape, lines, chips, small, answers } = recapOf(view, step, more)
   const who = teacherOf(step)
   const heard = stamped && view.count === 1 && earnLine(step)
   const six = view.kites.slice(-6)
@@ -45,6 +47,13 @@ export default function Recap({ id, step, onDizzy }) {
         </div>
         {spec.kind !== 'own' && <SixKites kites={six} spec={spec} plans={plans} stitches={six.map((k) => stitchesOf(spec, k))} />}
         {heard && <div className="wwr-says"><p className="ww-name">{say(heard, { row: step.row, seed: state.rounds.length })}</p><Label plum>{say(`name.who.${who}`)}</Label></div>}
+        {answers && (
+          <div className="wwr-answers">
+            <p className="ww-body">{say('relay.answers', { k: answers.k, n: answers.n })}</p>
+            <Marks marks={answers.each.map((a) => ({ right: 'hit', missed: 'miss', waiting: 'todo' })[a] ?? 'free')} />
+          </div>
+        )}
+        {shape.length > 0 && <div className="wwr-says">{shape.map(([line, data]) => <p key={line} className="ww-body" data-line={line}>{say(line, data)}</p>)}<Label plum>{say('name.who.kitemaker')}</Label></div>}
         {lines.map(([line, data]) => <p key={line} className="ww-body">{say(line, data)}</p>)}
         {view.marks.flatMap((m) => m.pairs).map((p) => (
           <RatingLine key={p.line} readOnly low={say(`rate.${ENDS[p.line][0]}`)} high={say(`rate.${ENDS[p.line][1]}`)} marks={[{ at: p.before, kind: 'before' }, { at: p.after, kind: 'after' }]} />
@@ -56,9 +65,9 @@ export default function Recap({ id, step, onDizzy }) {
           </p>
         )}
         {small.map(([line, data]) => <p key={line} className="ww-small ww-quiet">{say(line, data)}</p>)}
-        <div className="wwr-ways">
-          <InkButton data-main onClick={next}>{say('recap.next')}</InkButton>
-          {state.met && !picked && <InkButton quiet onClick={finish}>{say('recap.finish')}</InkButton>}
+        <div className="wwr-ways" {...hold}>
+          <InkButton wide data-main onClick={next}>{say('recap.next')}</InkButton>
+          {state.met && !picked && <InkButton wide quiet onClick={finish}>{say('recap.finish')}</InkButton>}
         </div>
       </Card>
     </Backdrop>
@@ -78,7 +87,5 @@ function voicedParts(state, id, step, view) {
     const cue = cueFor(planFor(spec, kite.size, fact.slot), { ...spec.passages[fact.slot], tone: voice.tone }, { voice: voice.voice, seed: spec.seed, slot: fact.slot })
     return { fell: fellOf(whereItFell(cue, kite), voice.how) }
   }
-  const answers = Object.values(round.answers ?? {})
-  if (spec.programme === 'serial') return { logLine: view.completed ? episodeOf(spec.passages[0]).log ?? null : null }
-  return { answers: { k: answers.filter((a) => a.right).length, n: answers.length } }
+  return spec.programme === 'serial' ? { logLine: view.completed ? episodeOf(spec.passages[0]).log ?? null : null } : {}
 }

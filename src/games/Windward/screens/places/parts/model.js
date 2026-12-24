@@ -205,3 +205,6 @@ export function lastRound(state) {
   const i = state.rounds.findLastIndex((r) => flown(r).length)
   return i < 0 ? null : { id: i, day: state.day.number, kites: flown(state.rounds[i]) }
 }
+
+// How the voice in the hut really reaches this player: with the sound off, as words.
+export const wordsNow = (settings) => (settings.sound === true ? settings.captions : 'instead')

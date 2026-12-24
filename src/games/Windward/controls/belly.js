@@ -19,6 +19,7 @@ export const BELLY = {
   jolt: 2.5,                                           // breaths' worth of movement: the phone was moved
 }
 const LAG_MS = 2000
+const NOTHING_MS = 12000                               // with no breath felt, something is wrong
 
 const minus = (a, b) => a.map((v, i) => v - b[i])
 const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0)
@@ -45,7 +46,8 @@ export function learn(samples, holds) {
 
 export function createBelly(round) {
   const flow = createFlow(round, { lag: LAG_MS })
-  const turns = createTurns(BELLY.turns, (type, pad, at) => flow[type](pad, at))
+  let quiet = null                                     // since the last turn was felt
+  const turns = createTurns(BELLY.turns, (type, pad, at) => { quiet = null; flow[type](pad, at) })
   let raw = []
   let lost = 0                                         // times the phone was moved
   let x = 0
@@ -64,9 +66,12 @@ export function createBelly(round) {
         raw = []
         turns.clear()
         flow.letGo('moved', t)
+        flow.tell('hold')
         return
       }
       turns.add((raw[0].t + t) / 2, x)
+      quiet ??= t
+      if (t - quiet >= NOTHING_MS) { quiet = null; flow.tell('hold') }
     },
   }
   return flow

@@ -89,24 +89,24 @@ function Scissors({ x, y, turn, open }) {
 
 // ── kites on a line, kites in the air ───────────────────────────────────────
 
-const PER_LINE = 12
+const PER_LINE = 13                                  // at most; the strings share the kites evenly
 const hash = (n) => { const s = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return s - Math.floor(s) }
 
 // Today's kites, pegged to string between two posts. They go up one after another.
 function Line({ kites }) {
-  const rows = []
-  for (let i = 0; i < kites.length; i += PER_LINE) rows.push(kites.slice(i, i + PER_LINE))
+  const lines = Math.max(1, Math.ceil(kites.length / PER_LINE)), per = Math.max(8, Math.ceil(kites.length / lines))
+  const rows = Array.from({ length: lines }, (_, r) => kites.slice(r * per, (r + 1) * per))
   const depth = Math.max(2, rows.length)
   const sag = (t) => 4 * t * (1 - t)
   return (
     <div className="sc-line">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {rows.map((_, r) => <path key={r} d={`M2 ${(r / depth) * 88 + 3} Q50 ${(r / depth) * 88 + 15} 98 ${(r / depth) * 88 + 3}`} fill="none" stroke={INK} strokeWidth="1.4" vectorEffect="non-scaling-stroke" />)}
-        {[2, 98].map((x) => <path key={x} d={`M${x} 0 V${100 + 100 * (0.55 - 0.33) / 0.27}`} stroke="#8a5f40" strokeWidth="5" vectorEffect="non-scaling-stroke" />)}
+        {[2, 98].map((x) => <path key={x} d={`M${x} 0 V${100 + 100 * (0.55 - 0.35) / 0.25}`} stroke="#8a5f40" strokeWidth="5" vectorEffect="non-scaling-stroke" />)}
       </svg>
       {rows.flatMap((row, r) => row.map((parts, i) => {
-        const t = (i + 0.5 + (PER_LINE - row.length) * 0.5) / PER_LINE
-        const n = r * PER_LINE + i
+        const t = (i + 0.5 + (per - row.length) * 0.5) / per
+        const n = r * per + i
         return (
           <span key={n} className="sc-peg" style={{ left: `${2 + t * 96}%`, top: `${(r / depth) * 88 + 3 + sag(t) * 6}%`, height: `${78 / depth}%`, animationDelay: `${n * 70}ms` }}>
             <span className="sc-sway" style={{ animationDelay: `${-(n % 5) * 400}ms` }}><KiteStill parts={parts} colour={COLOURS[n % COLOURS.length]} size={72} core /></span>

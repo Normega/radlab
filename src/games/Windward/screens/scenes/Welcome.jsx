@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Card, InkButton, Paper, paper, tokens } from '../../look'
 import { say } from '../../words'
 import { useGame } from '../shell/useGame'
+import Unwell from '../shell/Unwell.jsx'
 import Baked from './Baked.jsx'
 import Stage from './Stage.jsx'
 import { talkVars, useWide } from './Story.jsx'
@@ -30,6 +31,7 @@ function Landing({ onGo, still }) {
   const wide = useWide()
   return (
     <Paper as="main" hour="morning" className={`sc sc-landing ${wide ? 'sc--wide' : 'sc--tall'} ${still ? 'sc--still' : ''}`} style={{ '--ww-page': tokens.stocks.morning.land[3], ...(wide && talkVars('shed')) }}>
+      <Unwell />
       <Stage beat={HILL} still={still} />
       <div className="sc-front">
         <Card className="sc-card" lift seed="landing" as="section">
@@ -51,6 +53,7 @@ function Sheet({ title, lines, go, onGo, still, children }) {
   useEffect(() => { since.current = performance.now(); head.current?.focus({ preventScroll: true }) }, [])
   return (
     <Paper as="main" hour="morning" className={`sc ${still ? 'sc--still' : ''}`} style={{ '--ww-page': tokens.stocks.morning.wood }}>
+      <Unwell />
       <div className="sc-door" aria-hidden="true"><Baked paint={door} /></div>
       <div className="sc-notice">
         <Card pin lift seed={title} as="section">

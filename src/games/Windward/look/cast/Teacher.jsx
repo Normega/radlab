@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { STOCKS, deviceDensity, grainOver, grainTile, sheet, trace } from '../paper/index.js'
-import { STEP_MS, prefersStill } from '../ui/useStep.js'
+import { STEP_MS, useStill } from '../ui/useStep.js'
 import { blendHex } from './cut.js'
 import { PEOPLE } from './people.js'
 import { poseAt, poseKey } from './poses.js'
@@ -47,6 +47,7 @@ export default function Teacher({
 }) {
   const ref = useRef(null)
   const state = useRef({ shown: null, from: null, t0: 0, key: '' })
+  const calm = useStill()
   const person = PEOPLE[who] ?? PEOPLE.kitemaker
   const px = size ?? (bust ? 56 : far ? 56 : 200)
   const dims = bust ? { width: px, height: px } : teacherBox(px)
@@ -60,7 +61,7 @@ export default function Teacher({
     const ctx = canvas.getContext('2d')
     const mode = ink ? 'ink' : far ? 'far' : 'full'
     const haze = far && !ink ? STOCKS[hour].sky[2] : null
-    const quiet = still || prefersStill()
+    const quiet = still || calm
     const flip = facing === 'left'
     let seen = true
     st.key = ''
@@ -111,7 +112,7 @@ export default function Teacher({
       watch.observe(canvas)
     }
     return () => { off(); watch?.disconnect() }
-  }, [person, who, pose, px, facing, far, bust, ink, hour, still, shade, empty, object, dims.width, dims.height, dims.feetX, dims.feetY])
+  }, [person, who, pose, px, facing, far, bust, ink, hour, still, calm, shade, empty, object, dims.width, dims.height, dims.feetX, dims.feetY])
 
   return (
     <canvas ref={ref} className={`ww-teacher ${bust ? 'ww-teacher--bust' : ''} ${className}`}

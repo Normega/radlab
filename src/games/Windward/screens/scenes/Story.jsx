@@ -5,6 +5,7 @@ import { layoutFor } from '../../look/scenes/layout.js'
 import Stage, { HOURS } from './Stage.jsx'
 import { spotFor, talkFor } from './spots.js'
 import { EXTRAS } from './extras.jsx'
+import Unwell from '../shell/Unwell.jsx'
 import KeepCard from '../places/parts/KeepCard.jsx'
 import './scenes.css'
 
@@ -82,6 +83,7 @@ export default function Story({ beats: given, onDone, sound, still = false, skip
   return (
     <Paper as="main" hour={hour} className={`sc ${wide ? 'sc--wide' : 'sc--tall'} ${beat.bare ? 'sc--bare' : ''} ${still ? 'sc--still' : ''} ${settled ? 'sc--settled' : ''}`}
       style={{ '--ww-page': tokens.stocks[hour].land[3], ...(wide && talkVars(beat.place)) }} onKeyDown={onKey} data-scene-beat={at}>
+      <Unwell />
       <Stage beat={beat} roomy={roomy} still={still} onSound={play} />
       <div className="sc-front" ref={box} tabIndex={-1}>
         {beat.keep ? <KeepCard onDone={() => move(at + 1)} titleRef={title} /> : beat.bare ? (<><p className="ww-sr" id={words} aria-live="polite">{beat.aria}</p>{buttons}</>) : (

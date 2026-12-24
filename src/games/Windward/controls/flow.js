@@ -24,11 +24,13 @@
 
 import { KINDS, RULES, guideAt, guideSchedule, planFor } from '../core/index.js'
 import { aboutBreath, createTries } from './tries.js'
+import { createTips } from './tips.js'
 
 const { slipGap, slipHold } = RULES.input
 
 // lag: how late an in-breath may be told. lazyIn: wait for the end of the in-breath
-// before telling the engine, for controls that cannot see a person stop.
+// before telling the engine, for controls that cannot see a person stop. Such a control
+// marks the breath and holds nothing, so it gives its own tips.
 export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn = false } = {}) {
   let mode = 'away'
   let lastOut = null                                   // when the last out-breath ended
@@ -41,6 +43,7 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
   let fresh = false                                    // no kite has come of this run yet
   let stray = null                                     // "in" with nothing under way: { from, to }
   const tries = createTries(round)
+  const tips = createTips()
   // Marks are far apart, so a control made of them waits a whole breath for the next.
   const quietMax = (lazyIn ? RULES.clean.breathMax : restMax) + lag
   const aside = { runIns: 0, putAway: 0, inFirst: 0, notes: 0 }
@@ -63,6 +66,7 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
     doneAt = null
     round.letGo('flown', at)
     tries.clear()
+    if (!lazyIn) tips.flown(round.kites.at(-1))
     fresh = false
     free(at)                                           // a thumb still on "in" has nothing more to say
     if (mayStart(at)) restFrom(at); else reset(at)
@@ -90,6 +94,7 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
   const phase = (t) => round.view(t).phase
 
   function tick(t) {
+    tips.tick(t)
     if (mode !== 'kite' && tries.running && round.over) { reset(t); return }
     if (mode === 'kite') {
       if (!round.kiteOpen) {                           // the engine let it go: a cap
@@ -129,6 +134,8 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
     get over() { return round.over },
     get kites() { return round.kites },
     get begun() { return round.begun },
+    get tip() { return tips.tip },
+    tell(tip) { tips.set(tip) },                       // what only the control can see
     time: (t) => round.time(t),
     get kiteOpen() { return mode === 'rest' || round.kiteOpen },
 
@@ -138,6 +145,7 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
     press(pad, t, opt) {
       tick(t)
       if (round.over || tries.paused) return
+      if (!lazyIn && (mode !== 'away' || mayStart(t))) tips.press(pad, t, { early: pad === 'in' && mode === 'away' })
       if (pad === 'out') {
         outHeld = true
         if (mode === 'kite') { doneAt = null; tell('press', 'out', t, opt); return }
@@ -162,6 +170,7 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
     },
     release(pad, t, opt) {
       tick(t)
+      if (opt?.how !== 'forced') tips.release(pad, t)
       if (pad === 'out') {
         const was = outHeld
         outHeld = false
@@ -172,7 +181,7 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
         } else if (mode === 'runIn') {
           if (t - runFrom >= slipHold) {
             // an out-breath straight after another: the kite between them never came
-            if (fresh && lastOut !== null && runFrom > lastOut) tries.miss()
+            if (fresh && lastOut !== null && runFrom > lastOut) tries.again()
             restFrom(t)
             aside.runIns++
             if (tries.paused) reset(t)
@@ -194,7 +203,8 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
       tick(t)
       if (!mayStart(t) || tries.paused) return
       tries.open(t)
-      if (mode === 'rest' && fresh) tries.miss()
+      if (tips.tip === 'outFirst') tips.clear()
+      if (mode === 'rest' && fresh) tries.again()
       if (tries.paused) { reset(t); return }
       if (mode === 'away') fresh = true
       stray = null
@@ -207,6 +217,7 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
       if (mode !== 'away' || !mayStart(t) || tries.paused) return
       tries.open(t)
       nudge = 'joinOut'
+      tips.set('outFirst')
       strayDone(t, t, true)
     },
     // The control saw a turn go by unmarked: the kite cannot be finished.
@@ -228,6 +239,7 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
       reset(t)
       nudge = null
       tries.clear()
+      tips.clear()
     },
     call(value, t) { tick(t); round.call(value, t) },
     answer(slot, right, t, opt) { tick(t); round.answer(slot, right, t, opt) },
@@ -245,8 +257,8 @@ export function createFlow(round, { restMax = RULES.caps.still, lag = 0, lazyIn 
     },
 
     view(t) {
-      const v = { ...round.view(t), beginIs: null, joining: mode === 'runIn', howTo: tries.howTo, paused: tries.paused }
-      if (v.state !== 'wait' && v.state !== 'kite') return v
+      const v = { ...round.view(t), beginIs: null, joining: mode === 'runIn', howTo: tries.howTo, paused: tries.paused, tip: tips.tip }
+      if (v.state !== 'wait' && v.state !== 'kite') return { ...v, tip: null }
       if (mode === 'kite') return doneAt === null ? v : { ...v, bead: nextBead(v, t - doneAt) }
       const breath = aboutBreath(v.cue)
       if (mode === 'runIn') return { ...v, cue: heldLong(v, runFrom, t) ? 'letGo' : breath }

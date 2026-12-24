@@ -13,3 +13,11 @@
 /* above the page and part of it, so that it never lies over stop or dizzy */
 .wwg-note { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; color: var(--ww-ink); background-color: var(--ww-cream); border-bottom: 2px solid var(--ww-ink); }
 html.wwr-flying .wwg-note { display: none; }
+
+/* "dizzy or short of air" outside a round. In a corner it is clear of the notch and of the picture */
+.wwg-unwell { flex: none; }
+.wwg-unwell .ww-btn { padding: 8px 16px; font-size: 16px; }
+.wwg-unwell.is-corner { position: absolute; z-index: 4; top: max(8px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
+
+/* less motion: set in GameProvider for the player's setting or the phone's own */
+:root[data-still] .ww, :root[data-still] .ww *, :root[data-still] .ww *::before, :root[data-still] .ww *::after { animation: none !important; transition: none !important; }

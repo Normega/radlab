@@ -7,7 +7,7 @@ import SizeChoice from './SizeChoice'
 import { DialChoice, WordsChoice } from './RelayChoices'
 import { Choice, Fold, Numbers, useHeading } from './Place'
 import { cardFor } from './card'
-import { colourOf } from './model'
+import { colourOf, wordsNow } from './model'
 import './places.css'
 
 // The one card in the game: a round before it is flown, whoever opened it. On the list it
@@ -63,8 +63,8 @@ export default function RoundCard({ step, onStep, foot, focus = step.key ?? step
       {(size || listening || (card.fold.length > 0 && !card.why)) && (
         <div className="wwh-folds">
           {size && <Fold name={say('size.label')} now={say('size.option', size)}><SizeChoice sizes={card.sizes} cut={card.cut} /></Fold>}
-          {listening && <Fold name={say('relay.words.label')} now={say(`relay.words.${settings.captions}`)}><WordsChoice /></Fold>}
-          {card.fold.length > 0 && !card.why && <Fold name={say('card.inNumbers')} now={say('card.rule')}><div className="wwh-lines">{card.fold.map(([id, data]) => <p key={id} className="ww-body">{say(id, data)}</p>)}</div></Fold>}
+          {listening && <Fold name={say('relay.words.label')} now={say(`relay.words.${wordsNow(settings)}`)}><WordsChoice /></Fold>}
+          {card.fold.length > 0 && !card.why && <Fold name={say('card.inNumbers')} now={card.newcomer ? null : say('card.rule')}><div className="wwh-lines">{card.fold.map(([id, data]) => <p key={id} className="ww-body">{say(id, data)}</p>)}</div></Fold>}
           {listening && step.spec.programme === 'frames' && <Fold name={say('relay.dial.label')} now={say(`relay.dial.${settings.dial}`)}><DialChoice /></Fold>}
         </div>
       )}
