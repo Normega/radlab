@@ -20,7 +20,8 @@
 // negate it: y = centre - composite_y * R. Forgetting that draws an alert
 // check-in in the corner labelled "calm".
 
-import { EMOTIONS } from '../games/StillWater/constants'
+import { EMOTIONS } from '../games/StillWater/constants.js'
+import { dayKey, daysAgo } from '../ripple/days.js'
 
 export const paOf = r => (r.pos_rating - 4) / 3   // -1 = sad,  +1 = excited
 export const naOf = r => (r.neg_rating - 4) / 3   // -1 = calm, +1 = tense
@@ -45,16 +46,8 @@ export const windowById = id => WINDOWS.find(w => w.id === id) ?? WINDOWS[0]
 // local_date is a plain 'YYYY-MM-DD' calendar date, so compare at midnight and
 // never through Date parsing of the timestamp — that would drag the user's
 // timezone into a number that is meant to be whole days.
-export function dayKey(date = new Date()) {
-  const pad = n => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-
-export function daysAgo(localDate, today = dayKey()) {
-  const a = new Date(today + 'T00:00:00')
-  const b = new Date(localDate + 'T00:00:00')
-  return Math.round((a - b) / 86_400_000)
-}
+// (The arithmetic lives in ripple/days.js so the check-in flow shares it.)
+export { dayKey, daysAgo }
 
 export function filterWindow(rows, windowId, today = dayKey()) {
   const w = windowById(windowId)
@@ -112,7 +105,8 @@ export const mixednessOf = r => Math.max(0, ambivalenceOf(r))
 // worse. Reported alongside the gap-aware caveat in the UI copy.
 
 export function volatility(rows) {
-  const usable = rows.filter(hasRatings).slice().sort((a, b) => a.local_date.localeCompare(b.local_date))
+  const usable = rows.filter(hasRatings).slice().sort((a, b) =>
+    a.local_date.localeCompare(b.local_date) || (a.created_at ?? '').localeCompare(b.created_at ?? ''))
   if (usable.length < 2) return null
   let total = 0
   for (let i = 1; i < usable.length; i++) total += Math.abs(paOf(usable[i]) - paOf(usable[i - 1]))

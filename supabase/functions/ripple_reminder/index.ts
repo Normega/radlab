@@ -15,17 +15,15 @@
 //   reminder_enabled = true
 //   prompt_cadence != 'never'
 //   reminder_time matches the current window
-//   last_reminder_sent_on != today (dedup: one send per calendar day max)
-//   hasn't checked in per cadence:
-//     every_login / daily → last_checkin_on < today
-//     every_other_day → last_checkin_on < 2 days ago (or null)
-//     weekly → last_checkin_on < 7 days ago (or null)
-//     every_other_week → last_checkin_on < 14 days ago (or null)
+//   reminderDecision() says so (_shared/reminderPace.ts): their chosen gap has
+//     passed since both the last check-in and the last email; after a week of
+//     silence at most one a week; after 30 days, none until they check in again
 
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { Resend } from 'npm:resend'
 import { getOrCreateRippleUnsubscribeToken } from '../_shared/rippleUnsubscribeToken.ts'
 import { RESEARCH_REPLY_TO } from '../_shared/replyTo.ts'
+import { reminderDecision } from '../_shared/reminderPace.ts'
 
 const TZ = 'America/Toronto'
 const WINDOW_HOURS: Record<string, number> = { morning: 8, midday: 12, evening: 19 }
@@ -60,10 +58,6 @@ function torontoHour(now: Date): number {
     }).format(now),
     10,
   )
-}
-
-function daysBetween(earlier: string, later: string): number {
-  return Math.round((new Date(later).getTime() - new Date(earlier).getTime()) / 86400000)
 }
 
 Deno.serve(async (req) => {
@@ -128,7 +122,7 @@ Deno.serve(async (req) => {
         }, 400)
       }
 
-      const result = await deliverRippleEmail({ db, resend, fromEmail, siteUrl, to: testEmail, userId: tokenUserId })
+      const result = await deliverRippleEmail({ db, resend, fromEmail, siteUrl, to: testEmail, userId: tokenUserId, last: body?.test_last === true })
       if (!result.ok) {
         console.error('ripple_reminder test send failed:', result.error)
         return json({ test: true, sent: 0, failed: 1, error: result.error }, 502)
@@ -156,7 +150,7 @@ Deno.serve(async (req) => {
     // on (2026-08-13): the app can't set it false anymore, so it's always true.
     const { data: candidates, error: fetchErr } = await db
       .from('ripples')
-      .select('user_id, prompt_cadence, last_checkin_on, last_reminder_sent_on')
+      .select('user_id, prompt_cadence, last_checkin_on, last_reminder_sent_on, reminder_set_on, created_at')
       .eq('reminder_enabled', true)
       .eq('reminder_time', activeWindow)
       .neq('prompt_cadence', 'never')
@@ -166,18 +160,9 @@ Deno.serve(async (req) => {
       return json({ error: fetchErr.message }, 500)
     }
 
-    // Filter: dedup guard + cadence check
-    const eligible = (candidates ?? []).filter(r => {
-      if (r.last_reminder_sent_on === today) return false
-      if (!r.last_checkin_on) return true
-
-      const days = daysBetween(r.last_checkin_on, today)
-      if (r.prompt_cadence === 'every_login' || r.prompt_cadence === 'daily') return days >= 1
-      if (r.prompt_cadence === 'every_other_day')  return days >= 2
-      if (r.prompt_cadence === 'weekly')           return days >= 7
-      if (r.prompt_cadence === 'every_other_week') return days >= 14
-      return false
-    })
+    const eligible = (candidates ?? [])
+      .map(r => ({ ...r, ...reminderDecision({ ...r, created_on: torontoDateStr(new Date(r.created_at)) }, today) }))
+      .filter(r => r.send)
 
     if (eligible.length === 0) {
       return json({ sent: 0, skipped: (candidates ?? []).length, window: activeWindow })
@@ -195,7 +180,7 @@ Deno.serve(async (req) => {
           continue
         }
 
-        const result = await deliverRippleEmail({ db, resend, fromEmail, siteUrl, to: email, userId: row.user_id })
+        const result = await deliverRippleEmail({ db, resend, fromEmail, siteUrl, to: email, userId: row.user_id, last: row.last })
         if (!result.ok) {
           console.error(`Resend error for user ${row.user_id}:`, result.error)
           failed++
@@ -238,8 +223,9 @@ async function deliverRippleEmail(opts: {
   siteUrl: string
   to: string
   userId: string
+  last?: boolean     // no more will come until they check in again
 }): Promise<{ ok: boolean; error?: string }> {
-  const { db, resend, fromEmail, siteUrl, to, userId } = opts
+  const { db, resend, fromEmail, siteUrl, to, userId, last = false } = opts
 
   const checkinUrl = `${siteUrl}/checkin`
 
@@ -257,7 +243,7 @@ async function deliverRippleEmail(opts: {
     if (head.ok) avatarUrl = pub.publicUrl
   } catch (_) { /* no avatar column, never a blocked send */ }
 
-  const { subject, html, text } = renderRippleEmail({ checkinUrl, unsubscribeUrl, avatarUrl })
+  const { subject, html, text } = renderRippleEmail({ checkinUrl, unsubscribeUrl, avatarUrl, last })
 
   const { error: sendErr } = await resend.emails.send({
     from: fromEmail, replyTo: RESEARCH_REPLY_TO, to, subject, html, text,
@@ -274,15 +260,20 @@ function renderRippleEmail(vars: {
   checkinUrl: string
   unsubscribeUrl: string
   avatarUrl?: string | null
+  last?: boolean
 }): { subject: string; html: string; text: string } {
   const subject = 'Your Ripple check-in — how are you arriving today?'
+
+  const closing = vars.last
+    ? 'This is the last reminder for now. They start again whenever you check in.'
+    : 'Your Ripple is ready when you are.'
 
   const text =
 `Hi!
 
 Just a gentle nudge — how are you arriving today?
 
-Your Ripple is ready when you are.
+${closing}
 
 Check in now: ${vars.checkinUrl}
 
@@ -322,7 +313,7 @@ Regulatory and Affective Dynamics Lab · University of Toronto Mississauga`
                 <td valign="top">
                   <p style="margin:0 0 8px 0;font-size:15px;color:#1c1c1e;line-height:1.6;">Hi!</p>
                   <p style="margin:0 0 16px 0;font-size:15px;color:#1c1c1e;line-height:1.6;">Just a gentle nudge — how are you arriving today?</p>
-                  <p style="margin:0 0 32px 0;font-size:15px;color:#555;line-height:1.6;">Your Ripple is ready when you are.</p>
+                  <p style="margin:0 0 32px 0;font-size:15px;color:#555;line-height:1.6;">${closing}</p>
                 </td>
               </tr></table>
 

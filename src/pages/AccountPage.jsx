@@ -9,6 +9,7 @@ import EyebrowLabel from '../components/ui/EyebrowLabel'
 import EditableName from '../components/ui/EditableName'
 import LongRow from '../components/ui/LongRow'
 import { useDisplayName } from '../hooks/useDisplayName'
+import { dayKey } from '../ripple/days'
 
 // ── AccountPage (/account) ────────────────────────────────────────────────
 // Replaces the old /profile + /settings split (2026-08-13 Account/My Ripple
@@ -186,7 +187,7 @@ export default function AccountPage({ session }) {
             onToggle={() => patchRipple(reminderOn
               ? { reminder_enabled: false }
               : {
-                  reminder_enabled: true,
+                  reminder_enabled: true, reminder_set_on: dayKey(),
                   ...(EMAIL_CADENCES.some(c => c.key === cadence) ? {} : { prompt_cadence: 'daily' }),
                 })}
           />
@@ -196,7 +197,7 @@ export default function AccountPage({ session }) {
               <ChipRow
                 options={EMAIL_CADENCES}
                 value={cadence}
-                onChange={key => patchRipple({ prompt_cadence: key })}
+                onChange={key => patchRipple({ prompt_cadence: key, reminder_set_on: dayKey() })}
               />
               <p style={{ ...S.subLabel, marginTop: 14 }}>Time of day (Toronto)</p>
               <ChipRow
@@ -204,6 +205,9 @@ export default function AccountPage({ session }) {
                 value={reminderTime}
                 onChange={key => patchRipple({ reminder_time: key })}
               />
+              <p style={{ ...S.toggleDesc, marginTop: 16 }}>
+                After a week without a check-in, these slow to one a week. After 30 days they pause until you check in again.
+              </p>
             </div>
           )}
           {rippleErr && <p style={S.error}>{rippleErr}</p>}
