@@ -139,8 +139,9 @@ async function past(ui, done = '[data-fly]', most = 40) {
   throw new Error(`never reached ${done}: ${await ui.words()}`)
 }
 // Once the break is over.
-async function takeOff(ui, sel = '[data-fly]') { await ui.wait(`${sel}:not(:disabled)`, 25000); await ui.tap(sel) }
+async function takeOff(ui, sel = '[data-fly]') { await ui.wait(`${sel}:not(:disabled)`, 25000); await sleep(400); await ui.tap(sel) }
 async function rate(ui, lines) {
+  await sleep(500)                                     // a press in the first 320 ms answers nothing (X2)
   for (const line of lines) {
     const box = await ui.page.evaluate((l) => { const b = document.querySelector(`[data-line="${l}"] input`).getBoundingClientRect(); return { x: b.x + b.width * 0.6, y: b.y + b.height / 2 } }, line)
     if (ui.touch) await ui.page.touchscreen.tap(box.x, box.y); else await ui.page.mouse.click(box.x, box.y)
@@ -161,7 +162,7 @@ const whole = (id, { called = false, lines = 0, plan, ask = 0 } = {}) => async (
   const { played } = await fly(ui, by, { called, shots: id })
   if (ask) {
     await ui.wait('[data-answer]', 15000); await ui.seen(`${id}-8-ask`)
-    for (let n = 0; n < ask; n++) { await ui.tap('[data-answer="0"]'); if (n === 0) await ui.seen(`${id}-8-said`); await ui.tap('[data-main]') }
+    for (let n = 0; n < ask; n++) { await sleep(450); await ui.tap('[data-answer="0"]'); await sleep(450); if (n === 0) await ui.seen(`${id}-8-said`); await ui.tap('[data-main]') }
   } else { await sleep(350); await ui.seen(`${id}-8-sixth`) }
   if (asked.length) { await ui.state('after', 8000); await rate(ui, asked); await ui.seen(`${id}-8-after`); await ui.tap('[data-main]') }
   await ui.state('recap', 8000); await sleep(3200)
@@ -268,6 +269,7 @@ const SCENES = {
     await sleep(1500)
     await ui.page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')) })
     await ui.wait('[data-stop="on"]'); await sleep(300); await ui.seen('away-1-back')
+    await showsNow(ui, ['away.back'])
     await ui.tap('[data-stop="on"]')
     const { played } = await fly(ui, (n) => by(n + 2), { kites: 4 })
     await ui.state('recap', 8000)
@@ -313,6 +315,7 @@ const SCENES = {
       console.log(`  ${Math.round((performance.now() - began) / 1000)} s: ${step.script ?? step.type}`)
       await ui.wait('[data-fly]:not(:disabled)', 25000)
       await ui.seen(`session-${n}-card`)
+      await sleep(450)
       await ui.tap('[data-fly]')
       if (step.type === 'lastKite') { await fly(ui, () => OWN, { kites: 1 }); break }
       if (step.rate.before.length) { await ui.state('before'); await rate(ui, step.rate.before); await ui.tap('[data-main]') }
@@ -341,11 +344,22 @@ const listen = (ui) => ui.page.evaluate(() => {
 const wordsOf = (ui, ids) => ui.page.evaluate((list) => list.map(([id, data]) => window.__ww.game.say(id, data)), ids.map((x) => [x].flat()))
 async function sawLines(ui, ids) {
   const seen = await ui.page.evaluate(() => [...window.__lines])
-  for (const text of await wordsOf(ui, ids)) assert.ok(seen.includes(text), `"${text}" never showed. shown: ${seen.join(' | ')}`)
+  for (const text of await wordsOf(ui, ids)) assert.ok(seen.some((l) => l.includes(text)), `"${text}" never showed. shown: ${seen.join(' | ')}`)
 }
 async function showsNow(ui, ids) {
   const page = await ui.page.evaluate(() => document.body.textContent)
   for (const text of await wordsOf(ui, ids)) assert.ok(page.includes(text), `"${text}" is not on the screen`)
+}
+// Y4: first what to do, then when to call for help, then when flying opens; the rest is folded away.
+async function dizzyShort(ui, where) {
+  const got = await ui.page.evaluate((w) => {
+    const root = document.querySelector(w === 'dialog' ? 'dialog[open]' : w)
+    const bar = root.querySelector('.ww-dialog-actions')?.getBoundingClientRect().top ?? innerHeight
+    return [...root.querySelectorAll('[data-line^="dizzy."]')].filter((p) => p.getClientRects().length && !p.closest('.wwr-more')).map((p) => [p.dataset.line, p.getBoundingClientRect().bottom <= bar + 1, p.textContent])
+  }, where)
+  assert.deepEqual(got.map(([id, seen]) => [id, seen]), ['now', 'emergency', '3', 'opens'].map((id) => [`dizzy.${id}`, true]))
+  assert.match(got[3][2], /at \d+:\d\d [ap]m/, 'the time is a clock time')
+  assert.equal(await ui.page.evaluate(() => document.querySelector('.wwr-more').open), false)
 }
 const career = (from) => async (browser) => {
   const ui = await player(browser)
@@ -377,7 +391,14 @@ Object.assign(SCENES, {
     await ui.state('recap', 8000)
     await sawLines(ui, ['cue.slowDown'])
     await ui.seen('quick-recap')
-    await showsNow(ui, [['recap.ownQuick', { median: 2600 }]])
+    // Y8: in the first round nothing is said of a mark to meet. From the next own round on it is.
+    const quickly = () => ui.page.evaluate(() => window.__ww.game.say('recap.ownQuick', { median: 1 }).split('. ')[1])
+    assert.ok(!(await ui.words()).includes(await quickly()))
+    await showsNow(ui, [['recap.own', { median: await ui.page.evaluate(() => { const { rounds } = window.__ww.game.look(); return rounds.at(-1).own.median }) }]])
+    await toFly(ui, 'level1', { home: true })
+    await ui.page.evaluate(async () => { const { roundFor } = await import('/src/games/Windward/career/index.js'); const { game } = window.__ww; game.start(roundFor(game.look(), '1.own')) })
+    await sleep(600); await past(ui); await takeOff(ui); await fly(ui, () => [350, 900, 320, 1000]); await ui.state('recap', 8000)
+    assert.ok((await ui.words()).includes(await quickly()))
     return ui
   },
   // A long pause cut short, twice: a smaller kite is offered. And small breaths, once.
@@ -400,7 +421,9 @@ Object.assign(SCENES, {
     await ui.seen('daily-card')
     await takeOff(ui); await sleep(800)
     await ui.tap('[data-exit="dizzy"]'); await sleep(400)
-    await showsNow(ui, ['safe.1', 'safe.2', 'safe.3', 'dizzy.emergency', 'dizzy.sit', 'dizzy.wait', 'dizzy.day'])
+    await dizzyShort(ui, 'dialog'); await ui.seen('dizzy-short')
+    await ui.tap('dialog summary'); await sleep(300); await ui.seen('dizzy-more')
+    await showsNow(ui, ['dizzy.drive', 'safe.1', 'safe.2', 'safe.3'])
     await ui.tap('dialog [data-main]'); await sleep(600)
     await ui.page.evaluate(() => window.__ww.game.fly()); await sleep(700)
     assert.equal(await ui.page.$('[data-own], [data-fly]:not(:disabled)'), null, 'nothing breathes for ten minutes')
@@ -414,9 +437,8 @@ Object.assign(SCENES, {
     await fly(ui, () => OWN, { at: { 1: async ({ from, until, rest }) => { await until(from + rest + 900); await ui.hold.up('in'); await ui.tap('[data-exit="dizzy"]'); return 'dizzy' } } })
     await sleep(400); await ui.tap('dialog [data-main]'); await sleep(700)
     await ui.seen('dizzy-first')
-    await showsNow(ui, ['first.dizzy', 'first.close', 'safe.1', 'safe.2', 'safe.3', 'dizzy.emergency'])
-    const text = await ui.words()
-    assert.equal(text.split('you pressed').length - 1, 1, 'said once')
+    await showsNow(ui, ['first.close', 'safe.1', 'safe.2', 'safe.3'])
+    await dizzyShort(ui, 'main')
     assert.equal(await ui.page.$('main button, [data-fly]'), null)
     return ui
   },
@@ -508,7 +530,8 @@ Object.assign(SCENES, {
     await ui.page.evaluate(() => { const { clock } = window.__ww.game; clock.shift(clock.offset + 31 * 60000); delete document.hidden; document.dispatchEvent(new Event('visibilitychange')) })
     await sleep(500); await ui.seen('late-away')
     await showsNow(ui, [['away.late', { n: 2 }]])
-    await ui.tap('.wwr-late [data-main]'); await ui.state('recap')
+    assert.ok(await ui.page.$('dialog[open] [data-exit="dizzy"]'), 'dizzy is on the card that covers it')
+    await ui.tap('[data-late]'); await ui.state('recap')
     return ui
   },
   // The other ways of pressing, each through a whole round at speed, and what they look like.
@@ -578,11 +601,291 @@ Object.assign(SCENES, {
     const other = await ui.context.newPage()
     await other.goto(`${BASE}/windward/play?dev`, { waitUntil: 'load' })
     await other.waitForSelector('[data-fly]:not(:disabled)', { timeout: 25000 })
+    await sleep(450)
     await other.evaluate(() => document.querySelector('[data-fly]').click())
     await sleep(800)
     await other.screenshot({ path: `${SHOTS}/${SIZE}-two-tabs.png` })
     const [text] = await wordsOf(ui, ['away.elsewhere'])
     assert.ok((await other.evaluate(() => document.body.textContent)).includes(text))
+    return ui
+  },
+})
+
+// ── faults found by the second review, each with the check that finds it again ──
+
+const hide = (ui) => ui.page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')) })
+const show = (ui) => ui.page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')) })
+const flyFast = (ui, on = true) => ui.page.evaluate((o) => window.__ww.auto({ on: o, speed: o ? 8 : 1, skill: 1, buttons: false }), on)
+// Two taps on one spot, as a thumb that bounces.
+async function twice(ui, sel, gap = 170) {
+  await ui.wait(sel); await sleep(500)
+  const p = await ui.page.evaluate((q) => { const el = [...document.querySelectorAll(q)].filter((x) => x.getClientRects().length).at(-1); el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }, sel)
+  const tap = () => (ui.touch ? ui.page.touchscreen.tap(p.x, p.y) : ui.page.mouse.click(p.x, p.y))
+  await tap(); await sleep(gap); await tap(); await sleep(500)
+}
+const named = (facts, type) => facts.filter((f) => f.type === type)
+const within = (ui, sel) => ui.page.evaluate((s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return !!b && b.width > 0 && b.height > 0 && b.top >= 0 && b.left >= 0 && b.bottom <= innerHeight + 1 && b.right <= innerWidth + 1 }, sel)
+
+Object.assign(SCENES, {
+  // X1. Away for a second with the sixth kite waiting for its call, and at a question.
+  async awayAtTheEnd(browser) {
+    let ui = await player(browser)
+    await toFly(ui, 'level3'); await takeOff(ui); await ui.state('wait'); await flyFast(ui)
+    await ui.page.waitForFunction(() => window.__ww.live.current?.round.kites.length === 6, { polling: 5, timeout: 90000 })
+    await flyFast(ui, false); await hide(ui); await sleep(900); await show(ui); await sleep(400)
+    assert.equal(await ui.page.$('[data-late]'), null, 'the round is still open')
+    if (await ui.page.$('[data-stop="on"]')) await ui.tap('[data-stop="on"]')
+    await sleep(500)
+    await ui.tap('[data-call="4"]'); await ui.state('recap', 9000)
+    assert.equal(named((await saved(ui)).mine, 'call').length, 6)
+    ui = await player(browser)
+    await toFly(ui, 'level5'); await takeOff(ui); await ui.state('wait'); await flyFast(ui)
+    await ui.wait('[data-answer]', 90000); await flyFast(ui, false)
+    await hide(ui); await sleep(900); await show(ui); await sleep(400)
+    assert.equal(await ui.page.$('[data-late]'), null, 'the question is still open')
+    if (await ui.page.$('[data-stop="on"]')) await ui.tap('[data-stop="on"]')
+    await sleep(500)
+    await sleep(500); await ui.tap('[data-answer="0"]'); await sleep(500); await ui.tap('[data-main]'); await ui.state('recap', 9000)
+    return ui
+  },
+  // X2. One bouncing tap answers one thing: a waiting question, a question, a breath set aside.
+  async bounce(browser) {
+    let ui = await player(browser)
+    await toFly(ui, 'waiting', { home: true })
+    await ui.page.evaluate(async () => { const { roundFor } = await import('/src/games/Windward/career/index.js'); const { game } = window.__ww; game.start(roundFor(game.look(), '5.even'), { carded: true }) })
+    await twice(ui, '.wwr-sheet [data-main]')
+    assert.equal(named(await ui.facts(), 'answer').filter((f) => f.round === 'dev-waiting').length, 0, 'opening the question does not answer it')
+    await twice(ui, '[data-answer="0"]')
+    assert.ok(await ui.page.$('.wwr-said'), 'what was said is still up')
+    ui = await player(browser)
+    await toFly(ui, 'cell')
+    await twice(ui, '[data-choice="aside"]')
+    assert.equal(named(await ui.facts(), 'aside').length, 1)
+    return ui
+  },
+  // X3. Back in the browser in the middle of a round, and forward again.
+  async backAndForward(browser) {
+    const ui = await player(browser)
+    await ui.jump('level1')
+    await ui.page.evaluate(() => window.__ww.game.fly()); await sleep(500)
+    await ui.tap('[data-choice="skip"]'); await sleep(600); await takeOff(ui)
+    await fly(ui, () => RULE.even, { kites: 1 })
+    const begun = named(await ui.facts(), 'begun').length
+    await ui.page.goBack(); await sleep(900)
+    assert.equal(await ui.page.evaluate(() => window.__ww.game.view), 'home')
+    await ui.page.goForward()
+    await ui.wait('[data-stop="on"]', 8000); await sleep(400); await ui.seen('forward')
+    await ui.tap('[data-stop="on"]'); await fly(ui, () => RULE.even, { kites: 1 })
+    assert.equal(named(await ui.facts(), 'begun').length, begun, 'one round, gone on with')
+    return ui
+  },
+  // X4. The page left open through the ten minutes after a dizzy press in the first round.
+  async afterTen(browser) {
+    const ui = await player(browser)
+    await toFly(ui, 'first'); await takeOff(ui)
+    await fly(ui, () => OWN, { kites: 2 })
+    await ui.tap('[data-exit="dizzy"]'); await sleep(400); await ui.tap('dialog [data-main]'); await ui.state('resting')
+    await ui.page.evaluate(() => { const { clock } = window.__ww.game; clock.shift(clock.offset + 11 * 60000); document.dispatchEvent(new Event('visibilitychange')) })
+    await ui.wait('[data-own]'); await sleep(400); await ui.tap('[data-own]'); await ui.wait('[data-fly], .wwr-fly')
+    return ui
+  },
+  // X5. A phone on its side: everything to be seen and pressed is on the screen.
+  async sideways(browser) {
+    const ui = await player(browser)
+    for (const [width, height] of [[640, 360], [740, 360], [844, 390], [932, 430]]) {
+      await ui.page.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: true })
+      for (const way of ['flow', 'begin', 'thumb', 'touches']) {
+        await ui.jump('level2'); await ui.page.evaluate((id) => window.__ww.game.set('control', id), way)
+        await past(ui); await takeOff(ui); await ui.state('wait'); await sleep(700)
+        if (way === 'flow' || width === 640) await ui.seen(`side-${width}-${way}`)
+        for (const sel of ['[data-exit="dizzy"]', '[data-exit="stop"]', '.wwr-stage', '.wwr-line', way === 'thumb' ? '[data-track]' : `[data-pad="${way === 'touches' ? 'bottom' : 'out'}"]`, ...(way === 'begin' ? ['[data-begin]'] : [])]) {
+          assert.ok(await within(ui, sel), `${sel} is on the screen at ${width}x${height}, ${way}`)
+        }
+        assert.ok(await ui.page.evaluate(() => document.querySelector('.wwr-stage').getBoundingClientRect().height) > 180, 'the sheet has room')
+      }
+    }
+    await ui.jump('level3'); await ui.page.evaluate(() => window.__ww.game.set('control', 'flow')); await past(ui); await takeOff(ui); await ui.state('wait'); await flyFast(ui)
+    await ui.page.waitForFunction(() => window.__ww.live.current?.round.kites.length === 1, { polling: 5, timeout: 30000 }); await flyFast(ui, false); await ui.wait('[data-call]'); await sleep(300)
+    await ui.seen('side-call')
+    for (const n of [1, 6]) assert.ok(await within(ui, `[data-call="${n}"]`))
+    // The smallest one again: what a dizzy person is told, and the way on from a recap.
+    await ui.page.setViewport({ width: 640, height: 360, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: true })
+    await ui.jump('even'); await past(ui); await sleep(300); await ui.seen('side-card'); assert.equal(await ui.page.evaluate(() => getComputedStyle(document.querySelector('.wwh-go')).position), 'static', 'the foot leaves room for the card'); await takeOff(ui); await ui.state('wait'); await flyFast(ui); await ui.state('recap', 60000); await flyFast(ui, false); await sleep(1500)
+    await ui.seen('side-recap')
+    assert.ok(await within(ui, '.wwr-ways [data-main]') && await within(ui, '.wwr-ways .ww-btn--quiet') && await within(ui, '.wwr-recap-head'))
+    await ui.tap('[data-exit="dizzy"]'); await sleep(500); await ui.seen('side-dizzy')
+    await dizzyShort(ui, 'dialog')
+    return ui
+  },
+  // X7. A mark made, the round stopped before a breath, and the mark made again.
+  async markedAgain(browser) {
+    const ui = await player(browser)
+    const mark = (share) => ui.page.evaluate((s) => { const el = document.querySelector('[data-line="calm"] input'); const b = el.getBoundingClientRect(); return { x: b.x + b.width * s, y: b.y + b.height / 2 } }, share).then(async (p) => { await sleep(400); if (ui.touch) await ui.page.touchscreen.tap(p.x, p.y); else await ui.page.mouse.click(p.x, p.y); await sleep(200) })
+    await toFly(ui, 'guided'); await takeOff(ui); await ui.state('before'); await mark(0.2); await ui.tap('[data-main]'); await ui.state('wait')
+    await ui.tap('[data-exit="stop"]'); await sleep(300); await ui.tap('[data-stop="end"]'); await ui.state('card')
+    await takeOff(ui); await ui.state('before'); await mark(0.8); await ui.tap('[data-main]'); await ui.state('wait')
+    await fly(ui, () => [600, 1500, 600, 1500], { kites: 1 })
+    const { before } = await ui.page.evaluate(() => window.__ww.game.look().rounds.at(-1).ratings.calm)
+    assert.ok(before.value > 70, `the later mark is the one kept: ${before.value}`)
+    return ui
+  },
+  // X8. The game's own "less motion", with the phone asking for nothing: turned on and off again.
+  async lessMotion(browser) {
+    const ui = await player(browser)
+    const moving = () => ui.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)
+    await ui.jump('level1'); await sleep(1200)
+    assert.ok(await moving() > 0, 'the hill moves')
+    await ui.page.evaluate(() => window.__ww.game.set('motion', true)); await sleep(500)
+    assert.equal(await moving(), 0)
+    await ui.page.evaluate(() => window.__ww.game.set('motion', false)); await sleep(500)
+    assert.ok(await moving() > 0, 'and moves again')
+    await toFly(ui, 'level2'); await ui.page.evaluate(() => window.__ww.game.set('motion', true)); await takeOff(ui); await sleep(600)
+    assert.equal(await moving(), 0)
+    return ui
+  },
+  // X10. The keyboard's place is kept after an answer and after a call.
+  async focusKept(browser) {
+    const ui = await player(browser)
+    const at = () => ui.page.evaluate(() => { const a = document.activeElement; return a.matches('[data-main]') ? 'next' : a.matches('h1') ? 'heading' : a.matches('.wwr-call') ? 'call' : a.tagName })
+    await toFly(ui, 'frames'); await takeOff(ui); await ui.state('wait'); await flyFast(ui)
+    await ui.wait('[data-answer]', 90000); await flyFast(ui, false); await sleep(500)
+    assert.equal(await at(), 'heading')
+    await ui.page.focus('[data-answer="1"]'); await ui.page.keyboard.press('Enter'); await sleep(500)
+    assert.equal(await at(), 'next')
+    await ui.page.keyboard.press('Enter'); await sleep(500)
+    assert.equal(await at(), 'heading')
+    await toFly(ui, 'level3'); await takeOff(ui); await ui.state('wait'); await flyFast(ui)
+    await ui.page.waitForFunction(() => window.__ww.live.current?.round.kites.length === 1, { polling: 5, timeout: 30000 }); await flyFast(ui, false)
+    await ui.wait('[data-call]'); await sleep(500); assert.equal(await at(), 'call')
+    await ui.page.keyboard.press('4'); await sleep(400)
+    assert.equal(await at(), 'heading')
+    return ui
+  },
+  // X13. For ten minutes after a breath "dizzy or short of air" is on every screen, and works there.
+  async unwell(browser) {
+    const ui = await player(browser)
+    const missing = []
+    const has = async (name) => { await sleep(700); if (!(await within(ui, '[data-exit="dizzy"]'))) missing.push(name); await ui.seen(`unwell-${name}`) }
+    for (const id of ['meeting', 'closing', 'offer2', 'cap', 'picks', 'ending']) { await ui.jump(id); await has(id) }
+    await ui.jump('six')
+    for (const view of ['home', 'list', 'levels', 'chart', 'line', 'board', 'profile', 'settings', 'log']) { await ui.page.evaluate((v) => window.__ww.game.go(v), view); await has(view) }
+    assert.deepEqual(missing, [])
+    await ui.page.evaluate(() => window.__ww.game.go('list')); await sleep(600)
+    const round = await ui.page.evaluate(() => window.__ww.game.state.rounds.at(-1).id)
+    await ui.tap('[data-exit="dizzy"]'); await sleep(400)
+    await dizzyShort(ui, 'dialog')
+    assert.equal(named(await ui.facts(), 'dizzy').at(-1).round, round)
+    await ui.tap('dialog [data-main]'); await sleep(600)
+    assert.equal(await ui.page.evaluate(() => `${window.__ww.game.view} ${window.__ww.game.state.day.dizzy}`), 'home true')
+    // And gone when the ten minutes are.
+    await ui.jump('six'); await ui.page.evaluate(() => { const { clock } = window.__ww.game; clock.shift(clock.offset + 11 * 60000); document.dispatchEvent(new Event('visibilitychange')) }); await sleep(700)
+    assert.equal(await ui.page.$('[data-exit="dizzy"]'), null)
+    return ui
+  },
+  // X14. What a screen reader is told in two kites: no ordinary phase; with a voice, nothing but safety.
+  async toldAloud(browser) {
+    const ui = await player(browser)
+    const told = async (id) => {
+      await toFly(ui, id); await takeOff(ui); await ui.state('wait')
+      await ui.page.evaluate(() => { window.__told = []; const o = new MutationObserver((ms) => { for (const m of ms) { const at = (m.target.nodeType === 1 ? m.target : m.target.parentElement)?.closest('[role=status], [aria-live]'); const t = at?.textContent.trim(); if (t && !at.closest('.wwd') && window.__told.at(-1) !== t) window.__told.push(t) } }); o.observe(document.body, { subtree: true, childList: true, characterData: true }) })
+      const by = await planner(ui, await stepNow(ui))
+      await fly(ui, by, { kites: 2, called: id === 'level4' })
+      return ui.page.evaluate(() => window.__told)
+    }
+    const phases = await wordsOf(ui, ['rest', 'in', 'pause', 'out'].flatMap((p) => [`press.flow.hint.${p}`, `play.phase.${p}`]))
+    const plan = await told('level2')
+    assert.deepEqual(plan.filter((t) => phases.includes(t)), [])
+    assert.ok(plan.length > 0, 'the facts and the way in are still told')
+    const voiced = await told('level4')
+    const whole = await ui.page.evaluate(() => [...window.__told].filter((t) => t.length > 45))
+    assert.deepEqual(voiced.filter((t) => !whole.includes(t)), [], 'nothing but the passage itself')
+    return ui
+  },
+})
+
+// ── faults found by a stranger's play ──
+
+const shut = (ui) => ui.page.evaluate(() => {           // every button of the foot is on the screen, "next" first and widest (Y7, Y14)
+  const all = [...document.querySelectorAll('.wwr-ways .ww-btn')].map((b) => b.getBoundingClientRect())
+  return { seen: all.every((b) => b.top >= 0 && b.bottom <= innerHeight + 1), under: all.every((b, n) => !n || b.top >= all[n - 1].bottom), main: document.querySelector('.wwr-ways .ww-btn').matches('[data-main]') }
+})
+const goodFoot = { seen: true, under: true, main: true }
+const flyAll = async (ui, id, skill) => {
+  await toFly(ui, id); await takeOff(ui); await sleep(500)
+  await ui.page.evaluate((k) => window.__ww.auto({ on: true, speed: 8, skill: k, buttons: false }), skill)
+}
+
+Object.assign(SCENES, {
+  // Y2. Taps, and "breathe in" first: the line answers the first one.
+  async tapping(browser) {
+    const ui = await player(browser)
+    await toFly(ui, 'first'); await takeOff(ui); await ui.state('wait'); await sleep(400)
+    const line = () => ui.page.evaluate(() => (document.querySelector('.wwr-join p') ?? document.querySelector('.wwr-line')).textContent.trim())
+    const [hold, first] = await wordsOf(ui, ['press.flow.tip.hold', 'press.flow.tip.outFirst'])
+    await ui.hold.down('out'); await sleep(120); await ui.hold.up('out'); await sleep(200)
+    assert.equal(await line(), hold); await ui.seen('tapped')
+    await ui.hold.down('out'); await sleep(1500); assert.notEqual(await line(), hold, 'gone once they hold'); await ui.hold.up('out')
+    await toFly(ui, 'first'); await takeOff(ui); await ui.state('wait'); await sleep(400)
+    await ui.hold.down('in'); await sleep(600); assert.equal(await line(), first); await ui.hold.up('in')
+    return ui
+  },
+  // Y3, Y7, Y14. A level 1 round with nothing met: its numbers, and no verdict in words.
+  async noVerdict(browser) {
+    const ui = await player(browser)
+    await toFly(ui, 'even'); await takeOff(ui)
+    await fly(ui, () => [500, 1500, 500, 3300]); await ui.state('recap', 8000); await sleep(2500)
+    const text = await ui.words()
+    assert.ok(!/of 6|\bmet\b/.test(text), text)
+    assert.ok(await ui.page.$('[data-line="recap.shape"]') && await ui.page.$('[data-line="recap.fine"]'))
+    assert.deepEqual(await shut(ui), goodFoot)
+    await ui.seen('no-verdict')
+    return ui
+  },
+  // Y6 and Y9. The note of the last kite is never on the sheet with the big instruction, and what
+  // to do now is on the screen whatever else is said.
+  async oneThing(browser) {
+    const ui = await player(browser)
+    await toFly(ui, 'first'); await takeOff(ui)
+    await ui.page.evaluate(() => {
+      window.__both = 0; window.__alone = 0; window.__slow = 0
+      setInterval(() => {
+        if (document.querySelector('.wwr-join') && document.querySelector('.wwr-fact p')) window.__both++
+        const note = document.querySelector('[data-note]')
+        if (note?.textContent === window.__ww.game.say('cue.slowDown')) window.__slow++
+        if (note && !note.previousSibling && !document.querySelector('.wwr-join')) window.__alone++
+      }, 40)
+    })
+    await fly(ui, () => [350, 900, 320, 1000], { kites: 3 })
+    await ui.seen('slow-down')
+    await ui.tap('[data-exit="stop"]'); await ui.tap('[data-stop="on"]'); await sleep(4000); await ui.seen('after-stop')
+    const got = await ui.page.evaluate(() => [window.__both, window.__alone, window.__slow > 0])
+    assert.deepEqual(got, [0, 0, true])
+    return ui
+  },
+  // Y7, Y12, Y14, Y18. The recaps of levels 3 to 5: the way on is always in sight.
+  async feet(browser) {
+    const ui = await player(browser)
+    for (const id of ['level3', 'level4', 'heart', 'frames']) {
+      await flyAll(ui, id, id === 'frames' ? 1 : 0.6)
+      for (let n = 0; n < 900 && !(await ui.page.$('[data-state="recap"]')); n++) {
+        await sleep(100)
+        const call = await ui.page.$('[data-call="5"]'); if (call) { await sleep(350); await ui.page.evaluate(() => document.querySelector('[data-call="5"]')?.click()) }
+        const ask = await ui.page.$('[data-answer="0"], .wwr-ask [data-main]'); if (ask) { await sleep(400); await ui.page.evaluate(() => {
+          const all = document.querySelectorAll('[data-answer]')         // the first question is answered "i didn't catch it"
+          if (all.length) { all[window.__asked ? 0 : all.length - 1].click(); window.__asked = true } else document.querySelector('.wwr-ask [data-main]')?.click()
+        }) }
+      }
+      await ui.state('recap'); await flyFast(ui, false); await sleep(3000)
+      assert.deepEqual(await shut(ui), goodFoot, id)
+      await ui.seen(`foot-${id}`)
+      if (id === 'level3' || id === 'level4') assert.equal(await ui.page.evaluate(() => document.querySelectorAll('[data-under]').length), 6, id)
+      if (id === 'frames') {
+        const view = await ui.page.evaluate(() => { const r = window.__ww.game.look().rounds.at(-1); const said = Object.values(r.answers); return { slots: r.slots, right: said.filter((a) => a.right).length, of: said.length, fit: r.kites.map((k) => k.fit) } })
+        assert.deepEqual(view.slots, view.fit.map((f) => (f ? 'yes' : 'no')), 'a kite that fit is filled, whatever was answered')
+        assert.ok(view.right < view.of, `one answer at least was not right: ${view.right} of ${view.of}`)
+        await showsNow(ui, [['relay.answers', { k: view.right, n: view.of }]])
+      }
+    }
     return ui
   },
 })

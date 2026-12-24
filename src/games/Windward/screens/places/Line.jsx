@@ -4,15 +4,15 @@ import { homeView } from '../../career'
 import { useGame } from '../shell/useGame'
 import Strip from './parts/Strip'
 import { Baked, drawSky } from './parts/Land'
-import { Ways, useHeading } from './parts/Place'
+import { Ways, useBed, useHeading } from './parts/Place'
 import { colourOf, dateWords, hillKites, rankShown, strings, todayOf } from './parts/model'
 
 const STRINGS = 12                                     // strung at first, and each time the end comes near
 
 // The line of kites: every round the hill counts, strung up by the day it was flown.
 export default function Line() {
-  const { state, say, sound } = useGame()
-  useEffect(() => { sound.bed('home') }, [sound])
+  const { state, say } = useGame()
+  useBed('home')
   const { count } = homeView(state).hill
   const all = strings(hillKites(state))
   const [shown, setShown] = useState(STRINGS)

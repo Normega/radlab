@@ -97,6 +97,14 @@ test('with sound off nobody is told they heard the bells', () => {
   assert.doesNotMatch(said(B.levelClosing(stateAt('offer2'), 1, true)), /hear/)
 })
 
+test('the closing counts every kite of the day and hangs every one', () => {
+  const state = stateAt('closing')
+  const [first] = B.closing(state, nextStep(state))
+  const inRounds = state.rounds.filter((r) => r.day === state.day.number).flatMap((r) => r.kites).filter((k) => k.ended === 'flown').length
+  assert.equal(first.things[0].kites.length, inRounds + 1, 'the last single kite hangs there too')
+  assert.match(first.lines[0], new RegExp(`^${inRounds + 1} kites`))
+})
+
 test('no offer of an account while there are none', () => {
   const state = stateAt('closing')
   assert.equal(B.closing(state, nextStep(state)).some((b) => b.keep), B.ACCOUNTS_OPEN)

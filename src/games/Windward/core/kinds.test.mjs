@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRound, createDay, replayRound } from './round.js'
-import { KINDS, judgeRound, followOf, planFor, callsOf, slotMarks, preselectSize } from './scoring.js'
+import { KINDS, judgeRound, followOf, planFor, callsOf, slotMarks, preselectSize, answersOf, typicalOf, numbersOf } from './scoring.js'
 import { RULES, planOf } from './rules.js'
 
 const even = [500, 5000, 500, 5000]
@@ -215,7 +215,10 @@ test('LE7: a question on every kite, and a kite needs its answer', () => {
   assert.deepEqual([v.state, v.toAnswer, v.slots, v.heldSlot, v.earned], ['ask', [0, 1, 2, 3, 4, 5], ['held', 'held', 'held', 'held', 'no', 'held'], 3, false])
   for (const slot of [0, 1, 2, 3, 4, 5]) round.answer(slot, slot !== 1, t)
   v = round.view(t)
-  assert.deepEqual([round.over, v.slots, v.earned], [true, ['yes', 'no', 'yes', 'yes', 'no', 'yes'], false])
+  // Y18: a kite that fit stays filled; what was answered is a row of its own. The stamp needs both.
+  assert.deepEqual([round.over, v.slots, v.earned], [true, ['yes', 'yes', 'yes', 'yes', 'no', 'yes'], false])
+  assert.deepEqual(v.answers, { each: ['right', 'missed', 'right', 'right', 'right', 'right'], round: null, right: 5, of: 6 })
+  assert.deepEqual(round.kites.map((k) => k.success), [true, false, true, true, false, true])
   const again = listened({ programme: 'frames' }, [even, even, even, even, bad, even])
   for (const slot of [0, 1, 2, 3, 4, 5]) again.round.answer(slot, true, again.t)
   assert.equal(again.round.view(again.t).earnedSlot, 3)
@@ -408,4 +411,45 @@ test('F4: a begin with no run is begun when it is accepted', () => {
   assert.equal(round.begun, false)
   round.begin(1000)
   assert.equal(round.begun, true)
+})
+
+test('Y18: every question missed leaves the kites that fit filled, and earns nothing', () => {
+  const { round, t } = listened({ programme: 'frames' }, [even, even, even, even, bad, even])
+  assert.deepEqual(round.view(t).answers, { each: Array(6).fill('waiting'), round: null, right: 0, of: 0 })
+  for (const slot of [0, 1, 2, 3, 4, 5]) round.answer(slot, false, t)
+  const v = round.view(t)
+  assert.deepEqual([v.slots, v.answers.each, v.earned, v.earnedSlot, v.heldSlot], [['yes', 'yes', 'yes', 'yes', 'no', 'yes'], Array(6).fill('missed'), false, null, null])
+  assert.deepEqual(round.kites.map((k) => k.fit), [true, true, true, true, false, true])
+})
+test('Y18: a story has one answer; a kite let go is not asked about; other rounds have none', () => {
+  const { round, t } = listened({ programme: 'serial', gated: true }, Array(6).fill(even))
+  assert.deepEqual(round.view(t).answers, { each: null, round: 'waiting', right: 0, of: 0 })
+  round.answer('round', false, t)
+  assert.deepEqual([round.view(t).answers, round.view(t).slots], [{ each: null, round: 'missed', right: 0, of: 1 }, Array(6).fill('yes')])
+  const cut = createRound({ spec: { kind: 'listen', row: 'even', programme: 'frames' } })
+  cut.begin(0); cut.letGo('stop', 900)
+  const later = fly(cut, 2000, even)
+  assert.deepEqual([cut.view(later).slots.slice(0, 2), cut.view(later).answers.each], [['dash', null], Array(6).fill(null)])   // not called yet
+  cut.call(4, later)
+  assert.deepEqual([cut.view(later).slots.slice(0, 2), cut.view(later).answers.each.slice(0, 3)], [['dash', 'held'], [null, 'waiting', null]])
+  assert.equal(createRound({ spec: { kind: 'hidden', row: 'even' } }).view(0).answers, null)
+  assert.equal(answersOf({ kind: 'through', row: 'even' }, []), null)
+})
+test('Y3: the typical kite, and the numbers of its rule', () => {
+  const kites = [kite(500, 3000, 400, 4400), kite(700, 3300, 600, 4500), kite(600, 3600, 500, 4800), kite(500, 900, 0, 0, { ended: 'stop', scored: false, pause: null, out: null })]
+  const typical = typicalOf(kites)
+  assert.deepEqual(typical, { rest: 600, in: 3300, pause: 500, out: 4500, whole: 9100, kites: 3 })
+  assert.equal(typicalOf(kites.slice(3)), null)
+  const of = (row, size = 'medium', t = typical) => numbersOf({ kind: 'rule', row }, size, t)
+  assert.deepEqual(of('even'), { row: 'even', allowed: 900 })
+  assert.deepEqual([of('slow').least, of('slow', 'small').least, of('slow').most], [8000, 6000, 15000])
+  assert.deepEqual(of('longTail'), { row: 'longTail', long: 'out', short: 'in', ratio: 1.5, gap: 1000 })
+  assert.deepEqual([of('leftWing').long, of('rightWing').long, of('tallTop').long], ['rest', 'pause', 'in'])
+  assert.deepEqual(of('square'), { row: 'square', min: 2000, max: 4000, allowed: 900 })
+  assert.deepEqual(of('matched').allowed, { rest: 600, in: 660, pause: 600, out: 900 })
+  assert.equal(of('even', 'medium', null).allowed, null)
+  assert.deepEqual(numbersOf({ kind: 'plan', row: 'longTail' }, 'small'), { row: 'longTail', plan: planOf('longTail', 'small'), allowed: { rest: 600, in: 600, pause: 600, out: 720 } })
+  assert.deepEqual(numbersOf(cell(quick), 'full').plan, quick)
+  assert.equal(numbersOf({ kind: 'wind', plans: Array(6).fill('even') }, 'full'), null)
+  assert.deepEqual(numbersOf({ kind: 'own' }, 'full'), { row: 'own', least: 3000 })
 })

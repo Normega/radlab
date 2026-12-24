@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createBook, kite, kitesFor } from './testkit.js'
 import { nextStep, mayBegin, roundFor, flightFor, answersTo, finishStep, readyFor, questionStep, loadFor } from './next.js'
-import { homeView, listView, chartView, recapView, profileView, logBook } from './views.js'
+import { homeView, listView, chartView, recapView, profileView, kitesToday, logBook } from './views.js'
 import { breakLeft, restLeft, nextDay, derive } from './derive.js'
 import { cellOrder, paceSaid, cellPlan, CELLS } from './nine.js'
 import { drawSix } from './wind.js'
@@ -679,4 +679,50 @@ test('unguarded: a planned round cut off is not gone on with until saving works;
   const own = createBook().upTo('level2').at(NOON).round('1.own', 'SS')
   assert.equal(nextStep(bare(own)).type, 'resume')
   assert.equal(nextStep(bare(createBook().upTo('level2').at(NOON).add('dizzy'))).why, 'dizzy')      // the nearer reason
+})
+
+test('X15: the last kite of the first session is one of today’s, and counts toward nothing else', () => {
+  const upTo = () => createBook().met().round('1.even').round('1.slow').round('guided')
+  const flown = kite(400, 2600, 300, 3000, { success: null, relations: { clean: true } })
+  const [body] = answersTo(upTo().next(), 'done', { kite: flown })
+  assert.deepEqual([body.type, body.step, body.kite.in, 'relations' in body.kite], ['script', 'F7', 2600, false])
+  const kept = upTo().add('script', body)
+  const bareOne = upTo().add('script', { step: 'F7' })
+  const [a, b] = [kept.state(), bareOne.state()]
+  assert.deepEqual([kitesToday(a).length, kitesToday(b).length], [25, 24])
+  assert.deepEqual(kitesToday(a).at(-1), { key: 'lastKite', round: null, slot: 0, size: 'full', parts: { rest: 400, in: 2600, pause: 300, out: 3000 } })
+  // Apart from the kite itself, the state is the same.
+  const rest = ({ lone: _, ...s }) => JSON.stringify(s, (k, v) => (v instanceof Map ? [...v] : v))
+  assert.equal(rest(a), rest(b))
+  assert.equal(b.lone, null)
+  // A round flown after it comes after it; tomorrow it is no longer today's.
+  assert.equal(kitesToday(kept.round('1.longTail').state())[24].key, 'lastKite')
+  assert.equal(kitesToday(kept.wait(2 * 86400).state()).length, 0)
+  // Skipped, let go, or unreadable: nothing went up.
+  assert.equal(answersTo(upTo().next(), 'skip')[0].kite, undefined)
+  for (const odd of [{ ...flown, ended: 'stop', scored: false }, { ...flown, size: 'tiny' }, 'kite']) {
+    const book = upTo()
+    book.facts.push({ id: 'odd', at: book.now + 1, tz: 'UTC', type: 'script', step: 'F7', kite: odd })
+    const s = derive(book.facts, { now: book.now + 2, tz: 'UTC' })
+    assert.deepEqual([kitesToday(s).length, s.script.F7, s.day.dizzy], [24, true, false])
+  }
+})
+
+test('Y18, Y3: the recap says what fit, what was answered, and the typical kite beside its rule', () => {
+  const book = createBook().upTo('level5').at(NOON)
+  const spec = { ...roundFor(book.state(), '4.even').spec, kind: 'listen', programme: 'frames', gated: false }
+  book.round({ key: '5.even', spec, size: 'full' }, 'SSSSMS')
+  const id = book.last
+  for (let slot = 0; slot < 6; slot++) book.add('answer', { round: id, slot, question: `T${slot}`, choice: 1, right: slot === 0 })
+  const view = recapView(book.state(), id)
+  assert.deepEqual([view.slots, view.answers, view.earned], [['yes', 'yes', 'yes', 'yes', 'no', 'yes'], { each: ['right', 'missed', 'missed', 'missed', 'missed', 'missed'], round: null, right: 1, of: 6 }, false])
+  assert.equal(book.state().rows['5.even'].count, 0)
+  const even = createBook().met().round('1.even', 'MMMMMM')
+  const met = createBook().met().round('1.even', 'SSSSSS')
+  for (const b of [even, met]) {
+    const v = recapView(b.state(), b.last)
+    assert.deepEqual([Object.keys(v.typical), v.typical.kites, v.rule.row, v.rule.allowed > 0, v.answers], [['rest', 'in', 'pause', 'out', 'whole', 'kites'], 6, 'even', true, null])
+  }
+  const empty = createBook().met().round('1.slow', '', { end: 'stop' })
+  assert.deepEqual([recapView(empty.state(), empty.last).typical, recapView(empty.state(), empty.last).rule.least], [null, 10000])
 })

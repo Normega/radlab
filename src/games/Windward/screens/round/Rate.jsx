@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Card, InkButton, RatingLine } from '../../look'
 import { useArrive, useGame } from '../shell/useGame'
+import { useHold } from '../shell/useHold'
 
 const ENDS = { calm: ['tense', 'relaxed'], energy: ['drowsy', 'alert'] }
 
@@ -22,9 +23,10 @@ export default function Rate({ lines, onDone }) {
   const { say } = useGame()
   const title = useArrive()
   const [given, setGiven] = useState({})
+  const hold = useHold('rate')
   const ready = lines.every((l) => given[l] !== undefined)
   return (
-    <Card className="wwr-sheet" lift>
+    <Card className="wwr-sheet" lift {...hold}>
       <h1 className="ww-name" ref={title} tabIndex={-1}>{say('rate.ask')}</h1>
       <p className="ww-small ww-quiet">{say('rate.how')}</p>
       {lines.map((l) => <Line key={l} line={l} value={given[l]} onChange={(v) => setGiven((g) => ({ ...g, [l]: v }))} />)}

@@ -47,7 +47,10 @@ slots, `marks`, `earned`, `cannotEarn`, `endedBy`, and `beginIs`: what begin wou
 Also in the view: `slot`, `row` and `plan` of the kite in hand or next; `show` (`{ kite, ghost }`: what may be drawn);
 `watch` (from memory: run the bead through the plan whenever this changes); `toCall`, `toAnswer`; `slots`, one of `yes`,
 `no`, `dash`, `held`, `first` or null for each place; `earnedSlot`, where the stamp lands; `heldSlot`, where it waits for an
-answer; `calls` (`{ matched, of, slots }`).
+answer; `calls` (`{ matched, of, slots }`). In a listening round `slots` says which kites fit, answered or not, and `answers`
+(`{ each, round, right, of }`, with `right`, `missed`, `waiting` or null) what became of the questions. The stamp needs both.
+
+`typicalOf(kites)` is a round's middle kite and `numbersOf(spec, size, typical)` the rule's own numbers beside it.
 
 ## Reading it back
 

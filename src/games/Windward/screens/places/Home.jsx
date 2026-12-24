@@ -1,10 +1,11 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Card, InkButton, Paper } from '../../look'
 import { Scene } from '../../look/scenes'
 import { HomeSky, dayWind } from '../../play'
 import { flightFor, homeView, roundFor } from '../../career'
 import { useGame } from '../shell/useGame'
-import { useHeading } from './parts/Place'
+import Unwell from '../shell/Unwell'
+import { useBed, useHeading } from './parts/Place'
 import { closedToday, firstUp, lastRound, sceneOf, whyNot, whyNotOwn } from './parts/model'
 import './parts/places.css'
 
@@ -12,12 +13,13 @@ import './parts/places.css'
 // is the big one, and the two kites tied at the gate. Everything else on the hill is a place
 // to visit. A place is named once there is something there to see, so the first day names two.
 export default function Home() {
-  const { state, go, fly, start, say, sound, still } = useGame()
+  const { state, go, fly, start, say, still } = useGame()
   const home = homeView(state)
   const title = useHeading('home')
-  useEffect(() => { sound.bed('home') }, [sound])
+  useBed('home')
 
   const shut = closedToday(state)
+  const flyOwn = () => start(roundFor(state, '1.own'))
   const up = firstUp(state).map((id) => say(id))
   // After a dizzy press the day is done (S3). For ten minutes nothing here starts a breath;
   // after that the player's own kite may, from a small button.
@@ -42,6 +44,7 @@ export default function Home() {
       <div className="wwh-home-over">
         <header className="wwh-home-top">
           <h1 className="ww-title" ref={title} tabIndex={-1}>{say('app.title')}</h1>
+          <Unwell inline />
           <InkButton onClick={() => go('profile')}>{say('list.profile')}</InkButton>
         </header>
         <Card as="section" className={`wwh-door ${flights.length ? 'has-tied' : ''}`} seed="door" aria-label={say('home.door')}>
@@ -49,11 +52,12 @@ export default function Home() {
             <div className="wwh-done">
               <h2 className="ww-name">{say('dizzy.done')}</h2>
               <p className="ww-body">{say(...(wait ?? [shut]))}</p>
-              {!wait && <InkButton quiet onClick={() => start(roundFor(state, '1.own'))}>{say('cap.own')}</InkButton>}
+              {!wait && <InkButton quiet onClick={flyOwn}>{say('cap.own')}</InkButton>}
             </div>
           ) : <>
           <p className="wwh-km"><q>{say('home.km', { seed: state.day.number })}</q> <span className="ww-label ww-label--plum">{say('name.who.kitemaker')}</span></p>
-          <InkButton wide data-main className="wwh-fly" onClick={fly}>{say('home.fly')}</InkButton>
+          {shut ? <InkButton wide data-main className="wwh-fly" onClick={flyOwn}>{say('cap.own')}</InkButton>
+            : <InkButton wide data-main className="wwh-fly" onClick={fly}>{say('home.fly')}</InkButton>}
           {(shut || up.length > 0) && <p className="ww-body wwh-first-up">{shut ? say(shut) : say('home.next', { steps: up })}</p>}
           {stopped && <p className="ww-small wwh-first-up">{say(...whyNot(state, stopped.blocked))}</p>}
           </>}
@@ -63,7 +67,7 @@ export default function Home() {
         {(l) => (
           <>
             <LastRound shed={l.things.shed} still={still} />
-            {!dizzy && <span aria-hidden="true" className="wwh-hit" style={{ left: l.spots.door.box.x, top: l.spots.door.box.y, width: l.spots.door.box.w, height: l.spots.door.box.h }} onClick={fly} />}
+            {!dizzy && <span aria-hidden="true" className="wwh-hit" style={{ left: l.spots.door.box.x, top: l.spots.door.box.y, width: l.spots.door.box.w, height: l.spots.door.box.h }} onClick={shut ? flyOwn : fly} />}
           </>
         )}
       </Scene>
@@ -85,7 +89,7 @@ function LastRound({ shed, still }) {
   const box = { left: shed.x + (TIE.x - AIR.left) * shed.s, top: shed.y + (TIE.y - AIR.up) * shed.s, width: AIR.w * shed.s, height: AIR.h * shed.s }
   return (
     <span aria-hidden="true" className="wwh-air" style={box}>
-      <HomeSky rounds={rounds} wind={wind} still={still || undefined} steer={false} hour="morning" peg={{ x: AIR.left / AIR.w, y: AIR.up / AIR.h, side: 1, room: 0.5 }} />
+      <HomeSky rounds={rounds} wind={wind} still={still} steer={false} hour="morning" peg={{ x: AIR.left / AIR.w, y: AIR.up / AIR.h, side: 1, room: 0.5 }} />
     </span>
   )
 }

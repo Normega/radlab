@@ -7,6 +7,7 @@ import { LEVELS, CORE_PLANS, DAILY_KEYS, levelOf, levelAfter, keyOf, partsOf } f
 import { cellOf, cellPlan, paceOf, paceSaid, isQuicker, halfOf, leftIn } from './nine.js'
 import { drawSix, windOf, heartPlanOf } from './wind.js'
 import { saidOf, restLeft } from './derive.js'
+import { bare } from './facts.js'
 
 const BOTH = ['calm', 'energy']
 const NO_RATINGS = { before: [], after: [], optional: false }
@@ -291,7 +292,7 @@ export function answersTo(step, choice, more = {}) {
   switch (step.type) {
     case 'welcome': return [f('script', { step: 'F1' })]
     case 'meeting': return [f('size', { size: more.size ?? step.size, from: 'meeting' }), f('script', { step: 'F3' })]
-    case 'lastKite': return [f('script', { step: 'F7' })]
+    case 'lastKite': return [f('script', { step: 'F7', ...(more.kite && { kite: bare(more.kite) }) })]
     case 'closing': return [f('script', { step: 'F8' })]
     case 'round': return choice === 'skip' && step.skip ? [f('skip', { what: 'own' })] : []
     case 'offer': return [f('offer', { level: step.level, answer: choice }), ...(choice === 'open' ? [f('open', { level: step.level })] : [])]

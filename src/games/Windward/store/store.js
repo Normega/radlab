@@ -31,7 +31,7 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
   let missing = 0
   let why = null
   let epoch = null
-  let top = 0                   // the last place given to a fact of this device
+  const tops = new Map()        // device id -> the last place given to one of its facts
   let lost = 0                  // facts that another visit, or another tab, says it could not save
   const me = makeId()           // this visit, for its own note about that
   let seenAt = {}               // id of an unreadable record -> when this device first met it
@@ -42,9 +42,9 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
   const put = (id, entry) => {
     held.set(id, entry)
     if (entry.saved) loose.delete(id); else loose.add(id)
-    if (entry.d === adapter.device()) top = Math.max(top, entry.n)
+    tops.set(entry.d, Math.max(tops.get(entry.d) ?? 0, entry.n))
   }
-  const empty = () => { held.clear(); loose.clear(); unreadable = new Map(); refused = conflicts = missing = 0; top = 0 }
+  const empty = () => { held.clear(); loose.clear(); unreadable = new Map(); refused = conflicts = missing = 0; tops.clear() }
 
   function changed() {
     list = null
@@ -195,7 +195,7 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
       }
       if (adapter.epoch() !== epoch) look()
       const d = adapter.device()
-      const n = top + 1
+      const n = (tops.get(d) ?? 0) + 1
       const copy = JSON.parse(JSON.stringify(fact))
       const became = hold({ fact: freeze(copy), d, n, raw: wrap(copy, d, n) })
       if (became === 'conflict') { conflicts++; changed(); return { ok: false, why: 'conflict' } }

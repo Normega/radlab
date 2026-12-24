@@ -16,7 +16,9 @@
 //
 // What any adapter must supply:
 //   place                 'device', or 'account'
-//   device()              an id for this device, the same each time
+//   device()              an id for whoever plays here, made when it is first asked for. It
+//                         lasts as long as the generation: nothing ties the next player,
+//                         or another account on this device, to the last one
 //   epoch()               the generation in force
 //   read()                every record held, as [{ id, raw }]. With r, the parsed record,
 //                         when it is already known to be sound
@@ -66,7 +68,7 @@ export function deviceAdapter({ storage = browserStorage(), win = globalThis.win
   const opened = new Map()                               // block's key -> { text, records }. A block never changes
   const packedIn = new Map()                             // fact's id -> { key, raw }
   const letGo = new Map()                               // block's key -> ids released from it
-  let device = null
+  let device = {}                                        // { g, id }: the id, and the generation it is for
 
   const attempt = (work, otherwise) => { try { return storage ? work() : otherwise } catch { return otherwise } }
   const get = (key) => attempt(() => storage.getItem(key), null)
@@ -178,9 +180,12 @@ export function deviceAdapter({ storage = browserStorage(), win = globalThis.win
   return {
     place: 'device',
     device() {
-      device ??= get('windward/device')
-      if (!device) { device = newId(); putFrom('windward/device', device, 0) }
-      return device
+      const { g } = now()
+      const id = get(here('device', g)) ?? (device.g === g ? device.id : null)
+      if (!id) putFrom(here('device', g), device.id = newId(), 0)
+      else device.id = id
+      device.g = g
+      return device.id
     },
     epoch: () => now().g,
     memo: () => now().m,
@@ -190,6 +195,7 @@ export function deviceAdapter({ storage = browserStorage(), win = globalThis.win
     rawOf,
     tidy() {
       if (get(pointer) === null && !memory) point('0', null)                 // so that there is always room to write it over
+      drop('windward/device')                            // kept apart from the generations at first
       sweep()
       tidy(BLOCK + LOOSE)
       holdBack()
@@ -274,6 +280,7 @@ export function deviceAdapter({ storage = browserStorage(), win = globalThis.win
       if (!win?.addEventListener) return () => {}
       const onStorage = ({ key, newValue }) => {
         const facts = here('f/')
+        if (key === pointer) sweep()                     // what this tab was writing when another one cleared
         if (key === null || key === pointer || key.startsWith(here('note/lost/')) || (key.startsWith(here('p/')) && newValue !== null)) look()
         else if (key.startsWith(facts) && newValue !== null) record(key.slice(facts.length), newValue)
       }

@@ -4,7 +4,7 @@ import { CONTROLS } from '../../controls'
 import { createRadio } from '../../listen/radio.js'
 import { newId } from '../../store'
 import { Card, InkButton } from '../../look'
-import { howSteps } from '../../words'
+import { has, howSteps } from '../../words'
 import Backdrop from '../shell/Backdrop'
 import { useArrive, useGame } from '../shell/useGame'
 import { DizzyPanel, Exits } from './parts'
@@ -25,10 +25,10 @@ const NEW_HANDS = 2                                    // rounds with one way of
 // Also the round gone on with after the page was closed, and the one kite of F7.
 export default function Round() {
   const game = useGame()
-  const { step: given, state, add, answer, next, back, finish, clock, sound, settings, controlId, look, now, carded, say, store, settleAir } = game
+  const { step: given, state, add, answer, next, back, rest, clock, sound, settings, controlId, look, now, carded, say, store, settleAir } = game
   const resume = given.type === 'resume'
   const [step, setStep] = useState(() => (resume ? given.step : given))
-  const [id] = useState(() => (resume ? given.round : newId()))
+  const [id, setId] = useState(() => (resume ? given.round : newId()))
   const [radio] = useState(() => (isVoiced(step) ? createRadio({ context: sound.context, out: sound.voiceOut }) : null))
   const [session, setSession] = useState(null)
   const [stage, setStage] = useState(() => (resume ? 'back' : carded && !breakLeft(look(), now()) && !mayBegin(look(), step) ? 'go' : 'card'))
@@ -89,19 +89,23 @@ export default function Round() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, [])
 
+  // The card again, with nothing breathed: a new round, so that a mark made on the way to the
+  // last one is not taken for this one's (X7).
+  const reopen = () => { setSession(null); setId(newId()); setStage('card') }
+
   const asksAfter = () => {
     if (single || !session?.begun) return []
     const { ratings, dizzy: ill } = look().rounds.find((r) => r.id === id) ?? { ratings: {} }
     return ill ? [] : (step.rate?.after ?? []).filter((line) => (resume || ratings[line]?.before) && !ratings[line]?.after)
   }
   const over = () => {
-    if (single) { answer('done'); return }
-    if (!session.begun) { if (carded) back(); else setStage('card'); setSession(null); return }
+    if (single) { const kite = session.kites()[0]; answer('done', kite && { kite }); return }
+    if (!session.begun) { if (carded) back(); else reopen(); return }
     if (!look().rounds.find((r) => r.id === id)?.kites.length) { next(); return }
     setStage(asksAfter().length ? 'after' : 'recap')
   }
   const feelDizzy = () => { if (stage !== 'fly') add('dizzy', { round: session?.begun ? id : null }); setDizzy(true) }
-  const rested = () => { setDizzy(false); if (look().met) finish(); else next() }
+  const rested = () => { setDizzy(false); rest() }
   const panel = dizzy && <DizzyPanel first={!state.met} quicker={!!step.spec.cell?.endsWith('quicker')} onDone={rested} />
 
   if (stage === 'fly' && session && !dizzy) {
@@ -110,7 +114,7 @@ export default function Round() {
   if (stage === 'recap' && !dizzy) return <Recap id={id} step={step} onDizzy={feelDizzy} />
   return (
     <Backdrop place={placeOf(step)} scene={sceneOf(state, step)} className="wwr-page" data-state={stage}>
-      <Exits onDizzy={feelDizzy} onStop={stage === 'before' ? () => setStage('card') : undefined} />
+      <Exits onDizzy={feelDizzy} onStop={stage === 'before' ? reopen : undefined} />
       {stage === 'card' && (
         <RoundCard step={step} onStep={setStep} foot={<>{step.script === 'F2' && <HowTo />}<Foot step={step} onFly={fly} /></>} />
       )}
@@ -160,7 +164,7 @@ function HowTo() {
   if (!howSteps(controlId)) return null
   return (
     <>
-      <ol className="wwr-how">{[1, 2].map((n) => <li key={n} className="ww-body">{say(`press.${controlId}.how.${n}`)}</li>)}</ol>
+      <ol className="wwr-how">{['how.1', has(`press.${controlId}.card`) ? 'card' : 'how.2'].map((id) => <li key={id} className="ww-body">{say(`press.${controlId}.${id}`)}</li>)}<li className="ww-body">{say('card.shortRest')}</li></ol>
       <p className="ww-small ww-quiet wwr-keys">{say(`press.${controlId}.keys`)}</p>
     </>
   )

@@ -28,6 +28,12 @@ export default function Chart() {
           <Card pin className="wwh-sheet" seed="chart">
             <h1 className="ww-title" ref={title} tabIndex={-1}>{say('chart.title')}</h1>
             <p className="ww-body ww-quiet wwh-under">{say(!chart.open ? 'level.why.nine' : marked ? 'chart.what' : 'chart.empty')}</p>
+            {chart.open && (
+              <div className="wwh-names">
+                <p className="ww-body">{say('chart.lines')}</p>
+                {['calm', 'energy'].map((line) => { const [low, high] = ENDS[line].map((id) => say(id)); return <div key={line} className="wwh-reading" data-line={line}><span>{low}</span><span className="wwh-track" /><span>{high}</span></div> })}
+              </div>
+            )}
             <table className="wwh-chart">
               <thead><tr><td />{ACROSS.map((p) => <th key={p} scope="col">{say(`name.pace.${paceName(state, p)}`)}</th>)}</tr></thead>
               <tbody>
@@ -82,7 +88,7 @@ const Dart = () => <svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="
 // Pairs of marks, oldest at the top, one line for each question.
 function Pairs({ marks, last }) {
   return linesOf(marks, last).map(({ line, pairs }) => (
-    <span key={line} className="wwh-pairs">{pairs.map(([a, b], i) => <Track key={i} a={a} b={b} />)}</span>
+    <span key={line} className="wwh-pairs" data-line={line}>{pairs.map(([a, b], i) => <Track key={i} a={a} b={b} />)}</span>
   ))
 }
 function Track({ a, b, label }) {
@@ -127,7 +133,7 @@ function Slip({ chart, which }) {
             <p className="ww-small ww-quiet">{say('chart.pair', { date: dateWords(m.date, today), part: m.part, source: m.source === 'pass' ? say('chart.pass', { k: m.pass }) : say('chart.flight'), rounds: m.rounds })}</p>
             {m.pairs.map((p) => {
               const [low, high] = ENDS[p.line].map((id) => say(id))
-              return <div key={p.line} className="wwh-reading"><span>{low}</span><Track a={p.before} b={p.after} label={say('rate.both.aria', { low, high, before: p.before, after: p.after })} /><span>{high}</span></div>
+              return <div key={p.line} className="wwh-reading" data-line={p.line}><span>{low}</span><Track a={p.before} b={p.after} label={say('rate.both.aria', { low, high, before: p.before, after: p.after })} /><span>{high}</span></div>
             })}
           </li>
         ))}

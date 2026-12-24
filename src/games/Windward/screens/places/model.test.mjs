@@ -139,6 +139,25 @@ test('paces are named for what they are', () => {
   assert.equal(said(9000)[0], 'nine.quicker.numbers')
   assert.equal(said(3600)[0], 'nine.quicker.numbers')                  // not quicker than their own at all
 })
+test('a newcomer\'s first two cards say what they can use, and the list says the rest', () => {
+  const b = BOOKS.nothing()
+  const F4 = nextStep(b.state())
+  assert.equal(F4.script, 'F4')
+  const ids = (card) => [...card.lines, card.uses].filter(Boolean).map(([id]) => id)
+  const first = cardFor(b.state(), F4)
+  assert.deepEqual(ids(first), ['card.shortRest', 'card.small'])
+  assert.ok(first.newcomer)
+  assert.ok(!first.fold.some(([id]) => id === 'card.begun'))
+  const list = cardFor(b.state(), roundFor(b.state(), '1.even'))
+  assert.deepEqual(ids(list), ['card.shortRest', 'card.noBead', 'card.small', 'card.six'])
+  b.wait(86400)
+  assert.ok(ids(cardFor(b.state(), nextStep(b.state()))).includes('card.six'))
+})
+test('with the sound off, the card says the words are what is used', () => {
+  assert.equal(m.wordsNow({ sound: false, captions: 'off' }), 'instead')
+  assert.equal(m.wordsNow({ sound: null, captions: 'with' }), 'instead')
+  assert.equal(m.wordsNow({ sound: true, captions: 'with' }), 'with')
+})
 test('every word id written in these files is in words/', () => {
   const here = new URL('./', import.meta.url)
   const files = ['', 'parts/'].flatMap((d) => readdirSync(new URL(d, here)).filter((f) => /\.jsx?$/.test(f)).map((f) => new URL(d + f, here)))

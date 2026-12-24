@@ -175,6 +175,73 @@ await step('saving fails: it is said, and the kites are still there', async () =
   const p = await open('level1', '', { more: '&store=blocked' })
   assert.match(await p.page.$eval('[role=status]', (e) => e.textContent), /not saving/)
 })
+await step('home: with the six used, the button is the own kite', async () => {
+  const p = await open('six', '')
+  assert.equal(await p.page.$eval('.wwh-fly', (e) => e.textContent), 'fly my own kite')
+  await p.go('fly my own kite')
+  assert.deepEqual([(await p.seen()).view, (await p.seen()).key], ['play', '1.own'])
+})
+await step('hut: without sound the card says the words are shown, and can turn it on', async () => {
+  const p = await open('quiet', 'list?level=5&row=even')
+  const fold = () => p.page.$$eval('summary', (e) => e.map((x) => x.textContent).find((t) => t.startsWith('the words')))
+  assert.equal(await fold(), 'the wordsshow the words instead')
+  await p.go('the words')
+  await p.go('go on with sound')
+  assert.equal(await fold(), 'the wordsvoice only')
+})
+await step('sound: the set in the hut is switched off in every place', async () => {
+  const p = await open('relay', 'board')
+  const heard = await p.page.evaluate(async () => {
+    const { game } = window.__places
+    const out = []
+    const { radio, bed } = game.sound
+    let on = null
+    game.sound.radio = (v) => { on = v; radio(v) }
+    game.sound.bed = (v) => { on ??= 'left on'; bed(v) }
+    for (const at of ['home', 'levels', 'list', 'chart', 'line', 'log', 'profile', 'settings', 'keep', 'board']) {
+      on = null
+      window.__places.game.go(at)
+      for (let ms = 0; ms < 8000 && !document.querySelector(`[data-screen=${at}]`); ms += 50) await new Promise((r) => setTimeout(r, 50))
+      await new Promise((r) => setTimeout(r, 150))
+      out.push([at, on])
+    }
+    return out
+  })
+  assert.deepEqual(heard.filter(([, on]) => on !== false), [])
+})
+await step('dizzy: the button is on every place for ten minutes after a breath, and no longer', async () => {
+  const up = (p) => p.page.$$eval('.wwg-unwell button', (e) => e.filter((b) => b.getBoundingClientRect().height >= 48).length)
+  for (const at of ['', 'levels', 'list', 'list?level=1&row=slow', 'board', 'chart', 'line', 'log', 'profile', 'settings', 'keep']) assert.equal(await up(await open('just', at)), 1, at || 'home')
+  assert.equal(await up(await open('level1', 'list')), 0)
+  for (const at of ['levels', 'list', 'chart', 'line', 'profile', 'settings']) {
+    const far = await open('just', at)
+    const seen = await far.page.evaluate(async () => { window.scrollTo(0, 1e6); await new Promise((r) => setTimeout(r, 200)); const b = document.querySelector('.wwg-unwell button').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && document.elementFromPoint(b.x + 20, b.y + 20)?.closest('.wwg-unwell') !== null })
+    assert.ok(seen, `${at}, scrolled to its end`)
+  }
+  const p = await open('just', 'list')
+  const { facts } = await p.seen()
+  await p.go('i feel dizzy or short of air')
+  assert.equal((await p.seen()).facts, facts + 1)
+  assert.ok(await p.page.evaluate(() => window.__places.game.state.day.dizzy))
+})
+await step('less motion: the switch in settings stops the scenery and the flying kites on home', async () => {
+  const p = await open('both', 'settings')
+  const moving = () => p.page.evaluate(async () => {
+    const life = document.getAnimations().filter((a) => a.playState === 'running').length
+    const sky = document.querySelector('.wwh-air canvas')
+    const look = () => sky.toDataURL()
+    const seen = new Set()
+    for (let i = 0; i < 8; i++) { seen.add(look()); await new Promise((r) => setTimeout(r, 120)) }
+    return { life, pictures: seen.size }
+  })
+  const home = async () => { await p.page.evaluate(() => window.__places.game.go('home')); await p.page.waitForSelector('.wwh-air canvas'); await sleep(1500) }
+  await home()
+  const before = await moving()
+  assert.ok(before.life > 0 && before.pictures > 2, JSON.stringify(before))
+  await p.page.evaluate(() => window.__places.game.set('motion', true))
+  await sleep(800)
+  assert.deepEqual(await moving(), { life: 0, pictures: 1 })
+})
 await browser.close()
 assert.deepEqual(errors, [])
 console.log('all clear')

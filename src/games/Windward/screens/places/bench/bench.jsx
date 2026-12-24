@@ -4,6 +4,7 @@
 //   store  'blocked' or 'full': saving fails
 /* eslint-disable react-refresh/only-export-components */
 
+import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { createStore, deviceAdapter, newId } from '../../../store'
@@ -42,6 +43,7 @@ const store = createStore({ adapter: shelf(facts), clock: clock.wall, makeId: ne
 
 function Tell() {
   const game = useGame()
+  useEffect(() => { window.__places = { game } })                // for keys.mjs
   return <output hidden id="bench">{JSON.stringify({ view: game.view, step: game.step?.type, key: game.step?.key, facts: store.facts().length })}</output>
 }
 createRoot(document.getElementById('root')).render(

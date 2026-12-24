@@ -5,7 +5,7 @@
 
 import { RULES, wholeOf } from './rules.js'
 import { createReader, readLog } from './input.js'
-import { KINDS, planFor, rowFor, slotsOf, judgeRound, slotMarks, callsOf, isShort, fitOf, uncleanBy, canStillEarn, FIRST_RULES } from './scoring.js'
+import { KINDS, planFor, rowFor, slotsOf, judgeRound, slotMarks, callsOf, answersOf, isShort, fitOf, uncleanBy, canStillEarn, FIRST_RULES } from './scoring.js'
 import { guideSchedule, guideAt } from './guide.js'
 
 export const LIVE_RULES = { two: 'twoPads', one: 'oneButtonOrder' }
@@ -345,6 +345,7 @@ export function createRound({ spec, size = 'full', control = 'two', load = creat
         size, marks, earned,
         cannotEarn: earned === false && heldSlot === null && !canStillEarn(sameSize ? hopes : [], left),
         slots: slotMarks(spec, kites),                 // one mark for each of the six (R68)
+        answers: answersOf(spec, kites, answers),      // listening rounds: what became of the questions
         earnedSlot,                                    // where the stamp lands, or null
         heldSlot,                                      // where it waits for the answers (L21)
         calls: callsOf(spec, kites),

@@ -5,6 +5,7 @@
 
 import { createLoad, createRound, PARTS } from '../core/index.js'
 import { seeded } from '../core/breather.js'
+import { createBegin } from './begin.js'
 import { createFlow } from './flow.js'
 import { createTaps, createTouches } from './marks.js'
 import { createThumb } from './thumb.js'
@@ -143,7 +144,7 @@ export function flyPerson(id, seed, { shape = 'natural', guesses = {}, spec = { 
   const round = createRound({ spec, size, control: 'two', load: createLoad() })
   const breaths = script(rng, shape, g, id === 'belly' ? 0 : id === 'begin' ? 1 : g.ordinary)
   let t = 0
-  let play = round
+  let play = id === 'begin' ? createBegin(round) : round
   let events = []
   let each = () => {}
   if (id === 'begin') {
@@ -208,19 +209,53 @@ export function flyPerson(id, seed, { shape = 'natural', guesses = {}, spec = { 
   const stop = breaths.at(-1).end + 3000
   let frame = 0
   let i = 0
+  const tips = []                                      // each tip as it first shows
+  let tip = null
   for (t = 0; t < stop && !play.over; t += 4) {
     while (i < events.length && events[i].t <= t) events[i++].fn()
     each()
-    if (t >= frame) { play.advance(t); frame = t + (rng.chance(0.02) ? 120 : 16) }
+    if (t >= frame) { play.advance(t); if (play.tip !== tip) { tip = play.tip; if (tip) tips.push({ t, tip }) } frame = t + (rng.chance(0.02) ? 120 : 16) }
   }
   play.end('stop', t)
-  return { breaths, result: play.result() }
+  return { breaths, tips, result: play.result() }
+}
+
+// Someone who reads nothing and pokes at the glass: `holds` ms at a time, `gaps` apart,
+// on any pad, or always on `only`. -> { first, tips, kites } with first: when they first let go
+export function tapAt(id, seed, { taps = 9, holds = [60, 250], gaps = [150, 900], only = null } = {}) {
+  const rng = seeded(seed)
+  const round = createRound({ spec: { kind: 'own' }, control: 'two', load: createLoad() })
+  const play = { begin: createBegin, flow: createFlow, thumb: createThumb, touches: (r) => createFlow(r, { lazyIn: true }) }[id](round)
+  const marks = id === 'touches' ? createTouches(play) : null
+  const names = marks ? ['top', 'bottom'] : ['in', 'out']
+  const tips = []
+  let first = null
+  let t = 0
+  const go = (ms) => {
+    for (const end = t + Math.round(ms); t < end;) {
+      t = Math.min(end, t + 16)
+      play.advance(t)
+      const { tip } = play.view(t)
+      if ((tips.at(-1)?.tip ?? null) !== tip) tips.push({ t, tip })
+    }
+  }
+  go(500)
+  for (let n = 0; n < taps; n++) {
+    const pad = only ?? rng.pick(names)
+    const ms = rng.between(...holds)
+    if (id === 'thumb') { play.thumb.down(t, 200); go(ms); play.thumb.up(t) }
+    else if (marks) { marks.down(pad, t); go(ms); marks.up(pad, t) }
+    else { play.press(pad, t); go(ms); play.release(pad, t) }
+    first ??= t
+    go(rng.between(...gaps))
+  }
+  return { first, tips, kites: play.kites.length }
 }
 
 // What became of each breath the person meant as a kite.
 //   whole: one kite lies over it · split: more than one kite inside it · lost: none
 //   off: for whole ones, kite minus breath for each part
-export function compare({ breaths, result }) {
+export function compare({ breaths, result, tips }) {
   const kites = result.kites
   const usedUp = kites.length >= 6 ? kites.at(-1).end : Infinity
   const over = (k, b) => Math.max(0, Math.min(k.end, b.end) - Math.max(k.begin, b.at))
@@ -235,5 +270,5 @@ export function compare({ breaths, result }) {
       flagged: !!like && Object.keys(like.flags).some((f) => f !== 'slip'),
     }
   })
-  return { each, kites: kites.length, extra: kites.filter((k) => !matched.has(k)).length }
+  return { each, tips: tips.length, kites: kites.length, extra: kites.filter((k) => !matched.has(k)).length }
 }

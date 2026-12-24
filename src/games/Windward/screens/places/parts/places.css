@@ -13,9 +13,14 @@
 
 /* the way back, and the way on */
 .ww .wwh-ways { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; margin-bottom: 76px; }
+.ww .wwh-top { display: contents; }
+/* the dizzy button: in the gap under that row, so nothing moves when it comes or goes, and in
+   sight however far down the page is */
+.ww .wwh-top .wwg-unwell { position: sticky; top: 8px; z-index: 5; width: max-content; margin: -68px 0 20px auto; }
 .ww .wwh-ways .ww-btn { padding: 8px 16px; }
 .ww .wwh-ways-on { display: flex; gap: 8px; }
 [data-wall='bench'] .wwh-ways, .ww.wwh-skypage .wwh-ways { margin-bottom: 24px; }
+[data-wall='bench'] .wwh-top .wwg-unwell, .ww.wwh-skypage .wwh-top .wwg-unwell { margin-top: -16px; margin-bottom: 24px; }
 
 /* sheets */
 .ww .wwh-sheet { padding: 28px 16px 20px; }
@@ -94,6 +99,7 @@
 .ww .wwh-hill-top { position: relative; isolation: isolate; padding: max(12px, env(safe-area-inset-top)) 16px 40px; color: var(--ww-cream); }
 .ww .wwh-hill-top .wwh-back { height: calc(100% + 40px); }
 .ww .wwh-hill-top .wwh-ways { margin-bottom: 20px; }
+.ww.wwh-hill > .wwg-unwell { position: fixed; z-index: 9; top: calc(max(12px, env(safe-area-inset-top)) + 56px); right: max(16px, calc(50vw - 360px)); margin: 0; }
 .ww .wwh-hill-top > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 .ww .wwh-hill-top > .wwh-back { max-width: none; }
 .ww .wwh-strips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column-reverse; flex: 1; }
@@ -139,6 +145,9 @@
 .ww .wwh-track::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; border-top: 1px solid rgba(93, 96, 112, 0.55); }
 .ww .wwh-track i { position: absolute; top: 5.5px; height: 2px; background: var(--ww-ink); }
 .ww .wwh-track b { position: absolute; top: -0.5px; margin-left: -7px; width: 14px; height: 14px; line-height: 0; }
+/* the energy line is dotted wherever it is drawn, so the two are told apart when one is missing */
+.ww [data-line='energy'] .wwh-track::before { border-top: 2px dotted rgba(93, 96, 112, 0.85); }
+.ww .wwh-names { margin-top: 12px; max-width: 340px; }
 .ww .wwh-ties { display: grid; gap: 4px; margin-top: auto; }
 .ww .wwh-tie { display: inline-flex; align-items: center; gap: 6px; font: 500 14px/1.15 var(--ww-mono); text-align: left; }
 .ww .wwh-ownrow { width: 100%; margin-top: 6px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; padding: 10px 16px; font: 600 15px/1.2 var(--ww-serif); text-align: left; }
@@ -187,7 +196,7 @@
 .ww .wwh-pile { display: grid; gap: 24px; max-width: 620px; margin: 0 auto; }
 .ww .wwh-part { display: grid; gap: 10px; padding: 16px 0; border-top: 1.5px dashed rgba(93, 96, 112, 0.55); }
 .ww .wwh-part:first-child, .ww .ww-sheet-bg + .wwh-part { border-top: 0; padding-top: 0; }
-.ww .ww-title + .wwh-part { border-top: 0; }
+.ww :is(.ww-title, .ww-say) + .wwh-part { border-top: 0; }
 .ww .wwh-later { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0 0; padding: 0; color: var(--ww-pencil); font: 400 16px/1.5 var(--ww-sans); }
 .ww .wwh-text { width: 100%; font: 400 14px/1.4 var(--ww-mono); color: var(--ww-ink); background: #fffdf7; border: 2px solid var(--ww-ink); padding: 10px; resize: vertical; min-height: 96px; }
 
@@ -198,6 +207,12 @@
 .ww .wwh-home-over > * { pointer-events: auto; }
 .ww .wwh-home-over > .wwh-home-top { display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
 .ww .wwh-home-top .ww-btn { padding: 8px 16px; pointer-events: auto; }
+.ww .wwh-home-top .wwg-unwell { margin-left: auto; margin-right: 8px; }
+/* on a phone the dizzy button has the title's place while it is there: under it, it would lie on the hill's signs */
+@media (max-width: 699px) {
+  .ww .wwh-home-top:has(.wwg-unwell) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ww .wwh-home-top .wwg-unwell { margin-left: 0; }
+}
 .ww .wwh-hit { position: absolute; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .ww .wwh-home .ww-spot-tag small, .ww.wwh-home .ww-spot-tag small { display: block; margin-top: 2px; font: 400 14px/1.1 var(--ww-sans); white-space: nowrap; }
 .ww .wwh-door { padding: 12px 14px; width: 100%; max-width: 460px; margin: auto auto 0; }

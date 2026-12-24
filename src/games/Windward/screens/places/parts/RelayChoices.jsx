@@ -24,13 +24,21 @@ export function VoiceChoice() {
       <div className="wwh-row">
         {[['a', 'one'], ['b', 'two']].map(([v, id]) => <InkButton key={v} aria-pressed={(settings.voice ?? 'a') === v} onClick={() => pick(v)}>{say(`relay.voice.${id}`)}</InkButton>)}
       </div>
-      {!settings.sound && <p className="ww-small ww-quiet">{say('relay.soundOff')}</p>}
     </div>
   )
 }
 
+// With the sound off the words are always shown, so there is nothing to choose until it is on.
 export function WordsChoice() {
-  const { settings, set, say } = useGame()
+  const { settings, set, say, sound } = useGame()
+  if (!settings.sound) {
+    return (
+      <div className="wwh-stack">
+        <p className="ww-body">{say('relay.soundOff')}</p>
+        <div className="wwh-row"><InkButton quiet onClick={() => { set('sound', true); sound.set({ on: true }); sound.unlock() }}>{say('safe.goSound')}</InkButton></div>
+      </div>
+    )
+  }
   return (
     <Choice legend={say('relay.words.label')} name="wwh-words" value={settings.captions} onChange={(v) => set('captions', v)}
       options={[['off', 'off'], ['with', 'with'], ['instead', 'instead']].map(([value, id]) => ({ value, label: say(`relay.words.${id}`) }))} />
@@ -47,7 +55,7 @@ export function DialChoice() {
         options={[{ value: 'fair', label: say('relay.dial.fair') }, { value: 'all', label: say('relay.dial.all') }]} />
       <p className="ww-small ww-quiet">{say(settings.dial === 'all' ? 'relay.dial.on.next' : 'relay.dial.fairNote')}</p>
       <Dialog open={asking} onClose={() => setAsking(false)} title={say('relay.dial.on.ask')}
-        actions={<><InkButton quiet onClick={() => { set('dial', 'all'); setAsking(false) }}>{say('relay.dial.on.yes')}</InkButton><InkButton onClick={() => setAsking(false)}>{say('relay.dial.on.no')}</InkButton></>}>
+        actions={<><InkButton wide onClick={() => setAsking(false)}>{say('relay.dial.on.no')}</InkButton><InkButton wide quiet onClick={() => { set('dial', 'all'); setAsking(false) }}>{say('relay.dial.on.yes')}</InkButton></>}>
         <div className="wwh-lines">{[1, 2, 3].map((n) => <p key={n} className="ww-body">{say(`relay.dial.on.${n}`)}</p>)}</div>
       </Dialog>
     </div>

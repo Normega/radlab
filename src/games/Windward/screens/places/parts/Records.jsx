@@ -25,7 +25,7 @@ export default function Records({ restore = true }) {
   return (
     <div className="wwh-stack">
       <div className="wwh-row">
-        <InkButton onClick={copy}>{say('profile.export')}</InkButton>
+        <InkButton wide={!restore} onClick={copy}>{say('profile.export')}</InkButton>
         {restore && <InkButton aria-expanded={open} onClick={() => setOpen((o) => !o)}>{say('records.restore')}</InkButton>}
       </div>
       {text !== null && <textarea className="wwh-text" readOnly value={text} rows={4} onFocus={(e) => e.target.select()} aria-label={say('profile.records')} />}

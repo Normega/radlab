@@ -15,13 +15,14 @@ const tenth = (ms) => Math.round(ms / 100) / 10
 const sized = ({ kind, row }) => KINDS[kind].sized && KINDS[kind].patterned && (kind !== 'rule' || row === 'slow')
 const spanOf = ({ kind, row }, size) => tenth(kind === 'rule' ? RULES.slowWhole[size] : wholeOf(planOf(RULES.plans[row] ? row : 'even', size)))
 
-// -> { title, speech, chip, skill, numbers, plan, shape, lines, fold, uses, small, sizes, cut, record, why }
+// -> { title, speech, chip, skill, numbers, plan, shape, lines, fold, uses, small, sizes, cut, newcomer, record, why }
 //   title, chip, skill, numbers: [id, data] or null. speech, lines, small: lists of them.
 //   fold     the rule in exact numbers, folded away on the card. Empty where nothing is earned
 //   uses     what the round takes from the day, said before it starts: [id, data] or null
 //   shape    the kite to draw, or null for a row drawn another way
 //   sizes    [{ size, seconds, yours }], or none
 //   record   what the row has to show: { shown, earnedDate, size, rank, count, nextRank }, or null
+//   newcomer the first day's card: its fold does not say how a kite is earned
 //   why      the reason it may not begin, as [id, data], or null
 export function cardFor(state, step) {
   const { spec, row } = step
@@ -36,7 +37,7 @@ export function cardFor(state, step) {
     uses: step.uses === 'six' ? ['card.six'] : null,
     sizes: sized(spec) ? SIZES.map((s) => ({ size: s, seconds: spanOf(spec, s), yours: s === size })) : [],
     cut: preselectSize(state.first?.kites ?? []).size,
-    record: null, why: !known.patterned ? whyNotOwn(state) : whyNot(state, mayBegin(state, step), step.key),
+    newcomer: false, record: null, why: !known.patterned ? whyNotOwn(state) : whyNot(state, mayBegin(state, step), step.key),
   }
   if (mine?.earned) out.record = { earnedDate: mine.earnedDate, size: mine.size, count: mine.count, shown: mine.count >= 2 ? 'count' : 'stamp', rank: mine.count >= 2 ? mine.rank.id : null, nextRank: mine.count >= 2 ? mine.rank.next : null }
 
@@ -73,14 +74,18 @@ export function cardFor(state, step) {
   if (step.key === 'day.wind') return { ...out, title: ['wind.title'], lines: [['wind.card'], ['wind.plans', { plans: spec.plans }], ['card.small']], uses: ['wind.once'] }
   if (step.key === 'day.heartDay') return { ...out, title: ['wind.heart.title'], numbers: ['card.numbers', { plan }], lines: [['wind.heart.card', { row: spec.row }], ['card.small']], uses: ['wind.once'] }
   const last = row === 'lastFlight'
+  // Y15: on the first day the even and slow kites come with what a newcomer can use, and no more.
+  // What a round uses, and how a kite is earned, wait for the second day or the list.
+  const first = (step.script === 'F4' || step.script === 'F5') && state.first?.day === state.day.number
   return {
-    ...out,
+    ...out, ...(first && { uses: null, newcomer: true }),
     shape: last ? null : out.shape,
     skill: [`row.${row}.skill`, { seconds: RULES.slowWhole[size] / 1000 }],
     numbers: plan ? ['card.numbers', { plan }] : null,
-    fold: [...(spec.kind === 'rule' || row === 'changing' ? [[`row.${row}.card`]] : []), ...(row === 'slow' ? [['row.slow.top']] : []), ...out.fold],
+    fold: [...(spec.kind === 'rule' || row === 'changing' ? [[`row.${row}.card`]] : []), ...(row === 'slow' ? [['row.slow.top']] : []), ...(first ? [['card.limits']] : out.fold)],
     lines: [
-      [KIND_LINE[row === 'changing' && spec.kind === 'wind' ? 'plan' : spec.kind]],
+      ...(spec.kind === 'rule' && (row === 'even' || row === 'slow') ? [['card.shortRest']] : []),
+      ...(first ? [] : [[KIND_LINE[row === 'changing' && spec.kind === 'wind' ? 'plan' : spec.kind]]]),
       ['card.small'],                                  // on every plan and rule card (S7)
       ...(spec.kind === 'hidden' ? [['call.free']] : []),
       // it says a smaller size is on the card, so only where one is

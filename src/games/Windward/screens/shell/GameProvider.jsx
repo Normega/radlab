@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { createStamp, derive, fact, factsFromAir, finishStep } from '../../career'
 import { openStore, newId } from '../../store'
 import { createSound } from '../../sound'
 import { CONTROLS, RECOMMENDED } from '../../controls'
 import { say } from '../../words'
-import { prefersStill } from '../../look'
+import { phoneStill, watchPhone } from '../../look'
 import { GameContext } from './useGame'
 import { createClock } from './clock'
 import { createCorrections, createNotes } from './guard'
@@ -109,6 +109,13 @@ export default function GameProvider({ dev = null, children }) {
     if (to.type === 'home') leave(null)
     else setRun({ ...run, mode: 'one', from: null, step: to, pending: null, n: run.n + 1 })
   }, [look, leave, run])
+  // After "dizzy or short of air": home, or in the first session the page to rest on. Nothing
+  // that was going on carries on.
+  const rest = useCallback(() => {
+    if (look().met) { leave(null); return }
+    setRun((r) => ({ ...fresh({ mode: 'today' }), n: r.n + 1 }))
+    go('play', {}, { replace: true })
+  }, [look, leave, fresh, go])
   // Everything was cleared, here or in another tab: the game starts over at its landing.
   const restart = useCallback(() => {
     try { sessionStorage.removeItem(RUN_KEY) } catch { /* nothing was kept */ }
@@ -117,12 +124,17 @@ export default function GameProvider({ dev = null, children }) {
   }, [fresh, go])
   const emptied = facts.length === 0 && !!step && step.type !== 'welcome'
   useEffect(() => { if (emptied) restart() }, [emptied, restart])
-  // "forward" in the browser, back into a run that has ended.
+  // A round left by "back" in the browser is put away: "forward" goes on with it, and never
+  // opens its card again (X3).
+  useEffect(() => { if (view !== 'play' && step && look().open) setRun((r) => ({ ...r, step: null, pending: null })) }, [view, step, look])
+  // "forward", into a run that has ended or a round that was put away.
   useEffect(() => {
     if (view !== 'play' || step) return undefined
-    const wait = setTimeout(() => setRun((r) => (r.step ? r : { ...fresh({ mode: 'today' }), n: r.n + 1 })), 400)
+    const { open } = look()
+    const again = (r) => (r.step ? r : { ...r, ...fresh({ mode: 'today' }), ...(open && { mode: r.mode, from: r.from, carded: false }), n: r.n + 1 })
+    const wait = setTimeout(() => setRun(again), open ? 0 : 400)
     return () => clearTimeout(wait)
-  }, [view, step, fresh])
+  }, [view, step, fresh, look])
 
   // ── the time of day: look again when the page comes back, and now and then ──
   useEffect(() => {
@@ -145,14 +157,23 @@ export default function GameProvider({ dev = null, children }) {
     return () => kinds.forEach((k) => window.removeEventListener(k, press))
   }, [sound, soundOn])
 
+  // Less motion: the player's setting or the phone's. One mark on the page, which every
+  // animation in shell.css and look/ obeys, and `still` for what is drawn by script (X8).
+  const wish = useSyncExternalStore(watchPhone, phoneStill)
+  const still = settings.motion || wish
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-still', still)
+    return () => document.documentElement.removeAttribute('data-still')
+  }, [still])
+
   const game = useMemo(() => ({
     state, look, now: () => (dev ? clock.wall() : store.now()), clock,
     view, args, go, step, run: run.n, picked: run.mode === 'one', carded: !!run.carded,
-    add, set, settleAir, answer, next, start, fly, back, finish, restart,
+    add, set, settleAir, answer, next, start, fly, back, finish, rest, restart,
     say, sound, settings,
     controlId: CONTROLS[settings.control] ? settings.control : RECOMMENDED,
-    still: settings.motion || prefersStill(),
+    still,
     saveProblem: status.safe ? null : status, store, dev,
-  }), [state, look, clock, store, view, args, go, step, run.n, run.mode, run.carded, add, set, settleAir, answer, next, start, fly, back, finish, restart, sound, settings, status, dev])
+  }), [state, look, clock, store, view, args, go, step, run.n, run.mode, run.carded, add, set, settleAir, answer, next, start, fly, back, finish, rest, restart, sound, still, settings, status, dev])
   return <GameContext.Provider value={game}>{children}</GameContext.Provider>
 }

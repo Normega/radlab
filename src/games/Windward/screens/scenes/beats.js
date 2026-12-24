@@ -15,7 +15,8 @@
 import { say } from '../../words/index.js'
 import { planOf, wholeOf, SIZES } from '../../core/index.js'
 import { LEVELS } from '../../career/levels.js'
-import { flownOf, kitesToday, lastPace, lastFit, voicesHeard, earnedKites, lastEarned, wholeSeconds } from './facts.js'
+import { kitesToday } from '../../career/views.js'
+import { flownOf, lastPace, lastFit, voicesHeard, earnedKites, lastEarned, wholeSeconds } from './facts.js'
 
 // Accounts do not exist yet. Until they do, the first closing makes no offer; the profile
 // says where kites are kept.
@@ -64,7 +65,7 @@ export function meeting(state, step) {
 
 // quiet, here and below: sound is off, so nobody is told they heard something.
 export function closing(state, step) {
-  const kites = kitesToday(state)
+  const kites = kitesToday(state).map((k) => k.parts)            // the last single kite included
   const string = { name: 'line', kites, spot: 'line' }
   const km = (pose) => [over('kitemaker', pose), ...upHill('shed')]
   return [

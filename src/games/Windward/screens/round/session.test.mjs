@@ -9,7 +9,8 @@ import { createPilot } from '../shell/dev/pilot.js'
 import { has } from '../../words/index.js'
 import { createSession, canShrink } from './session.js'
 import { cardFor } from '../places/parts/card.js'
-import { cueNow, earnLine, breakLine, recapOf, fellOf } from './model.js'
+import { lastBreath } from '../shell/breath.js'
+import { cueKind, cueNow, noteNow, earnLine, breakLine, recapOf, fellOf } from './model.js'
 
 const tz = 'UTC'
 const start = Date.UTC(2027, 0, 4)
@@ -207,4 +208,26 @@ test('dizzy in a run-in, before any kite, is on record too', () => {
   const { session } = fly(book, nextStep(book.look()), { until: (l) => l.joining })
   session.dizzy(book.t)
   assert.equal(book.look().day.dizzy, true)
+})
+
+test('of the lines under the kite, a screen reader is told safety always and the four phases never', () => {
+  const kind = (more) => { const l = { state: 'kite', phase: 'in', size: 'medium', used: 3, cue: null, ...more }; return [cueNow(l, { way: 'flow', novice: true, has }), noteNow(l, { way: 'flow', spec: { kind: 'plan', row: 'even' } })].map(cueKind) }
+  for (const phase of ['rest', 'in', 'pause', 'out', 'done']) assert.deepEqual(kind({ phase }), ['phase', null], phase)
+  for (const cue of ['letGo', 'breatheOut', 'breatheIn']) assert.equal(kind({ cue })[0], 'safety', cue)
+  // Y9: these stand under what to do now, and never in its place.
+  for (const cue of ['slowDown', 'air', 'slower']) assert.deepEqual(kind({ cue }), ['phase', 'safety'], cue)
+  assert.deepEqual(kind({ used: 1 }), ['phase', 'say'])
+  assert.deepEqual(kind({ state: 'wait' }), ['say', null])
+  assert.equal(kind({ tip: 'hold' })[0], 'phase')        // in a kite the tip stands under it too
+  assert.deepEqual(cueNow({ state: 'wait', cue: null, tip: 'hold' }, { way: 'flow', novice: true, has }), ['press.flow.tip.hold'])
+})
+test('the last breath: a kite, a way in, or the first session\'s one kite; and whether dizzy was said since', () => {
+  const f = (type, at, more) => ({ type, at, ...more })
+  assert.equal(lastBreath([f('fly', 1)]), null)
+  const book = [f('kite', 5, { round: 'a' }), f('ended', 6, { round: 'a', how: 'flown' }), f('seen', 9)]
+  assert.deepEqual(lastBreath(book), { at: 5, round: 'a', pressed: false })
+  assert.equal(lastBreath([...book, f('dizzy', 10)]).pressed, true)
+  assert.equal(lastBreath([...book, f('dizzy', 10), f('kite', 20, { round: 'b' })]).pressed, false)
+  assert.equal(lastBreath([f('script', 7, { step: 'F7', kite: {} })]).at, 7)
+  assert.equal(lastBreath([f('script', 7, { step: 'F7' })]), null)
 })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { InkButton } from '../../../look'
 import { useGame } from '../../shell/useGame'
+import Unwell from '../../shell/Unwell'
 import './places.css'
 
 // Wide enough for two sheets side by side. The same number is in places.css.
@@ -8,17 +9,29 @@ const WIDE = '(min-width: 900px)'
 const onWide = (fn) => { const q = window.matchMedia(WIDE); q.addEventListener('change', fn); return () => q.removeEventListener('change', fn) }
 export const useWide = () => useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches)
 
-// The buttons along the top of a place: the way back, and on the right the way on.
+// What is heard in a place between rounds: its breeze, and never the operator's set, which
+// is left behind in the hut.
+export function useBed(place) {
+  const { sound } = useGame()
+  useEffect(() => { sound.bed(place); sound.radio(false) }, [sound, place])
+}
+
+// The buttons along the top of a place: the way back, and on the right the way on. For ten
+// minutes after a breath, "dizzy or short of air" has a row under them (X13).
+//   unwell false when the page places that button itself
 //   shut   closes the slip that is open. On a wide page both sheets show, so back is the hill.
-export function Ways({ back: other, backWord: word = 'app.home', shut, shutWord = 'app.back', children }) {
+export function Ways({ back: other, backWord: word = 'app.home', shut, shutWord = 'app.back', unwell = true, children }) {
   const { go, say } = useGame()
   const wide = useWide()
   const [back, backWord] = shut && !wide ? [shut, shutWord] : [other, word]
   return (
-    <nav className="wwh-ways">
-      <InkButton onClick={back ?? (() => go('home'))}><Arrow />{say(backWord)}</InkButton>
-      {children && <span className="wwh-ways-on">{children}</span>}
-    </nav>
+    <div className="wwh-top">
+      <nav className="wwh-ways">
+        <InkButton onClick={back ?? (() => go('home'))}><Arrow />{say(backWord)}</InkButton>
+        {children && <span className="wwh-ways-on">{children}</span>}
+      </nav>
+      {unwell && <Unwell inline />}
+    </div>
   )
 }
 const Arrow = () => <svg width="9" height="14" viewBox="0 0 9 14" aria-hidden="true"><path d="M7.5 1.5 L2 7 L7.5 12.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -89,7 +102,7 @@ export const Numbers = ({ children }) => <p className="ww-count wwh-numbers">{ch
 export function Fold({ name, now, children }) {
   return (
     <details className="wwh-fold">
-      <summary><span className="wwh-fold-says"><span>{name}</span><b>{now}</b></span><svg width="14" height="9" viewBox="0 0 14 9" aria-hidden="true"><path d="M1.5 1.5 L7 7 L12.5 1.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></summary>
+      <summary><span className="wwh-fold-says"><span>{name}</span>{now && <b>{now}</b>}</span><svg width="14" height="9" viewBox="0 0 14 9" aria-hidden="true"><path d="M1.5 1.5 L7 7 L12.5 1.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></summary>
       <div className="wwh-folded">{children}</div>
     </details>
   )

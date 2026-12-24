@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { breakLeft } from '../../career'
+import { breakLeft, restLeft } from '../../career'
+import { PARTS } from '../../core'
 import { Dialog, InkButton, KiteStill, Marks } from '../../look'
 import { useGame } from '../shell/useGame'
 import { colourAt } from './model'
@@ -37,7 +38,7 @@ export function Exits({ onStop, onDizzy }) {
   )
 }
 
-const KIND = { yes: 'hit', no: 'miss', dash: 'free', held: 'miss', first: 'miss' }
+const KIND = { yes: 'hit', no: 'miss', dash: 'free', held: 'hit', first: 'miss' }
 // The six marks (R68), in words as well. slots: view.slots, twelve in a double flight.
 export function SixMarks({ slots, spec, animate }) {
   const { say } = useGame()
@@ -56,11 +57,14 @@ export function SixMarks({ slots, spec, animate }) {
 }
 
 // Six small kites side by side: what was flown, stitches and all.
+// Under a kite that was called: what was said, and what it was (Y12).
 export function SixKites({ kites, spec, plans, stitches, size = 44 }) {
+  const { say } = useGame()
+  const called = kites.some((k) => k.call)
   return (
-    <div className="wwr-six" aria-hidden="true">
+    <div className={`wwr-six ${called ? 'is-called' : ''}`}>
       {kites.map((k, i) => (
-        <span key={i}>{k.in > 0 ? <KiteStill parts={k} plan={plans?.[i]} stitched={spec.kind === 'own' ? undefined : stitches?.[i]} colour={colourAt(i)} size={size} /> : <i className="wwr-dash" />}</span>
+        <span key={i}><span aria-hidden="true">{k.in > 0 ? <KiteStill parts={k} plan={plans?.[i]} stitched={spec.kind === 'own' ? undefined : stitches?.[i]} colour={colourAt(i)} size={size} /> : <i className="wwr-dash" />}</span>{k.call && <small className="ww-small" data-under>{say('call.under', { r: k.call, sides: PARTS.filter((p) => !k.failed.includes(p)).length }).split(' · ').map((part, n) => <Fragment key={part}>{n > 0 && <> · <br /></>}{part}</Fragment>)}</small>}</span>
       ))}
     </div>
   )
@@ -103,33 +107,45 @@ export function StopPanel({ words, away, canShrink, onGoOn, onSmaller, onEnd, on
   )
 }
 
-// What to do, and when to get help (S2). The same words wherever they are shown.
-export function SafeLines() {
+// What someone dizzy needs, in the order they need it, and one line on when flying opens (Y4).
+// Everything else is under one fold. The same words on the panel and on the page to rest on.
+//   opens   the time nothing flies until, in ms on the game's clock
+export function Dizzy({ first, quicker, opens }) {
   const { say } = useGame()
-  const line = (id) => <p key={id} className="ww-body" data-line={id}>{say(id)}</p>
-  return <>{['safe.1', 'safe.2', 'safe.3'].map(line)}<div className="wwr-help">{line('dizzy.emergency')}{line('dizzy.sit')}</div></>
+  const line = (id, data) => <p key={id} className="ww-body" data-line={id}>{say(id, data)}</p>
+  const clock = new Date(opens).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()
+  return (
+    <>
+      {line('dizzy.now')}
+      <div className="wwr-help">{line('dizzy.emergency')}</div>
+      {line('dizzy.3')}
+      {line('dizzy.opens', { clock, first })}
+      <details className="wwr-more">
+        <summary className="ww-btn ww-btn--quiet">{say('dizzy.more')}</summary>
+        <div className="wwr-lines">{['dizzy.drive', 'safe.1', 'safe.2', 'safe.3', 'dizzy.2', 'dizzy.4', ...(quicker ? ['dizzy.quicker'] : [])].map((id) => line(id))}</div>
+      </details>
+    </>
+  )
 }
 
-// And then what the day still holds (S3).
-const AFTER = ['dizzy.2', 'dizzy.3', 'dizzy.wait', 'dizzy.day']
-export function DizzyPanel({ first, quicker, onDone }) {
-  const { say } = useGame()
+// A second tap in the place of the first lands on the button here: it closes nothing.
+const READ_MS = 700
+export function DizzyPanel({ first, quicker, onDone: close }) {
+  const { say, look, now } = useGame()
+  const [opens] = useState(() => { return now() + restLeft(look()) })
   // It opens at its first line, however short the phone: not at the button.
   const top = useRef(null)
+  const since = useRef(Infinity)
+  const onDone = () => { if (performance.now() - since.current >= READ_MS) close() }
   useEffect(() => {
+    since.current = performance.now()
     top.current.closest('dialog').scrollTop = 0
     top.current.focus({ preventScroll: true })
   }, [])
-  const line = (id, look = 'ww-body') => <p key={id} className={look} data-line={id}>{say(id)}</p>
   return (
     <Dialog open onClose={onDone} dismissable={false} title={say('dizzy.1')}
       actions={<InkButton wide data-main onClick={onDone}>{say('dizzy.done')}</InkButton>}>
-      <div className="wwr-lines wwr-dizzy" ref={top} tabIndex={-1}>
-        <SafeLines />
-        {AFTER.map((id) => line(id))}
-        {first ? line('first.dizzy') : line('dizzy.4')}
-        {quicker && line('dizzy.quicker', 'ww-small ww-quiet')}
-      </div>
+      <div className="wwr-lines wwr-dizzy" ref={top} tabIndex={-1}><Dizzy first={first} quicker={quicker} opens={opens} /></div>
     </Dialog>
   )
 }

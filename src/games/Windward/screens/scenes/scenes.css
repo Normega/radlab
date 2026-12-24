@@ -6,6 +6,9 @@
 .sc-scene { position: absolute; inset: 0; }
 .sc-front { position: relative; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; outline: none;
   padding: 24svh max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+/* the picture's top right corner is the dizzy button's: nothing here may take its presses */
+.sc-front { pointer-events: none; }
+.sc-front > * { pointer-events: auto; }
 .ww .sc-card { width: 100%; max-width: 480px; min-height: 232px; padding: 18px 20px 18px; display: flex; flex-direction: column; }
 .ww .sc-card .ww-label { margin-bottom: 8px; }
 .ww .sc-say { font-size: 24px; text-wrap: pretty; }
@@ -26,6 +29,14 @@
 .sc--wide .sc-buttons > * { flex: 0 1 auto; }
 .sc--wide .sc-tail { display: none; }
 .sc--wide.sc--bare .sc-front > .sc-buttons { top: auto; bottom: 24px; left: 0; right: 0; width: 100%; max-width: none; transform: none; }
+
+/* a short wide screen: the card starts under the corner button, and a long one scrolls */
+@media (max-height: 760px) and (min-aspect-ratio: 21/20) {
+  .sc--wide .sc-front { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 72px 0 12px; }
+  .sc--wide .sc-front > * { position: relative; left: auto; top: auto; margin-left: var(--talk-x); transform: none; }
+  .sc--wide.sc--bare .sc-front { justify-content: flex-end; }
+  .sc--wide.sc--bare .sc-front > .sc-buttons { margin-left: 0; bottom: auto; }
+}
 
 /* people and things: feet at a point, moved in steps */
 .sc-figure { position: absolute; width: 0; height: 0; display: flex; justify-content: center; align-items: flex-end; transform-origin: 0 0;

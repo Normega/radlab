@@ -30,6 +30,7 @@ export default function Settings() {
           <Part>
             <Choice legend={say('set.control')} name="wwh-control" value={controlId} onChange={(id) => set('control', id)}
               options={Object.values(CONTROLS).filter((c) => !c.experimental).map((c) => ({ value: c.id, label: has(`press.${c.id}.name`) ? say(`press.${c.id}.name`) : c.name }))} />
+            <p className="ww-body">{say(`press.${controlId}.how.1`)}</p>
             <p className="ww-small ww-quiet">{say('set.control.note')}</p>
           </Part>
           {state.met && (
@@ -110,7 +111,7 @@ function Clear() {
       <div className="wwh-row"><InkButton quiet onClick={() => setAsking(true)}>{say('profile.delete')}</InkButton></div>
       {failed && <p className="ww-body" role="alert">{say('records.notCleared')}</p>}
       <Dialog open={asking} onClose={() => setAsking(false)} title={say('profile.delete.ask')}
-        actions={<><InkButton onClick={() => setAsking(false)}>{say('profile.delete.no')}</InkButton><InkButton quiet onClick={clear}>{say('profile.delete.yes')}</InkButton></>}>
+        actions={<><InkButton wide onClick={() => setAsking(false)}>{say('profile.delete.no')}</InkButton><InkButton wide quiet onClick={clear}>{say('profile.delete.yes')}</InkButton></>}>
         <p className="ww-body">{say('records.clearWhat')}</p>
       </Dialog>
     </div>

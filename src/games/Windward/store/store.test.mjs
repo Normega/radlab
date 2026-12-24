@@ -444,6 +444,46 @@ test('clear empties every tab and brings nothing back', () => {
   assert.equal(b.tab().store.facts().length, 1)
 })
 
+test('after clear, nothing kept under windward/ is from before, and the next player is not tied to the last', () => {
+  const b = browser()
+  b.map.set('windward/device', 'from-an-older-layout')
+  const [one, two] = [b.tab(), b.tab()]
+  assert.deepEqual([...b.map.keys()].sort(), ['windward/guest/gen', 'windward/reserve'])      // no id until there is a fact
+  many(130).forEach(one.store.add)
+  const damaged = one.store.facts()[3].id
+  one.store.setAir({ round: 'the-round', slot: 2 })
+  const three = b.tab()                                                                       // packs
+  b.map.set(`windward/guest/f/${damaged}`, 'the-damaged-one')
+  b.map.set('windward/guest/aside/x/y', 'the-one-put-aside')
+  b.map.set('windward/guest/note/lost/other-tab', '3')
+  one.show()
+  assert.ok(one.store.unread().length)
+  const player = () => new Set([...b.map].filter(([k]) => k.includes('/f/')).map(([, v]) => /"d":"([^"]+)"/.exec(v)?.[1]).filter(Boolean))
+  const [last] = player()
+  assert.ok(last)
+  // Every id and word there was, in keys and in values, blocks opened.
+  const words = new Set(['from-an-older-layout', 'the-round', 'the-damaged-one', 'the-one-put-aside', 'other-tab', 'America/Toronto', last])
+  one.store.facts().forEach((f) => { words.add(f.id); words.add(f.round) })
+  assert.ok(words.size > 250)
+
+  assert.equal(two.store.clear(), true)
+  const clean = () => {
+    const text = [...b.map].flat().join('\n')
+    for (const w of words) assert.ok(!text.includes(w), w)
+  }
+  clean()
+  assert.deepEqual([...b.map.keys()].sort(), ['windward/guest/gen', 'windward/reserve'])
+  assert.match(b.map.get('windward/reserve'), /^x+$/)
+  assert.deepEqual([one, two, three].map((t) => t.store.facts().length), [0, 0, 0])
+  one.store.add({ ...fact(), tz: 'UTC' }); two.store.add({ ...fact(), tz: 'UTC' })
+  clean()
+  assert.equal(player().size, 1)                                                              // the tabs agree on the new one
+  assert.ok(!player().has(last))
+  const again = b.tab().store
+  again.add({ ...fact(), tz: 'UTC' })
+  assert.equal(player().size, 1)                                                              // and it lasts
+})
+
 test('a page that dies while clearing has cleared everything or nothing', () => {
   const all = many(140)
   let kept = 0

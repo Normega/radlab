@@ -131,7 +131,7 @@ export function createPlayer(seed, { traits = {}, habits = {}, start = Date.UTC(
         case 'lastKite': {
           const round = createRound({ spec: step.spec })
           t = Math.ceil(breather.fly(round, t))
-          say(step, 'done')
+          say(step, 'done', { kite: round.kites[0] })
           break
         }
         case 'offer': say(step, rng.chance(me.opens) ? 'open' : 'stay'); break

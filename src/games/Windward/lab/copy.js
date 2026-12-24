@@ -99,6 +99,8 @@ export const PLAY = {
     belly: 'breathe normally.',
   },
   bead: (part, left) => `bead: ${part}${left === null ? '' : ` ${Math.ceil(left / 1000)}`}`,
+  // shown at once after a press that cannot work: the game's own lines
+  tip: (id, tip) => say(`press.${id}.tip.${tip}`),
   // shown after two goes in a row that made no kite
   howTo: {
     begin: 'a kite needs all of it: press begin as an out-breath ends, then hold “breathe in”, then hold “breathe out”.',

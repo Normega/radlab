@@ -11,7 +11,8 @@
 //
 // The wrapped view adds: joining (a run-in is held), howTo (two goes in a row with no
 // kite: say how to press) and paused (six: open the stop panel. Nothing more is heard
-// until letGo, which the panel calls anyway). A counted round is spent once view.begun.
+// until letGo, which the panel calls anyway) and tip (null, 'hold' or 'outFirst': what was
+// wrong with the press just made, in any state; tips.js). A counted round is spent once view.begun.
 
 import { BeginPads, FlowPads } from './BreathPads'
 import BellyPads from './BellyPads'
