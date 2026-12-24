@@ -17,6 +17,8 @@ export const GAME_LABELS = {
   pond_watch:     'Pond Watch',
   still_water:    'Still Water',
   breath_belt:    'Breath Belt',
+  bcat_pilot_1:           'BCAT scanner pilot, session 1',
+  bcat_pilot_2:           'BCAT scanner pilot, session 2',
   bcat_threshold:         'BCAT threshold task',
   bcat_threshold_ab_pool: 'BCAT two-part task (pool study)',
 }
@@ -37,6 +39,8 @@ export const GAME_OUTPUTS = {
   breath_belt: [],   // physio data lands in belt_sessions, not step outputs
   // BCAT threshold (BcatThreshold.jsx): every trial lands in bcat_threshold_*; the step reports its run, arm and
   // status (and n_rows, except when a step already completed is reopened)
+  bcat_pilot_1:           ['run_id', 'status'],
+  bcat_pilot_2:           ['run_id', 'status'],
   bcat_threshold:         ['run_id', 'arm', 'status', 'n_rows'],
   bcat_threshold_ab_pool: ['run_id', 'arm', 'status', 'n_rows'],
 }

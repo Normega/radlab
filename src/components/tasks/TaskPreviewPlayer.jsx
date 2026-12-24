@@ -19,6 +19,9 @@ const GAMES = {
   bcat_threshold: lazy(() => import('../../games/BcatThreshold/BcatThreshold')),
   // the participant-pool study's step setting (Part B on, arms breath and vision), exactly as its session step runs it
   bcat_threshold_ab_pool: lazy(() => import('../../games/BcatThreshold/BcatThresholdAbPool')),
+  // the scanner pilot's two sessions; session 2 follows a simulated session 1, so the stub client is never read
+  bcat_pilot_1: lazy(() => import('../../games/BcatPilot/BcatPilotSession1')),
+  bcat_pilot_2: lazy(() => import('../../games/BcatPilot/BcatPilotSession2')),
 }
 
 // The lab's preview can also play a game with one study's settings (TaskPreview.jsx

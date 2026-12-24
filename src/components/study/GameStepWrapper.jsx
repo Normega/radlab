@@ -14,8 +14,14 @@ const BcatThreshold = lazy(() => import('../../games/BcatThreshold/BcatThreshold
 // The same step with a study's fixed setting (BcatThreshold/stepSettings.js): a game step has no per-step config
 const BcatThresholdAbPool = lazy(() => import('../../games/BcatThreshold/BcatThresholdAbPool'))
 
+// The online rehearsal of the BCAT scanner task, one entry per session (src/games/BcatPilot/)
+const BcatPilotSession1 = lazy(() => import('../../games/BcatPilot/BcatPilotSession1'))
+const BcatPilotSession2 = lazy(() => import('../../games/BcatPilot/BcatPilotSession2'))
+
 const GAME_COMPONENTS = {
   aptitude_suite: AptitudeSuite,
+  bcat_pilot_1: BcatPilotSession1,
+  bcat_pilot_2: BcatPilotSession2,
   bcat_threshold: BcatThreshold,
   bcat_threshold_ab_pool: BcatThresholdAbPool,
   breath_belt:    BreathBelt,

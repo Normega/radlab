@@ -2916,6 +2916,25 @@ Part B (stage R): after Part A, 48 rating trials in 6 blocks, each with the dete
 - **Previews:** `/admin/tasks/preview/bcat_threshold_ab_pool` (lab), `/dev/bcat-threshold?step=bcat_threshold_ab_pool`
   (`npm run dev` only), with `&arm=breath|vision_hold`, `&demo=1`, `&start_order=…`.
 
+## 21i. BCAT scanner pilot (`bcat_pilot_1`, `bcat_pilot_2`; 2026-12-24)
+
+**Status: built and tested on branch `bcat-scanner-pilot`; NOT merged, migration `20261224_bcat_pilot_tables.sql` NOT applied, no study created.**
+
+The online rehearsal of the BCAT fMRI task (`src/games/BcatPilot/`), two sessions a week apart, for Prolific. Session 1:
+the threshold task breathing along (16 / 16 / about 16). Session 2: 12 recalibration trials, then three runs of 15 at one
+fixed change size per direction, two breathing along and one watching (position from `bcat_circle_position`), the question
+14 s after the change point, then confidence 1 to 4. Group (`bcat_instruction`): `guess` or `strict` (answer "same" if only
+guessing, plus a count of unchanged rounds called "same" at each pause).
+
+- It imports from `src/games/BcatThreshold/` and changes nothing there: the pool study (§21h) is collecting on that code.
+  `pilot.test.mjs` fails if the pool step's engine hash moves.
+- Session 1's answers count half in session 2 (`session1_weight`; `sim/recal_sim.mjs`). Session 2 needs a completed session 1
+  from the same study and the same group, and stays closed for 5 days after it: `auto-enroll` would open it at once.
+- Tables `bcat_pilot_runs`, `bcat_pilot_trials`, `bcat_pilot_results`: append-only, `schedule_id` and `is_test` set from the
+  run and enrollment. In both `RESPONSE_TABLES` lists and `EXPORT_TABLES`.
+- Previews: `/admin/tasks/preview/bcat_pilot_1` and `_2`; `/dev/bcat-threshold?step=bcat_pilot_1` (`npm run dev` only), with
+  `&instruction=guess|strict&circle=1|2|3&demo=1&simulate=1`.
+
 ## 22. Additional Games (documentation pending)
 
 Built and routed but not yet documented here. Each needs a full section on paradigm, flow, and schema.

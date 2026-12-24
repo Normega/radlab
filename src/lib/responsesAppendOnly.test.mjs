@@ -51,6 +51,10 @@ const RESPONSE_TABLES = [
   'bcat_threshold_runs',
   'bcat_threshold_trials',
   'bcat_threshold_results',
+  // BCAT scanner pilot (20261224_bcat_pilot_tables.sql), the same way
+  'bcat_pilot_runs',
+  'bcat_pilot_trials',
+  'bcat_pilot_results',
 ]
 
 let pass = 0, fail = 0
