@@ -1,10 +1,9 @@
 /**
  * Chip — a small status label that is not clickable (2026-12-23).
  *
- *   tone  neutral (default) · pink (current, highlighted) · error
+ *   tone  neutral (default) · pink (current, highlighted) ·
+ *         success · warning · info · error
  *
- * Only tones the design system has colours for. Success, warning and info wait
- * for Norm and Gerold to choose theirs; add them here, as tokens, when they do.
  * The word carries the meaning, never the colour alone.
  */
 export default function Chip({ tone = 'neutral', style, children, ...rest }) {
@@ -19,5 +18,8 @@ const S = {
   },
   neutral: { background: 'var(--bgc)',    borderColor: 'var(--bds)',    color: 'var(--tx2)' },
   pink:    { background: 'var(--bgp)',    borderColor: 'var(--pkbs)',   color: 'var(--pkdd)' },
+  success: { background: 'var(--ok-bg)',   borderColor: 'var(--ok-bd)',   color: 'var(--ok-tx)' },
+  warning: { background: 'var(--warn-bg)', borderColor: 'var(--warn-bd)', color: 'var(--warn-tx)' },
+  info:    { background: 'var(--info-bg)', borderColor: 'var(--info-bd)', color: 'var(--info-tx)' },
   error:   { background: 'var(--err-bg)', borderColor: 'var(--err-bd)', color: 'var(--err-tx)' },
 }

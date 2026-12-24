@@ -44,6 +44,15 @@ const PRIMITIVES = [
   { name: 'red/50',      hex: '#FCEBEB', token: '--err-bg' },
   { name: 'red/300',     hex: '#F09595', token: '--err-bd' },
   { name: 'red/700',     hex: '#A32D2D', token: '--err-tx' },
+  { name: 'green/50',      hex: '#E8F5EC', token: '--ok-bg' },
+  { name: 'green/300',     hex: '#8CCBA0', token: '--ok-bd' },
+  { name: 'green/700',     hex: '#1F6B3A', token: '--ok-tx' },
+  { name: 'amber/50',      hex: '#FDF3DA', token: '--warn-bg' },
+  { name: 'amber/300',     hex: '#E6C063', token: '--warn-bd' },
+  { name: 'amber/700',     hex: '#7A5200', token: '--warn-tx' },
+  { name: 'blue/50',       hex: '#E8F1FB', token: '--info-bg' },
+  { name: 'blue/300',      hex: '#92B9E6', token: '--info-bd' },
+  { name: 'blue/700',      hex: '#1F5A96', token: '--info-tx' },
 ]
 
 // Semantic layer (2026-08-26 expansion) — role-named aliases onto the primitives.
@@ -55,6 +64,9 @@ const SEMANTIC_GROUPS = [
       { name: 'Surface', alias: 'neutral/0',   css: '#FFFFFF', token: '--bgc',    use: 'Cards, modals, inputs' },
       { name: 'Tint',    alias: 'pink/100',    css: '#FBEAF3', token: '--bgp',    use: 'Subtle section fills' },
       { name: 'Error',   alias: 'red/50',      css: '#FCEBEB', token: '--err-bg', use: 'Error box fill' },
+      { name: 'Success', alias: 'green/50',    css: '#E8F5EC', token: '--ok-bg',   use: 'Saved, done, open' },
+      { name: 'Warning', alias: 'amber/50',    css: '#FDF3DA', token: '--warn-bg', use: 'Needs attention soon; nothing has failed' },
+      { name: 'Info',    alias: 'blue/50',     css: '#E8F1FB', token: '--info-bg', use: 'Neutral news: a date, a scheduled change' },
     ],
   },
   {
@@ -67,6 +79,9 @@ const SEMANTIC_GROUPS = [
       { name: 'Accent Soft', alias: 'pink/500',    css: '#F068A4', token: '--pk',     use: 'Not for text. Fills, borders, dots and bars only (2.6 : 1 on Base)' },
       { name: 'On Action',   alias: 'neutral/0',   css: '#FFFFFF', token: '--bgc',    use: 'Text on filled CTAs' },
       { name: 'Error',       alias: 'red/700',     css: '#A32D2D', token: '--err-tx', use: 'Error message text' },
+      { name: 'Success',     alias: 'green/700',   css: '#1F6B3A', token: '--ok-tx',   use: 'Text on the success fill, or on Base or white' },
+      { name: 'Warning',     alias: 'amber/700',   css: '#7A5200', token: '--warn-tx', use: 'Text on the warning fill, or on Base or white' },
+      { name: 'Info',        alias: 'blue/700',    css: '#1F5A96', token: '--info-tx', use: 'Text on the info fill, or on Base or white' },
     ],
   },
   {
@@ -102,6 +117,9 @@ const BORDER_TOKENS = [
   { token: '--pkb',    value: 'rgba(240, 104, 164, 0.18)', label: 'Border — pink subtle', use: 'Tinted panels and chips' },
   { token: '--pkbs',   value: 'rgba(240, 104, 164, 0.35)', label: 'Border — pink strong', use: 'Active edges, focus rings' },
   { token: '--err-bd', value: '#F09595',                   label: 'Border — error',       use: 'Error box border (opaque, red/300)' },
+  { token: '--ok-bd',   value: '#8CCBA0',                  label: 'Border — success',     use: 'Success box or chip (opaque, green/300)' },
+  { token: '--warn-bd', value: '#E6C063',                  label: 'Border — warning',     use: 'Warning box or chip (opaque, amber/300)' },
+  { token: '--info-bd', value: '#92B9E6',                  label: 'Border — info',        use: 'Info box or chip (opaque, blue/300)' },
 ]
 
 // Named type styles (2026-08-26 expansion), constrained to the seven-step scale
@@ -149,7 +167,7 @@ const TYPE_BLOCKS = [
 ]
 
 // Spacing scale (2026-08-26 expansion): the only legal values for padding and gaps.
-const SPACE_STEPS = [4, 8, 16, 24, 32, 40, 48, 64]
+const SPACE_STEPS = [4, 8, 12, 16, 24, 32, 40, 48, 64]
 
 // Layout containers (2026-08-26 expansion), drawn proportionally to a 1440 frame.
 const CONTAINERS = [
@@ -216,7 +234,7 @@ const BUILT_COMPONENTS = [
   ['Button',                 'primary · secondary · onPink · quiet · danger, in md and sm, with a busy state (2026-12-23). PrimaryCTA and SecondaryCTA are this component'],
   ['Field',                  'Labelled input, select or textarea with a hint and an error (2026-12-23)'],
   ['Card',                   'White container, 12px radius, optional heading (2026-12-23)'],
-  ['Chip',                   'Status label: neutral · pink · error (2026-12-23)'],
+  ['Chip',                   'Status label: neutral · pink · success · warning · info · error (2026-12-23)'],
   ['Modal',                  'Dialog over the page, with keyboard handling built in (2026-12-23)'],
   ['PageShell',              'Page frame: one main, one h1, two shared widths (2026-12-23)'],
   ['EyebrowLabel',           'BgPink · BgWhite · NoBg'],
@@ -464,9 +482,10 @@ export default function BrandAssets() {
       <section className="lab-section">
         <h2 className="brand-heading">Spacing</h2>
         <p className="brand-section-note">
-          Eight steps, and <strong>only these eight values are legal for padding and gaps</strong>.
-          Available as CSS custom properties (<code>var(--sp-16)</code>). Adopted 2026-08-26;
-          existing surfaces migrate opportunistically.
+          Nine steps, and <strong>only these nine values are legal for padding and gaps</strong>.
+          12 is for the inside of small things: chips, table cells, tight lists.
+          Available as CSS custom properties (<code>var(--sp-16)</code>). Adopted 2026-08-26,
+          12 added 2026-12-23; existing surfaces migrate opportunistically.
         </p>
         <div className="brand-space-rows">
           {SPACE_STEPS.map((px) => (

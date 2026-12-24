@@ -70,10 +70,23 @@
   --err-bg: #FCEBEB;
   --err-bd: #F09595;
   --err-tx: #A32D2D;
+  /* Success, warning, info: fill, border, text (Norm, 2026-12-23), matched to the
+     error red. The word carries the meaning, never the colour alone. */
+  --ok-bg:   #E8F5EC;
+  --ok-bd:   #8CCBA0;
+  --ok-tx:   #1F6B3A;
+  --warn-bg: #FDF3DA;
+  --warn-bd: #E6C063;
+  --warn-tx: #7A5200;
+  --info-bg: #E8F1FB;
+  --info-bd: #92B9E6;
+  --info-tx: #1F5A96;
   /* Adopted 2026-08-26 from the Figma design-system expansion (Brand_Aug26_2026.fig).
-     Spacing: the only legal values for padding and gaps. */
+     Spacing: the only legal values for padding and gaps. 12 joined 2026-12-23,
+     for the inside of small things: chips, table cells, tight lists. */
   --sp-4:  4px;
   --sp-8:  8px;
+  --sp-12: 12px;
   --sp-16: 16px;
   --sp-24: 24px;
   --sp-32: 32px;

@@ -33,7 +33,7 @@ test('the design check knows every colour token', () => {
   }
 })
 
-test('text greys can be read', () => {
+test('text can be read on its ground', () => {
   const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
     .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
     .reduce((t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i], 0)
@@ -41,6 +41,11 @@ test('text greys can be read', () => {
   for (const t of ['--tx', '--tx2', '--tx3', '--pkd', '--err-tx']) {
     for (const ground of ['--bg', '--bgc']) {
       assert.ok(ratio(tokens.get(t), tokens.get(ground)) >= 4.5, `${t} on ${ground}`)
+    }
+  }
+  for (const s of ['--ok', '--warn', '--info', '--err']) {
+    for (const ground of [`${s}-bg`, '--bg', '--bgc']) {
+      assert.ok(ratio(tokens.get(`${s}-tx`), tokens.get(ground)) >= 4.5, `${s}-tx on ${ground}`)
     }
   }
 })
