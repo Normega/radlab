@@ -3,6 +3,7 @@
 // stored or sent. The lines here are placeholders for the writer (todo.play.*).
 
 import { lazy, useCallback, useMemo, useState } from 'react'
+import { prefersStill } from '../look/ui/useStep.js'
 import Stage from './Stage.jsx'
 import RoundPlay from './RoundPlay.jsx'
 import { KiteAfter, RoundEnd, HomeSky } from './Sky.jsx'
@@ -44,7 +45,6 @@ const WINDS = [
   { id: 'west', label: 'wind from the other side', dir: -1, strength: 0.65, gust: 0.5, phase: 1.2 },
 ]
 const HOURS = ['morning', 'noon', 'overcast', 'dusk', 'night']
-const prefersStill = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function Home({ proto, wind, still, count, hour }) {
   const [scene] = useState(() => proto.home({ wind, still, hour, rounds: pastRounds(count) }))

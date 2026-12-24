@@ -1,7 +1,7 @@
 // The kite on a canvas. Cheap enough for every frame: straight fills and strokes, no blur.
 
 import { INK, PENCIL, PLUM, CREAM, TRACING, SHADOWS, sheet, stitches, drawSheet, readGrain, pin, bake } from '../paper/index.js'
-import { ORDER, DIR, WIDE, tip, facets, outline, reachOf } from './geometry.js'
+import { ORDER, DIR, WIDE, tip, facets, outline, reachOf, inkIn } from './geometry.js'
 import { colourway, PRINTS, PRINT_SIZE, PRINT_ALPHA } from './colourways.js'
 
 const poly = (ctx, pts, closed = true) => {
@@ -38,6 +38,7 @@ export function drawKite(ctx, parts, frame, { colour = 'rose', dpr = 1, stitched
   const quarters = facets(parts, frame)
   const edge = outline(parts, frame)
   const hub = [frame.cx, frame.cy]
+  const ink = inkIn(parts, frame)
 
   if (shadow && quarters.length) {
     ctx.fillStyle = 'rgba(38, 42, 61, 0.16)'
@@ -49,6 +50,10 @@ export function drawKite(ctx, parts, frame, { colour = 'rose', dpr = 1, stitched
     pattern = ctx.createPattern(tile, 'repeat')
     pattern.setTransform(new DOMMatrix().scale(1 / dpr))
   }
+  ctx.strokeStyle = INK
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+  // the edge goes under the paper too, so a narrow sail keeps its outline and shows its colour
+  if (ink < 1 && edge.length > 2) { ctx.lineWidth = 2.25; poly(ctx, edge); ctx.stroke() }
   for (const q of quarters) {
     poly(ctx, q.pts)
     ctx.fillStyle = q.deep ? way.deep : way.pale
@@ -56,9 +61,7 @@ export function drawKite(ctx, parts, frame, { colour = 'rose', dpr = 1, stitched
     if (q.deep && pattern) { ctx.fillStyle = pattern; ctx.fill() }
   }
 
-  ctx.strokeStyle = INK
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round'
-  ctx.lineWidth = 1.6
+  ctx.lineWidth = 1.6 * ink
   ctx.beginPath()
   for (const p of ORDER) {
     if (!(parts[p] > 0)) continue
@@ -66,7 +69,7 @@ export function drawKite(ctx, parts, frame, { colour = 'rose', dpr = 1, stitched
     ctx.moveTo(hub[0], hub[1]); ctx.lineTo(t[0], t[1])
   }
   ctx.stroke()
-  if (edge.length > 2) { ctx.lineWidth = 2.25; poly(ctx, edge); ctx.stroke() }
+  if (edge.length > 2) { ctx.lineWidth = 2.25 * ink; poly(ctx, edge); ctx.stroke() }
 
   if (stitched?.length) {
     ctx.lineWidth = 2
@@ -79,7 +82,7 @@ export function drawKite(ctx, parts, frame, { colour = 'rose', dpr = 1, stitched
     ctx.stroke()
   }
   ctx.fillStyle = INK
-  ctx.beginPath(); ctx.arc(hub[0], hub[1], 2.6, 0, Math.PI * 2); ctx.fill()
+  ctx.beginPath(); ctx.arc(hub[0], hub[1], 2.6 * ink, 0, Math.PI * 2); ctx.fill()
 }
 
 // The plan: pencil. A broken outline, dotted spars and a cross where each spar should end.

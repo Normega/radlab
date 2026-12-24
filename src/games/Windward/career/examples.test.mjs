@@ -1,4 +1,5 @@
-// The thirty worked examples of RULES_OPEN_PLAY.md, section 10, by number.
+// The thirty worked examples of RULES_OPEN_PLAY.md, section 10, by number. E20, E21, E22 and
+// E30 are as SAFETY_CHANGES.md and RULE_FIXES.md have since changed them.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { judgeRound, canStillEarn, slotMarks, fitOf, planOf, uncleanBy, ownPace, preselectSize } from '../core/index.js'
@@ -165,7 +166,9 @@ test('E21 dizzy in a quicker cell', () => {
   let s = book.state()
   const quicker = s.nine.pass.cells.filter((c) => c.cell.endsWith('quicker'))
   assert.deepEqual([s.day.dizzy, !!s.quickerOff, s.quickerOff.clearable, quicker.every((c) => c.state === 'aside')], [true, true, false, true])
-  assert.deepEqual([mayBegin(s, flightFor(s, 'lively')), nextStep(s).why], ['dizzy', 'dizzy'])
+  assert.deepEqual([mayBegin(s, flightFor(s, 'lively')), nextStep(s).why, nextStep(s).step], ['resting', 'dizzy', null])
+  const later = book.wait(600).state()                 // S3: ten minutes, then own rounds
+  assert.deepEqual([mayBegin(later, flightFor(later, 'lively')), mayBegin(later, nextStep(later).step)], ['dizzy', null])
   book.add('quickerOn')                                // not before the next day
   s = book.wait(86400).state()
   assert.deepEqual([flightFor(s, 'lively').swap, flightFor(s, 'lively').spec.cell, mayBegin(s, flightFor(s, 'lively'))], ['quickerOff', 'longTail.yours', null])
@@ -175,9 +178,12 @@ test('E22 a round across 04:00', () => {
   const book = createBook().upTo('level2').at('2027-03-10T03:30:00Z')
   for (let n = 0; n < 5; n++) book.round('2.even')
   book.at('2027-03-10T03:59:20Z').round('2.even')
-  const s = book.state()
   assert.ok(book.now > Date.parse('2027-03-10T04:00:00Z'))
-  assert.deepEqual([s.rounds.at(-1).day, s.day.number, s.day.sixUsed], [dayOfIso('2027-03-09'), dayOfIso('2027-03-10'), 0])
+  let s = book.state()                                 // F1: the new day waits four hours after the round
+  assert.deepEqual([s.rounds.at(-1).day, s.day.number, s.day.sixUsed], [dayOfIso('2027-03-09'), dayOfIso('2027-03-09'), 6])
+  assert.equal(book.wait(4 * 3600 - 1).state().day.sixUsed, 6)
+  s = book.wait(1).state()
+  assert.deepEqual([s.day.number, s.day.sixUsed], [dayOfIso('2027-03-10'), 0])
   assert.equal(s.days.get(dayOfIso('2027-03-09')).counted, 6)
 })
 

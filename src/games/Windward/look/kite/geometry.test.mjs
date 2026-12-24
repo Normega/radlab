@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { frameFor, reachFor, tip, facets, outline, slimness, isWhole, reachOf } from './geometry.js'
+import { frameFor, reachFor, tip, facets, outline, slimness, isWhole, reachOf, inkIn } from './geometry.js'
 import { COLOURWAYS, PRINTS } from './colourways.js'
 
 const square = { rest: 2500, in: 2500, pause: 2500, out: 2500 }
@@ -48,6 +48,14 @@ test('a growing kite gains its quarters in order and never draws a missing one',
 test('a short rest and pause make a sliver', () => {
   assert.equal(slimness(square), 1.5)
   assert.ok(slimness(sliver) < 0.12)
+})
+
+test('ink thins inside a sail only a few px across, so a 0.1 s turn still shows its paper', () => {
+  const f = { u: 20, cx: 100, cy: 100 }
+  const at = (ms) => inkIn({ rest: ms, in: 3000, pause: ms, out: 3000 }, f)
+  assert.equal(at(500), 1)
+  assert.ok(at(100) > 0 && at(100) < 0.5 && at(100) < at(200))
+  assert.equal(at(0), 1)                               // no sail: a bare line, in full ink
 })
 
 test('every colourway has its own print', () => {

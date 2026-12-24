@@ -117,7 +117,11 @@ test('R71 a kite outside a clean limit gets that limit, with its number, on any 
   assert.equal(fact('even', k(0.5, 0.7, 0.5, 3.0)), 'in-breath 0.7 s\ncounted from 1.0 s')
   assert.equal(fact('longTail', k(0.5, 3.0, 0.5, 9.4)), 'out-breath 9.4 s\ncounted up to 9.0 s')
   assert.equal(fact('square', k(0.5, 3.0, 4.6, 3.0)), 'pause 4.6 s\ncounted up to 4.0 s')
-  assert.equal(fact('rightWing', k(0.2, 3.0, 2.0, 3.0)), 'rest 0.2 s\ncounted from 0.3 s')
+  // Y1: a rest or pause too short says what to do; with the shape's own miss, the shape is named
+  assert.equal(fact('rightWing', k(0.05, 3.0, 2.0, 3.0)), 'rest a moment before you breathe in\nthe short rest is part of the kite')
+  assert.equal(fact('even', k(0.5, 3.0, 0, 3.2)), 'rest a moment before you breathe out\nthe short rest is part of the kite')
+  assert.ok(fact('even', k(0.1, 3.0, 0.2, 3.2)).startsWith('in 3.0 s · out 3.2 s'))   // an ordinary turn is enough
+  assert.ok(fact('even', k(0.5, 3.0, 0, 5.0)).startsWith('in 3.0 s · out 5.0 s'))
   assert.equal(fact('slow', k(0.5, 1.2, 0.5, 1.4)), 'whole breath 3.6 s\ncounted from 4.0 s')
 })
 
@@ -217,7 +221,7 @@ test('the safety changes of 23 december hold', () => {
   for (const w of ['driving', 'standing', 'water']) assert.ok(say('safe.where').includes(w), w)
   for (const w of ['chest pain', 'fainting', 'speaking', 'moving', 'call emergency services now']) assert.ok(say('dizzy.emergency').includes(w), w)
   assert.ok(!/\d/.test(say('dizzy.emergency')))
-  assert.ok(say('dizzy.sit').includes('do not drive'))
+  assert.ok(say('dizzy.drive').includes('do not drive'))
   // S5: Norm's words
   assert.equal(say('cue.slowDown'), 'slow down a bit!')
   assert.equal(line('cue.slowDown').src, 'norm')
@@ -234,4 +238,35 @@ test('the safety changes of 23 december hold', () => {
   for (const id of ['l3.close.1', 'end.2']) assert.ok(!/\d|matched/.test(say(id)), id)
   // S9: the slow kite has a top
   assert.ok(say('l1.fact', { row: 'slow', size: 'medium', kite: { rest: 2000, in: 6000, pause: 2000, out: 6000 } }).includes('up to 15.0 s'))
+})
+
+test('the fixes from a stranger\'s play hold', () => {
+  // Y3: no count of kites after a level 1 round; the typical kite beside the rule, one form
+  assert.ok(!has('recap.rule') && !has('call.recap') && !has('call.rule'))
+  const kite = { rest: 800, in: 3300, pause: 600, out: 4500 }
+  assert.equal(say('recap.shape', { row: 'even', kite, size: 'medium' }),
+    'your in-breaths ran about 3.3 seconds, your out-breaths 4.5. the even kite wants them within 0.9.')
+  for (const row of ['even', 'slow', 'longTail', 'tallTop', 'rightWing', 'leftWing', 'square', 'matched']) {
+    const text = say('recap.shape', { row, kite, size: 'small' })
+    assert.deepEqual(check(text, { place: 'say', id: 'recap.shape' }), [], row)
+    assert.ok(!/\d of \d/.test(text), row)
+  }
+  // Y1: an even breath with no rest hears about the rest, not only the numbers it met
+  const quick = { rest: 460, in: 4200, pause: 0, out: 4300 }
+  assert.equal(say('recap.shape', { row: 'even', kite: quick }),
+    'your in-breaths ran about 4.2 seconds, your out-breaths 4.3. the even kite wants them within 0.9, and a rest at the top.')
+  for (const row of ['even', 'slow', 'longTail', 'tallTop', 'rightWing', 'leftWing', 'square', 'matched']) {
+    for (const rest of [0, 460]) assert.deepEqual(check(say('recap.shape', { row, kite: { ...quick, rest } }), { place: 'say', id: 'recap.shape' }), [], `${row} ${rest}`)
+  }
+  // Y4: the first view of the dizzy screen is five lines and a button
+  for (const id of ['dizzy.1', 'dizzy.now', 'dizzy.emergency', 'dizzy.3', 'dizzy.opens', 'dizzy.done', 'dizzy.more', 'dizzy.drive']) assert.ok(has(id), id)
+  for (const id of ['dizzy.sit', 'dizzy.wait', 'dizzy.day']) assert.ok(!has(id), id)
+  assert.equal(say('dizzy.opens', { clock: '9:52 pm' }), 'your own kite opens at 9:52 pm. plans and rules open tomorrow morning.')
+  assert.equal(say('dizzy.opens', { clock: '9:52 pm', first: true }), 'the yard opens at 9:52 pm.')
+  // Y2: every control has its tips
+  for (const c of CONTROL_IDS) for (const t of ['tip.hold', 'tip.outFirst', 'card']) assert.ok(has(`press.${c}.${t}`), `${c} ${t}`)
+  // Y19: one way to say when the day turns
+  for (const id of ids()) if (!line(id).src) for (let seed = 0; seed < variants(id); seed++) assert.ok(!/\d in the morning/.test(say(id, { ...line(id).eg, seed })), id)
+  // Y10: steady speaks of in and out only
+  for (let seed = 0; seed < 3; seed++) assert.ok(!/four|side/.test(say('play.flight.steady', { seed })))
 })

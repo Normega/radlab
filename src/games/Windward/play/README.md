@@ -28,13 +28,14 @@ Each one is a canvas that fills its parent, so the parent needs a size and `posi
 - **Pass a new array** to `KiteAfter` when a kite is added. A kite already in the array when the part mounts is drawn aloft and does not launch again.
 - **`making`** is true while a kite is open. The sky then moves at about a third of its usual sway.
 - **`from`** is where the live kite sits, as shares of the box. `fromU` is its size in pixels per second of breath, if it differs from the default.
+- **`quick`** (`KiteAfter`) makes the rise ease out only: the kite is half way to its place 0.6 s after it leaves, and still takes 2.8 s in all. Use it when the kite leaves from in front of the sheet the next one is made on.
 - **`hour`** is one of `morning`, `noon`, `overcast`, `dusk`, `night`. The kites are the same at every hour. At night the strings and tail lines are cream.
 - **`peg`** is where the kites tie on, as shares of the box: `{ x, y, side, room }`. `side` is 1 to lean right and -1 to lean left; left out, they lean to the side with more room. `room` is the share of the width they may use on that side when something stands in it. Without a peg the kites tie at 0.3 or 0.7 across and the wind picks the side.
 - **`pegs`** (`HomeSky`) are up to five more points, for the one kite from each earlier round.
 - **Scenery's ruling for each place:** shed leans right; fence right; hut left only; relay left with `room` about 0.4, clear of the mast; ridge right; home ties at `line.foot`. On home the scene can already draw a line of kites from `total`: use that or `HomeSky`, not both.
-- **`still`** is read from `prefers-reduced-motion` unless given. The still version is one fixed picture: kites appear in place and nothing sways.
+- **`still`** is read with look's `useStill()` unless given: `data-still` on `<html>`, or the phone's own setting. The still version is one fixed picture: kites appear in place and nothing sways.
 - **`wind`** is `{ dir, strength, gust, phase }`. `dayWind(n)` makes one from a day number, and `windOf(seed)` from any seed.
-- **`flightWord(traitsOf(kite))`** returns one of `tail`, `hang`, `climb`, `drift`, `steady`, `streamer`, if a screen wants a line about how a kite flies. The lines on the prototype page are placeholders for the writer.
+- **`flightWord(traitsOf(kite))`** returns one of `square`, `hang`, `drift`, `tail`, `climb`, `steady`, `streamer`, if a screen wants a line about how a kite flies. The word is checked against seconds as well as shares, so it is true as a person would say it: `steady` means in and out alike and says nothing of pause or rest; `hang` and `drift` need a pause or rest of at least 1.5 s; `square` needs all four alike and none under 1.5 s; `tail` and `climb` mean that breath was the longer, beyond the engine's "alike". The flight itself still reads shares only. The lines on the prototype page are placeholders for the writer.
 
 ## How a kite flies
 

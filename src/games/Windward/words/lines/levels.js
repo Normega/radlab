@@ -51,6 +51,7 @@ export default [
   ['card.rule', 'label', 'sign', 'four of five in one round', { src: 'd8' }],
   ['card.six', 'body', 'sign', 'a round is six kites. it uses one of the six rounds in a day.'],
   ['card.inNumbers', 'button', 'ui', 'the rule in numbers'],
+  ['card.shortRest', 'body', 'sign', 'with a short rest at each end: a moment still at the top, and at the bottom.'],
   ['card.begun', 'body', 'sign', 'a round counts as one of the six once it is begun, finished or not.'],
   ['card.numbers', 'label', 'sign', (d) => numbers(d.plan), { src: 'kw', eg: { plan: egPlan } }],
   ['card.whole', 'label', 'sign', (d) => `${plain(whole(d.plan))} seconds a breath`, { eg: { plan: egPlan } }],
@@ -66,7 +67,7 @@ export default [
 
   // level 1: the skill as the list words it, then the card's own line
   ['row.own.skill', 'label', 'sign', 'kites flown breathing as you like', { src: 'd8' }],
-  ['row.own.card', 'body', 'sign', 'no rule. one round of six, at 3 seconds a breath or more, earns it.'],
+  ['row.own.card', 'body', 'sign', 'no rule. a round with four finished kites, at 3 seconds a breath or more, earns it.'],
   ['row.own.free', 'body', 'sign', 'this one uses none of the six rounds in a day.'],
   ['row.even.skill', 'label', 'sign', 'an in-breath and an out-breath the same length', { src: 'd8' }],
   ['row.even.card', 'body', 'sign', 'the same means within 0.6 seconds, or a fifth of the longer one if that is more.'],
@@ -131,6 +132,7 @@ export default [
   ['l1.close.1', 'caption', 'km', (d) => `${ROW[d.row]} makes six knotted kites off this bench.`, { eg: { row: 'square' } }],
   ['l1.close.2', 'caption', 'km', "here's a spool, wound for your size. it's yours."],
   ['l1.close.3', 'caption', 'km', 'see the fence line? the bells you heard start there.'],
+  ['l1.close.3quiet', 'caption', 'km', 'see the fence line? the bells hang there. a plan comes with them.'],
 
   // --- level 2: the fence line, noon
   ['l2.open.1', 'caption', 'bk', 'your last round: about {seconds} seconds a kite. your own clock.', { eg: { seconds: 9 } }],
@@ -172,14 +174,13 @@ export default [
   ['call.ask', 'title', 'sign', 'how close was that kite to the plan?', { src: 'mock' }],
   ['call.low', 'label', 'ui', 'not close at all', { src: 'mock' }],
   ['call.high', 'label', 'ui', 'very close'],
+  ['call.six', 'label', 'sign', '6 means all four sides.'],
   ['call.n', 'button', 'ui', '{n}', { eg: { n: 4 } }],
   ['call.n.aria', 'aria', 'ui', '{n}, on a line from 1, not close at all, to 6, very close', { eg: { n: 4 } }],
   ['call.easy', 'cue', 'sign', 'breathe normally while you choose.'],
-  ['call.reveal', 'caption', 'fc', 'you said {r}. {n} of 4 sides sat on the plan.', { eg: { r: 5, n: 3 }, pair: { r: 2, n: 4 } }],
-  ['call.rule', 'body', 'sign', 'a call matches when 4 to 6 goes with a kite that fit, or 1 to 3 with one that did not.'],
+  ['call.reveal', 'caption', 'fc', (d) => `you said ${d.r} · ${d.n} ${d.n === 1 ? 'side' : 'sides'}`, { eg: { r: 5, n: 3 }, pair: { r: 2, n: 4 } }],
   ['call.free', 'body', 'sign', 'calls earn nothing and cost nothing. only the kite is stamped.'],
-  ['call.recap', 'body', 'sign', '{m} of {n} calls matched what was under the sheet.', { eg: { m: 4, n: 6 }, pair: { m: 1, n: 5 } }],
-  ['call.under', 'label', 'ui', 'you said {r}', { eg: { r: 5 } }],
+  ['call.under', 'label', 'ui', (d) => `you said ${d.r} · ${d.sides} ${d.sides === 1 ? 'side' : 'sides'}`, { eg: { r: 5, sides: 4 } }],
 
   // --- the offers
   ['offer.open', 'caption', 'sign', (d) => `${LEVEL[d.level]} is open. stay here, or go on?`, { src: 'd8', eg: { level: 3 } }],

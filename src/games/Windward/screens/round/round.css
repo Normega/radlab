@@ -1,0 +1,188 @@
+/* A round, from its card to its recap. The live screen is one column, made for one hand:
+   ways out at the top, the kite in the middle, one line under it, the pads at the thumb. */
+html.wwr-flying, html.wwr-flying body { overflow: hidden; overscroll-behavior: none; }
+
+.ww .wwr-exits { display: flex; justify-content: space-between; gap: 8px; }
+.ww .wwr-exits:has(> :only-child) { justify-content: flex-end; }
+.ww .wwr-exits .ww-btn { padding: 8px 16px; font-size: 16px; }
+.ww .wwr-now { display: inline-flex; }
+.ww .ww-dialog-actions .wwr-now { width: 100%; }
+.ww .wwr-square { width: 11px; height: 11px; background: currentColor; }
+
+/* flying */
+.ww.wwr-fly { position: fixed; inset: 0; min-height: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ww.wwr-fly .wwg-content { height: 100%; min-height: 0; max-width: 520px; padding: 0; display: block; }
+.ww .wwr-sky { position: fixed; inset: 0; height: 100lvh; z-index: 0; }
+.ww .wwr-recap .wwr-sheet, .ww .wwr-recap .wwr-exits { position: relative; z-index: 1; }
+.ww .wwr-board {
+  height: 100%; display: flex; flex-direction: column; gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+.ww .wwr-head { display: flex; align-items: center; gap: 12px; padding: 6px 12px; color: var(--ww-ink); background: var(--ww-cream); border-radius: 2px; }
+.ww .wwr-head h1 { flex: 1; min-width: 0; }
+.ww .wwr-count { display: inline-flex; align-items: center; gap: 8px; }
+.ww .wwr-lamp { display: inline-flex; width: 28px; height: 28px; }
+.ww .wwr-lamp circle { fill: none; stroke: var(--ww-pencil); stroke-width: 2; }
+.ww .wwr-lamp path { stroke: none; }
+.ww .wwr-lamp[data-lit] circle { fill: #e3ac3f; stroke: var(--ww-ink); }
+.ww .wwr-lamp[data-lit] path { stroke: var(--ww-ink); stroke-width: 2; stroke-linecap: round; }
+/* open sky, then the sheet. The finished kites fly in front of both, tied to the sheet's pin */
+.ww .wwr-mid { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-top: clamp(92px, 17dvh, 168px); }
+.ww .wwr-leaving { position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%); pointer-events: none; }
+.ww .wwr-stage { position: relative; flex: 1 1 0; min-height: 0; width: 100%; max-width: 520px; margin: 0 auto; }
+.ww .wwr-stage .ww-kitestage { height: 100%; width: 100%; aspect-ratio: auto; }
+/* what was flown, in the lower corner: a finished kite leaves over the upper ones */
+.ww .wwr-fact { position: absolute; left: 24px; bottom: 20px; width: 37%; display: grid; gap: 4px; justify-items: start; color: var(--ww-ink); pointer-events: none; }
+.ww .wwr-fact p { white-space: pre-line; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.ww .wwr-next { position: absolute; right: 20px; bottom: 16px; display: grid; justify-items: center; gap: 2px; color: var(--ww-pencil); pointer-events: none; }
+.ww .wwr-line {
+  margin: 0; min-height: 76px; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 6px 12px; font: 600 18px/1.25 var(--ww-serif); color: var(--ww-ink); background: var(--ww-cream);
+}
+.ww .wwr-strip.is-blank { visibility: hidden; }
+.ww .wwr-line { text-wrap: balance; }
+.ww .wwr-note { display: block; margin-top: 2px; font: 700 15px/1.25 var(--ww-sans); }
+.ww .wwr-six-means { text-align: center; }
+.ww .wwr-line:empty, .ww .wwr-line.is-blank { visibility: hidden; }
+/* what to do now, when there is one thing to do: ink, and a point toward the pad it is about */
+.ww .wwr-line[data-due] { position: relative; color: var(--ww-cream); background: var(--ww-ink); }
+.ww .wwr-line[data-due]::after { content: ''; position: absolute; left: 50%; bottom: -9px; border: 10px solid transparent; border-bottom: 0; border-top-color: var(--ww-ink); transform: translateX(-50%); }
+.ww .wwr-line[data-due][data-way='flow']::after { left: 75%; }
+.ww .wwr-strip { margin: 0; min-height: 40px; display: flex; align-items: center; justify-content: center; font: 500 18px/1.2 var(--ww-mono); letter-spacing: -0.02em; color: var(--ww-ink); background: #fffdf7; border: 1.5px solid var(--ww-pencil); }
+
+/* the way in: the only thing on the sheet, and one pad to press */
+.ww .wwr-join { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 12px; padding: 24px 28px 20px; text-align: center; color: var(--ww-ink); pointer-events: none; }
+.ww .wwr-join p { max-width: 13em; }
+.ww .wwr-join svg { color: var(--ww-plum); }
+.ww .wwr-join:not([data-joining]) svg { animation: wwr-nod 1.4s steps(4, jump-none) infinite alternate; }
+.ww .wwr-join[data-joining] svg { visibility: hidden; }
+/* how to press, laid over the sheet */
+.ww .wwr-again { z-index: 1; justify-content: center; text-align: left; background: var(--ww-cream); border: 1.5px solid var(--ww-pencil); padding: 12px 16px; }
+.ww .wwr-again ol { margin: 0; padding-left: 24px; display: grid; gap: 8px; list-style: decimal; }
+@keyframes wwr-nod { from { transform: translateY(-8px); } to { transform: translateY(6px); } }
+.ww.wwr-fly.is-still .wwr-join svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .ww .wwr-join svg { animation: none !important; } }
+
+/* the pads, in the game's own paper and ink */
+.ww .wwr-hands { position: relative; }
+.ww .wwr-hands .wwr-away { visibility: hidden; }
+.ww .wwr-hands .wwc { --wwc-ink: var(--ww-ink); --wwc-paper: var(--ww-cream); --wwc-mark: var(--ww-plum); }
+.ww .wwr-hands .wwc button {
+  border-radius: 3px; font-family: var(--ww-sans); font-size: 18px; font-weight: 700;
+  box-shadow: inset 0 0 0 3px var(--ww-cream), inset 0 0 0 4px var(--ww-ink), 2px 3px 0 rgba(38, 42, 61, 0.3);
+}
+.ww .wwr-hands .wwc button.is-due { border-color: var(--ww-plum); box-shadow: inset 0 0 0 3px var(--ww-cream), inset 0 0 0 6px var(--ww-plum), 2px 3px 0 rgba(38, 42, 61, 0.3); }
+.ww .wwr-hands .wwc button.is-held { color: var(--ww-ink); background: var(--ww-cream) repeating-linear-gradient(135deg, transparent 0 5px, rgba(38, 42, 61, 0.16) 5px 7px); border-color: var(--ww-ink); transform: translate(1px, 2px); }
+/* the pads never change size: a pad must not move under a thumb */
+.ww .wwr-hands .wwc-pad { flex: 1 1 0; min-width: 0; }
+.ww .wwr-hands .wwc-pad small { white-space: normal; min-height: 38px; }
+.ww .wwr-hands .wwc button[aria-disabled='true'] { opacity: 1; }
+.ww.wwr-fly[data-state='wait'][data-way='begin'] .wwc-pad, .ww.wwr-fly[data-state='wait'] .wwc-pad[data-pad='in'], .ww.wwr-fly[data-state='wait'] .wwc-pad[data-pad='top'] { opacity: 0.45; }
+
+/* the watch, and the call, where the pads were */
+.ww .wwr-watching { position: absolute; inset: 0; display: grid; align-content: center; gap: 8px; padding: 16px 20px; text-align: center; background: var(--ww-cream); color: var(--ww-ink); }
+.ww .wwr-call { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 12px; background: var(--ww-cream); color: var(--ww-ink); }
+.ww .wwr-call:focus { outline: none; }
+.ww .wwr-call-row { display: grid; grid-template-columns: repeat(6, minmax(48px, 1fr)); gap: 4px; }
+.ww .wwr-call-row .ww-btn { padding: 0; min-height: 64px; font: 500 22px/1 var(--ww-mono); }
+.ww .wwr-call .ww-pick-ends { max-width: none; margin: 0; }
+
+/* the card, the ratings, the recap */
+.ww.wwr-page .wwg-content { justify-content: flex-start; padding-top: max(8px, env(safe-area-inset-top)); }
+.ww .wwr-sheet, .ww .wwr-question { display: grid; gap: 12px; padding: 24px 20px; }
+.ww .wwr-lines { display: grid; gap: 12px; }
+.ww .wwr-dizzy { gap: 10px; }
+.ww .wwr-whole { white-space: nowrap; }
+.ww .wwr-dizzy:focus { outline: none; }
+.ww .ww-dialog:has(.wwr-dizzy) .ww-dialog-actions { position: sticky; bottom: -24px; margin: 12px -8px -12px; padding: 12px 8px 36px; background: var(--ww-cream); }
+.ww .wwr-help { display: grid; gap: 8px; padding: 10px 14px; border: 2px solid var(--ww-plum); }
+.ww .wwr-more { display: grid; }
+.ww .wwr-more summary { list-style: none; width: 100%; }
+.ww .wwr-more summary::-webkit-details-marker { display: none; }
+.ww .wwr-more > .wwr-lines { padding-top: 12px; }
+.ww .wwr-air-line { margin: 0; width: 100%; }
+/* a tall panel on a short phone scrolls inside itself */
+.ww .ww-dialog:has(.wwr-lines) { max-height: 100dvh; overflow-y: auto; }
+.ww .wwr-lost { margin: 0; padding: 8px 12px; border-left: 3px solid var(--ww-ink); }
+.ww .wwr-lost span { display: block; color: var(--ww-pencil); }
+.ww .wwr-foot { display: grid; gap: 12px; }
+.ww .wwr-foot p { margin: 0; }
+.ww .wwr-go { display: flex; gap: 12px; }
+.ww .wwr-go > * { flex: 1 1 0; }
+/* a foot with a line to mark is too tall to hold in sight */
+.ww .wwh-go.is-near:has(.wwr-rate) { position: static; }
+.ww .wwr-past { display: flex; flex-wrap: wrap; gap: 8px; }
+.ww .wwr-past > * { flex: 1 1 auto; padding: 10px 12px; font-size: 16px; }
+.ww .wwr-break { display: flex; align-items: center; gap: 12px; text-align: left; }
+.ww .wwr-tick { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 2px solid var(--ww-ink); border-radius: 50%; font: 500 22px/1 var(--ww-mono); }
+.ww .wwr-hum { color: var(--ww-pencil); }
+@media (max-height: 900px) { .ww .wwr-hum { display: none; } }
+.ww .wwr-break p { flex: 1; text-align: left; }
+.ww .wwr-why { border-left: 3px solid var(--ww-ink); padding: 4px 0 4px 14px; }
+.ww .wwr-how { margin: 0; padding: 12px 0 0 24px; display: grid; gap: 8px; border-top: 1.5px dashed var(--ww-pencil); list-style: decimal; }
+/* keys are said where there is likely to be a keyboard */
+.ww .wwr-keys { display: none; }
+@media (hover: hover) and (pointer: fine) { .ww .wwr-keys { display: block; } }
+.ww .wwr-rate { display: grid; gap: 8px; padding: 12px 0; }
+.ww .wwr-rate + .wwr-rate { border-top: 1.5px dashed var(--ww-pencil); }
+.ww .wwr-air { position: relative; pointer-events: none; height: clamp(180px, 34dvh, 340px); }
+@media (max-height: 700px) { .ww .wwr-air { height: 172px; } }
+.ww .wwr-stamp { position: absolute; right: 16px; bottom: 12px; padding: 8px; background: var(--ww-cream); }
+.ww .wwr-recap-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+.ww .wwr-six { display: grid; grid-template-columns: repeat(6, 1fr); justify-items: center; align-items: center; }
+.ww .wwr-six > span { display: grid; justify-items: center; }
+.ww .wwr-six.is-called { grid-template-columns: repeat(3, 1fr); gap: 8px 4px; text-align: center; }
+.ww .wwr-dash { display: block; width: 14px; border-top: 3px solid var(--ww-pencil); }
+.ww .wwr-says { display: grid; gap: 4px; }
+.ww .wwr-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; }
+/* always in sight: the card scrolls behind them (Y7) */
+.ww .wwr-ways { position: sticky; bottom: 0; z-index: 1; display: grid; gap: 8px; margin: 4px -8px -12px; padding: 10px 8px max(12px, env(safe-area-inset-bottom)); background: var(--ww-cream); }
+.ww .wwr-answers { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; }
+.ww .wwr-said { border-left: 3px solid var(--ww-ink); padding-left: 12px; }
+.ww .wwr-ask .wwg-content { justify-content: flex-start; }
+
+@media (min-width: 900px) {
+  .ww.wwr-fly .wwg-content { max-width: 620px; }
+  .ww.wwr-page .wwg-content { max-width: 620px; padding-top: 24px; }
+}
+@media (max-height: 700px) {
+  .ww .wwr-board { gap: 6px; }
+  .ww .wwr-fact { left: 18px; bottom: 16px; }
+  .ww .wwr-join .ww-say { font-size: 19px; }
+  .ww .wwr-join { padding: 12px 16px; gap: 4px; }
+  .ww .wwr-join svg { height: 40px; }
+  .ww .wwr-again ol { gap: 4px; }
+  .ww .wwr-again .ww-body { font-size: 14px; line-height: 1.35; }
+  .ww .wwr-head h1 { font-size: 20px; white-space: nowrap; }
+}
+
+/* a phone on its side: the sheet on the left, everything else beside it, nothing below the edge (X5) */
+@media (max-height: 500px) and (min-aspect-ratio: 5 / 4) {
+  .ww.wwr-fly .wwg-content { max-width: none; }
+  .ww .wwr-board {
+    display: grid; gap: 6px 12px; grid-template-columns: minmax(0, 1fr) minmax(300px, 46%); grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .ww .wwr-board > * { grid-column: 2; min-width: 0; }
+  .ww .wwr-board > .wwr-mid { grid-column: 1; grid-row: 1 / -1; padding-top: 74px; }
+  .ww .wwr-board > .ww-sr { grid-column: 1; grid-row: 1; }
+  .ww .wwr-board > .wwr-hands { grid-row: 5; align-self: stretch; }
+  .ww .wwr-leaving { left: 0; width: 100%; transform: none; }
+  .ww .wwr-line { min-height: 64px; }
+  .ww .wwr-strip { min-height: 34px; }
+  .ww .wwr-hands .wwc, .ww .wwr-hands > div:first-child { height: 100%; }
+  .ww .wwr-hands .wwc-pads, .ww .wwr-hands .wwc-pads.is-stacked, .ww .wwr-hands .wwc .wwc-track { flex: 1 1 0; height: auto; min-height: 0; }
+  .ww .wwr-hands .wwc-pad small { min-height: 18px; }
+  .ww .wwr-line[data-due][data-way='flow']::after { left: 75%; }
+  /* a foot that stays in sight would leave no room for the card it belongs to */
+  .ww.wwr-page .wwh-go.is-near { position: static; }
+  .ww .wwr-air { height: 88px; }
+  .ww .wwr-sheet { padding-top: 14px; }
+  .ww .wwr-ways { grid-template-columns: 2fr 1fr; }
+  .ww .wwr-ways > :only-child { grid-column: 1 / -1; }
+  /* what a dizzy person is told is on the screen without scrolling */
+  .ww .ww-dialog:has(.wwr-dizzy) { padding-top: 6px; padding-bottom: 6px; }
+  .ww .ww-dialog:has(.wwr-dizzy) .ww-card { padding: 14px 20px 12px; }
+  .ww .wwr-dizzy { gap: 6px; }
+  .ww .ww-dialog:has(.wwr-dizzy) .ww-dialog-actions { bottom: -6px; margin: 8px -4px 0; padding: 8px 4px 10px; }
+}

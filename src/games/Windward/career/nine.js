@@ -2,7 +2,7 @@
 // R31 to R37). A cell's id is its shape and its pace: 'longTail.quicker'.
 
 import { LIMITS } from './limits.js'
-import { median, isOneBreath, wholeOf } from '../core/index.js'
+import { PARTS, median, isOneBreath, wholeOf } from '../core/index.js'
 
 export const PACES = Object.freeze(['yours', 'slower', 'quicker'])     // 0, 1, 2 in R34
 export const SHAPES = Object.freeze(['even', 'longTail', 'tallTop'])
@@ -14,6 +14,7 @@ export const isQuicker = (cell) => cellOf(cell).pace === 'quicker'
 
 // The four numbers, in ms, to the tenth of a second that a card shows.
 export function cellPlan(cell, n) {
+  if (!(n >= LIMITS.N_MIN && n <= LIMITS.N_MAX)) throw new Error(`windward: no pace for ${cell}`)
   const { shape, pace } = cellOf(cell)
   const moving = n * SHARE[pace] - 2 * STILL
   const apart = shape === 'even' ? 0 : Math.max(moving / 5, 1000)
@@ -22,11 +23,27 @@ export function cellPlan(cell, n) {
   return { rest: STILL, in: shape === 'tallTop' ? long : short, pause: STILL, out: shape === 'tallTop' ? short : long }
 }
 
-// N from the own round that opens the first pass: its kites 2 to 6 (R33).
-export function paceOf(kites, c0) {
-  const used = kites.slice(1).filter(isOneBreath).map(wholeOf)
-  const raw = used.length >= 3 ? median(used) : c0 ?? LIMITS.N_FALLBACK
-  return Math.min(LIMITS.N_MAX, Math.max(LIMITS.N_MIN, raw))
+export const isCellPlan = (plan) => !!plan && PARTS.every((p) => Number.isFinite(plan[p]) && plan[p] > 0)
+
+// N, from the own round that opens the first pass: its kites 2 to 6 (R33), or as many as can
+// be read. -> { n, own }: n is held to the limits, own is the breath as it was. null when
+// fewer than three kites were finished (F13).
+export function paceOf(kites) {
+  const finished = kites.filter((k) => k.ended === 'flown')
+  if (finished.length < LIMITS.OPENER_MIN_KITES) return null
+  const enough = (list) => list.length >= LIMITS.OPENER_MIN_KITES
+  const used = [kites.slice(1).filter(isOneBreath), finished.filter(isOneBreath), finished].find(enough)
+  const own = median(used.map(wholeOf))
+  return { own, n: Math.min(LIMITS.N_MAX, Math.max(LIMITS.N_MIN, own)) }
+}
+
+// S12: what a card may truly say. name: 'middle' when N is not the player's own pace.
+// little: it is quicker than their own breath, by no more than the words allow.
+export function paceSaid(cell, { n, own }) {
+  const { pace } = cellOf(cell)
+  const whole = wholeOf(cellPlan(cell, n))
+  const by = (own - whole) / own
+  return { name: pace === 'yours' && own !== n ? 'middle' : pace, whole, own, little: pace === 'quicker' && by > 0 && by <= LIMITS.QUICKER_SAID_TO }
 }
 
 // R34. list: 0 to 8.

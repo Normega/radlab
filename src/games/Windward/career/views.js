@@ -1,11 +1,12 @@
 // What each screen draws, worked out from the state. Plain data, no sentences.
 
-import { RULES, SIZES, planOf, wholeOf } from '../core/index.js'
+import { RULES, SIZES, planOf, wholeOf, answersOf, typicalOf, numbersOf } from '../core/index.js'
 import { logBook as episodes } from '../listen/index.js'
 import { RANKS, rankOf } from './limits.js'
 import { LEVELS, levelOf, keyOf, partsOf } from './levels.js'
-import { CELLS, cellOf, cellPlan, isComplete } from './nine.js'
+import { CELLS, cellOf, cellPlan, paceSaid, isComplete } from './nine.js'
 import { hourOf, isoOf, partOfDay } from './days.js'
+import { restLeft } from './derive.js'
 import { nextStep, mayBegin, flightFor, roundFor, readyFor } from './next.js'
 
 const EVERY_ROW = ['even', 'longTail', 'tallTop', 'rightWing', 'leftWing', 'square']
@@ -15,15 +16,16 @@ const EVERY_ROW = ['even', 'longTail', 'tallTop', 'rightWing', 'leftWing', 'squa
 export function homeView(state) {
   const { levels, day, daily, nine } = state
   const flight = (which) => {
-    if (!state.picks[which]) return []
     const step = flightFor(state, which)
-    return [{ id: which, cell: state.picks[which], flies: step.spec.cell, swap: step.swap, blocked: mayBegin(state, step), choices: step.choices }]
+    if (!step) return []
+    return [{ id: which, cell: state.picks[which], flies: step.spec.cell, said: step.said, swap: step.swap, blocked: mayBegin(state, step), choices: step.choices }]
   }
   return {
     open: state.met,
     buttons: [{ id: 'fly', next: nextStep(state) }, ...flight('calm'), ...flight('lively')],
-    sixLeft: day.ended || day.dizzy || day.minutesUsed ? 0 : day.sixLeft,
-    closed: day.dizzy ? 'dizzy' : day.minutesUsed ? 'minutes' : day.ended ? 'ended' : day.sixLeft < 1 ? 'six' : null,
+    sixLeft: day.ended || day.dizzy || day.minutesUsed || !state.guarded ? 0 : day.sixLeft,
+    resting: restLeft(state),                          // ms
+    closed: day.dizzy ? 'dizzy' : !state.guarded ? 'unguarded' : day.minutesUsed ? 'minutes' : day.ended ? 'ended' : day.sixLeft < 1 ? 'six' : null,
     board: { open: daily.open, begun: daily.begun, ...(daily.open && boardOf(state)) },
     chart: { open: nine.open },
     hill: { count: state.hill.count, rank: state.hill.rank.id },
@@ -111,14 +113,14 @@ export function chartView(state) {
     const everFlown = nine.passes.some((p) => p.cells.some((c) => c.cell === cell && c.state === 'flown'))
     const marks = mine.flatMap(pairsOf)
     return {
-      cell, ...cellOf(cell), plan: nine.n ? cellPlan(cell, nine.n) : null,
+      cell, ...cellOf(cell), plan: nine.n ? cellPlan(cell, nine.n) : null, said: nine.n ? paceSaid(cell, nine) : null,
       state: mine.some((r) => r.spec.kind === 'cell' && r.earned) ? 'earned' : everFlown ? 'flown' : now?.state === 'aside' ? 'aside' : 'notFlown',
       marks, rated: marks.length, calm: picks.calm === cell, lively: picks.lively === cell,
     }
   })
   const done = pass && isComplete(pass)
   return {
-    open: nine.open, n: nine.n, cells,
+    open: nine.open, n: nine.n, ownPace: nine.own, cells,
     own: rounds.filter((r) => r.nine?.opener).flatMap(pairsOf),
     pass: pass && { k: pass.k, complete: done, left: pass.cells.filter((c) => !c.state).length, cells: pass.cells },
     may: !nine.open ? null : !pass ? 'start' : done ? 'again' : 'goOn',
@@ -152,6 +154,7 @@ export function recapView(state, id) {
   const rose = (n) => (n ? rankOf(n).id !== rankOf(n - 1).id : false)
   const own = r.spec.kind === 'own'
   const counts = own ? !!r.explores : r.ordinal !== undefined
+  const typical = typicalOf(r.kites)
   return {
     id, key: r.key, spec: r.spec, size: r.size, kites: r.kites, slots: r.slots, endedBy: r.endedBy ?? null, completed: r.completed,
     earned: r.earned, stamp: r.earnedSlot, held: r.heldSlot,
@@ -160,10 +163,29 @@ export function recapView(state, id) {
     count: r.ordinal ?? null,
     newRank: counts && rose(r.ordinal) ? rankOf(r.ordinal).id : null,
     newHillRank: r.hillOrdinal && rose(r.hillOrdinal) ? rankOf(r.hillOrdinal).id : null,
+    // An own round: { finished, median, why }. why: null, 'fast' (S5's line) or 'few'.
+    own: r.own ?? null,
+    // Its middle kite, and the rule's numbers at the size it ended on, in one form whatever came
+    // of it. See typicalOf and numbersOf in core.
+    typical, rule: numbersOf(r.spec, r.kites.at(-1)?.size ?? r.size, typical),
+    // Listening rounds: { each, round, right, of }. slots then says only which kites fit.
+    answers: answersOf(r.spec, r.kites, r.answers),
     calls: r.calls, pace: r.pace ?? null, marks: pairsOf(r),
     quicker: r.quicker, day: state.day,
     set: r.spec.kind === 'cell' ? state.nine.pass?.cells.find((c) => c.round === id)?.state ?? null : null,
   }
+}
+
+// Every whole kite flown today, in the order they went up: [{ key, round, slot, size, parts }].
+// The first session's last kite is among them, with round null. It is in no other count.
+export function kitesToday(state) {
+  const today = state.day.number
+  const isWhole = (k) => k.ended === 'flown' && k.in > 0 && k.out > 0
+  const kite = (k, key, round, slot) => ({ key, round, slot, size: k.size, parts: { rest: k.rest, in: k.in, pause: k.pause, out: k.out } })
+  const { lone } = state
+  const groups = state.rounds.filter((r) => r.day === today).map((r) => ({ at: r.at, kites: r.kites.flatMap((k, slot) => (isWhole(k) ? [kite(k, r.key, r.id, slot)] : [])) }))
+  if (lone?.day === today && isWhole(lone.kite)) groups.push({ at: lone.at, kites: [kite(lone.kite, 'lastKite', null, 0)] })
+  return groups.sort((a, b) => a.at - b.at).flatMap((g) => g.kites)
 }
 
 export const logBook = (state) => episodes(state.hut.heard)

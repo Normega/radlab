@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { RULES, planOf, SIZES } from '../core/index.js'
-import { traitsOf, flightPose, tailShape, windOf, dayWind, flightWord, meanTraits } from './flight.js'
+import { RULES, planOf, SIZES, tolFor } from '../core/index.js'
+import { seeded } from '../core/breather.js'
+import { traitsOf, flightPose, tailShape, windOf, dayWind, flightWord, meanTraits, WIDE_MS } from './flight.js'
 import { ridgeOf, ridgeUpTo, BASE } from './ridge.js'
 import { createTrain, stepTrain, onLine, withinReach } from './train.js'
 import { SHAPES, flyOnce, createRun, pastRounds } from './player.js'
@@ -30,13 +31,57 @@ test('flight reads the breath and nothing else', () => {
   assert.deepEqual(traitsOf({ ...parts, success: true, failed: [] }), traitsOf({ ...parts, success: false, failed: ['out'] }))
 })
 
-test('each part gives its own character', () => {
-  assert.equal(flightWord(traitsOf(planOf('longTail', 'full'))), 'tail')
-  assert.equal(flightWord(traitsOf(planOf('rightWing', 'full'))), 'hang')
-  assert.equal(flightWord(traitsOf(planOf('tallTop', 'full'))), 'climb')
-  assert.equal(flightWord(traitsOf(planOf('leftWing', 'full'))), 'drift')
-  assert.equal(flightWord(traitsOf(planOf('even', 'full'))), 'steady')
-  assert.equal(flightWord(traitsOf({ rest: 500, in: 2000, pause: 0, out: 0 })), 'streamer')
+const word = (k) => flightWord(traitsOf(k))
+
+test('each plan gets the word for its shape, at every size', () => {
+  const want = { longTail: 'tail', rightWing: 'hang', tallTop: 'climb', leftWing: 'drift', even: 'steady', square: 'square' }
+  for (const [row, w] of Object.entries(want)) for (const size of SIZES) assert.equal(word(planOf(row, size)), w, `${row} ${size}`)
+  assert.equal(word({ rest: 500, in: 2000, pause: 0, out: 0 }), 'streamer')
+})
+
+test('the word is true of a natural breath (Y10)', () => {
+  // the stranger's kite: needle-thin, in and out alike. steady, and nothing about four parts
+  assert.equal(word({ rest: 400, in: 4500, pause: 400, out: 4500 }), 'steady')
+  assert.equal(word({ rest: 600, in: 2600, pause: 400, out: 3000 }), 'steady')
+  // a half-second rest or pause is never called long or wide, whatever its share
+  assert.notEqual(word({ rest: 500, in: 1000, pause: 100, out: 1000 }), 'drift')
+  assert.notEqual(word({ rest: 100, in: 1000, pause: 600, out: 1100 }), 'hang')
+  assert.equal(word({ rest: 1400, in: 2000, pause: 300, out: 2100 }), 'steady')
+  assert.equal(word({ rest: 1600, in: 2000, pause: 300, out: 2100 }), 'drift')
+  assert.equal(word({ rest: 300, in: 2000, pause: 1700, out: 2100 }), 'hang')
+  // in and out not alike: the longer one is named, never "steady"
+  assert.equal(word({ rest: 400, in: 3000, pause: 300, out: 3900 }), 'tail')
+  assert.equal(word({ rest: 400, in: 3900, pause: 300, out: 3000 }), 'climb')
+  // four alike but short is not a square sail
+  assert.notEqual(word({ rest: 1000, in: 1200, pause: 1000, out: 1200 }), 'square')
+  assert.equal(word({ rest: 1800, in: 2200, pause: 1700, out: 2000 }), 'square')
+})
+
+test('over two thousand ordinary breaths, no word says more than the breath did', () => {
+  const r = seeded(2412)
+  const alike = (a, b) => Math.abs(a - b) <= tolFor(Math.max(a, b))
+  const seen = new Set()
+  for (let i = 0; i < 2400; i++) {
+    const k = { rest: Math.round(r.between(0, 3500)), in: Math.round(r.between(1000, 7000)), pause: Math.round(r.between(0, 3500)), out: Math.round(r.between(1000, 8000)) }
+    const w = word(k), id = `${w} ${JSON.stringify(k)}`
+    seen.add(w)
+    if (w === 'steady') assert.ok(alike(k.in, k.out), id)
+    if (w === 'tail') assert.ok(k.out > k.in && !alike(k.in, k.out), id)
+    if (w === 'climb') assert.ok(k.in > k.out && !alike(k.in, k.out), id)
+    if (w === 'hang') assert.ok(k.pause >= WIDE_MS, id)
+    if (w === 'drift') assert.ok(k.rest >= WIDE_MS, id)
+    if (w === 'square') assert.ok(Math.min(k.rest, k.in, k.pause, k.out) >= WIDE_MS && alike(Math.max(k.rest, k.in, k.pause, k.out), Math.min(k.rest, k.in, k.pause, k.out)), id)
+    if (alike(k.in, k.out)) assert.ok(w !== 'tail' && w !== 'climb', id)
+  }
+  assert.deepEqual([...seen].sort(), ['climb', 'drift', 'hang', 'square', 'steady', 'tail'])
+})
+
+test('the word changes nothing about the flight', () => {
+  const k = { rest: 400, in: 4500, pause: 400, out: 4500 }
+  const { ms, ...flies } = traitsOf(k)
+  assert.deepEqual(ms, k)
+  assert.deepEqual(Object.keys(flies).sort(), ['climb', 'drift', 'hang', 'loose', 'tail'])
+  assert.deepEqual(flightPose(traitsOf(k), windOf(2), 9, { slot: 3 }), flightPose(flies, windOf(2), 9, { slot: 3 }))
 })
 
 test('a kite stays up, within reach and on the same side of the sky', () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createStore, deviceAdapter, newId, openStore } from './index.js'
-import { canonical, problemIn, unwrap, wrap } from './record.js'
+import { canonical, pack, problemIn, unpack, unwrap, wrap } from './record.js'
 import { createStamp, fact as make } from '../career/facts.js'
 import { flyCareer } from '../core/breather.js'
 
@@ -24,6 +24,7 @@ function browser({ limit = Infinity } = {}) {
         key: (i) => [...map.keys()][i] ?? null,
         getItem: (k) => map.get(k) ?? null,
         setItem(k, v) {
+          b.before?.(k)
           if (used() - (map.has(k) ? k.length + map.get(k).length : 0) + k.length + v.length > b.limit) {
             throw Object.assign(new Error('full'), { name: 'QuotaExceededError' })
           }
@@ -64,10 +65,10 @@ test('a whole round of the facts career/ makes is saved and read back', () => {
   const { store } = b.tab()
   const stamp = createStamp({ now: store.now, tz: () => 'America/Toronto', newId })
   const spec = { kind: 'plan', row: 'even' }
-  const { kites, log } = flyCareer(1, { loads: 1, maxRounds: 1, choose: () => ({ spec, size: 'full', control: 'two' }) })[0]
+  const { kites } = flyCareer(1, { loads: 1, maxRounds: 1, choose: () => ({ spec, size: 'full', control: 'two' }) })[0]
   const round = newId()
   const all = [make.begun(stamp(), { round, step: { key: '2.even', spec, size: 'full' }, control: 'two' }),
-    ...kites.map((kite, slot) => make.kite(stamp(), { round, slot, kite })), make.ended(stamp(), { round, how: 'flown', log }),
+    ...kites.map((kite, slot) => make.kite(stamp(), { round, slot, kite })), make.ended(stamp(), { round, how: 'flown', kites }), make.time(stamp(), { round, ms: 4200 }), make.clock(stamp(), { past: 1 }),
     make.rating(stamp(), { round, line: 'calm', when: 'after', value: null }), make.pick(stamp(), { which: 'calm', cell: null })]
   assert.ok(all.every((f) => store.add(f).ok))
   assert.deepEqual(b.tab().store.facts(), JSON.parse(JSON.stringify(all)))
@@ -124,7 +125,7 @@ test('storage that takes a write and keeps nothing is noticed', () => {
 })
 
 test('a full device: the fact stays, the flag goes up, and it is saved once there is room', () => {
-  const b = browser({ limit: 900 })
+  const b = browser({ limit: 1200 })
   const { store } = b.tab()
   const all = Array.from({ length: 8 }, () => fact())
   const saved = all.map((f) => store.add(f).ok)
@@ -242,6 +243,197 @@ test('facts of the same moment keep the order they were made in', () => {
   assert.deepEqual(b.tab().store.facts().map((f) => f.i), same.map((f) => f.i))
 })
 
+// ── room ──
+const kiteBody = (i) => ({ round: newId(), slot: i % 6, kite: { begin: 1000 * i, ms: 9000 + i, in: 4000 + i, out: 5000 - i, ended: 'flown', scored: true, size: 'full', flags: {}, success: i % 3 > 0 } })
+const many = (n, more) => Array.from({ length: n }, (_, i) => fact({ ...kiteBody(i), ...more }))
+const keysOf = (b, part) => [...b.map.keys()].filter((k) => k.startsWith(`windward/guest/${part}/`))
+const fill = (b, spare = 0) => { b.limit = b.used() + spare }
+// Until something other than a kite or a limit cannot be saved.
+const crowd = (store) => { let n = 0; while (store.add(fact({ type: 'rating', value: Math.random() })).ok) n++; return n }
+
+test('a block holds every record exactly, and says so if it does not', () => {
+  const raws = many(100, { note: 'caf\u00e9 \u{1fa81} "quoted"\n' }).map((f, i) => wrap(f, 'dev', i + 1))
+  const block = pack(raws)
+  assert.deepEqual(unpack(block), raws)
+  assert.ok(block.length < raws.join('').length / 3)
+  for (const bad of [block.slice(0, -40), block.replace(/.(.{50})$/, '#$1'), block.replace('1.100.', '1.99.'), '', 'x']) assert.equal(unpack(bad), null)
+})
+
+test('older facts are packed when the game opens, and nothing about them changes', () => {
+  const b = browser()
+  const one = b.tab()
+  const all = many(350)
+  all.forEach(one.store.add)
+  const before = b.used()
+  const two = b.tab()
+  assert.deepEqual(two.store.facts(), all)
+  assert.deepEqual([keysOf(b, 'p').length, keysOf(b, 'f').length], [3, 50])
+  assert.ok(b.used() - 120000 < (before - 120000) / 2, `${before} ${b.used()}`)   // beside the room held back
+  assert.deepEqual([one.store.facts().length, one.store.status().missing, one.store.status().safe], [350, 0, true])
+  assert.equal(two.store.add(all[5]).already, true)
+  assert.equal(two.store.add({ ...all[5], slot: 9 }).why, 'conflict')
+  assert.equal(JSON.parse(two.store.exportAll()).records.length, 350)
+  assert.deepEqual(b.tab().store.facts(), all)
+  two.store.clear()
+  assert.deepEqual([one.store.facts().length, keysOf(b, 'p').length], [0, 0])
+})
+
+test('a page that dies while packing loses nothing, and the next one finishes', () => {
+  const all = many(130)
+  for (let dies = 0; dies < 110; dies += 9) {
+    const b = browser()
+    const { store, storage } = b.tab()
+    all.forEach(store.add)
+    let left = dies
+    const dying = { ...storage, key: storage.key, getItem: storage.getItem,
+      setItem(k, v) { if (left-- <= 0) throw new Error('dead'); storage.setItem(k, v) },
+      removeItem(k) { if (left-- <= 0) throw new Error('dead'); storage.removeItem(k) } }
+    Object.defineProperty(dying, 'length', { get: () => storage.length })
+    createStore({ adapter: deviceAdapter({ storage: dying, win: null, newId }) })
+    const next = b.tab().store
+    assert.deepEqual(next.facts(), all, `died after ${dies}`)
+    assert.equal(keysOf(b, 'p').length * 100 + keysOf(b, 'f').length, 130)
+  }
+})
+
+test('a damaged block is kept, counted and exported, and a backup brings its facts back', () => {
+  const b = browser()
+  const all = many(250)
+  all.forEach(b.tab().store.add)
+  const backup = b.tab().store.exportAll()
+  const key = keysOf(b, 'p')[0]
+  const spoilt = `${b.map.get(key).slice(0, 500)}AAAA${b.map.get(key).slice(504)}`
+  b.map.set(key, spoilt)
+  const { store } = b.tab()
+  assert.deepEqual([store.facts().length, store.status().damaged], [150, 100])
+  assert.deepEqual(store.unread().map((u) => [u.why, u.count, u.fact]), [['damaged', 100, null]])
+  assert.equal(JSON.parse(store.exportAll()).unread[0], spoilt)
+  assert.equal(store.importAll(backup).added, 100)
+  assert.deepEqual(b.tab().store.facts(), all)
+  assert.equal(b.map.get(key), spoilt)
+})
+
+test('a block from a newer version is left alone', () => {
+  const b = browser()
+  b.map.set('windward/guest/p/x', '2.40.00000000.zzz')
+  const { store } = b.tab()
+  assert.deepEqual([store.status().newer, store.unread()[0].why], [40, 'newer'])
+  assert.equal(b.map.get('windward/guest/p/x'), '2.40.00000000.zzz')
+})
+
+test('a record nobody can read keeps the date it was first met, and is given with what can be made out', () => {
+  const b = browser()
+  const { storage } = b.tab()
+  const newer = JSON.stringify({ v: 2, f: fact({ type: 'dizzy' }) })
+  b.map.set('windward/guest/f/later', newer)
+  b.map.set('windward/guest/f/torn', '{"v":1,"f"')
+  const open = (time) => createStore({ adapter: deviceAdapter({ storage, win: null, newId }), clock: () => time })
+  const first = open(1000).unread()
+  assert.deepEqual(first.map((u) => [u.id, u.why, u.count, u.fact?.type, u.seenAt]).sort(), [['later', 'newer', 1, 'dizzy', 1000], ['torn', 'damaged', 1, undefined, 1000]])
+  assert.deepEqual(open(9000).unread(), first)
+  b.map.delete('windward/guest/f/torn')
+  assert.deepEqual(open(9000).unread().map((u) => u.id), ['later'])
+})
+
+test('a full device packs what it has before it gives up', () => {
+  const b = browser()
+  const { store } = b.tab()
+  many(90).forEach(store.add)
+  fill(b)
+  assert.equal(store.add(fact({ type: 'rating', value: 4 })).ok, true)
+  assert.equal(b.tab().store.facts().length, 91)
+})
+
+test('a dizzy press on a full device is there after a reload, and so are the round and its kites', () => {
+  const b = browser()
+  const { store } = b.tab()
+  many(10).forEach(store.add)
+  fill(b, 20)
+  const vital = [fact({ type: 'begun', round: 'r' }), fact({ type: 'time', round: 'r', ms: 4000 }), fact({ type: 'size', size: 'small', from: 'smaller' }), fact({ type: 'clock', past: 1 }), fact(kiteBody(1)), fact({ type: 'dizzy', round: 'r' }), fact({ type: 'ended', round: 'r', how: 'dizzy' })]
+  for (const f of vital) assert.equal(store.add(f).ok, true, f.type)
+  assert.deepEqual([store.status().why, store.status().safe, store.status().unguarded], ['low', false, false])     // told at once
+  const more = crowd(store)
+  assert.ok(more > 20, `${more}`)                                          // told well before anything is lost
+  assert.equal(store.status().why, 'full')
+  const last = [fact({ type: 'begun', round: 's' }), fact({ type: 'dizzy', round: 's' })]
+  for (const f of last) assert.equal(store.add(f).ok, true)
+  const next = b.tab().store
+  assert.deepEqual(next.facts().filter((f) => f.type !== 'rating').slice(-vital.length - 2), [...vital, ...last])
+  assert.equal(next.status().lost, store.status().unsaved)                 // and told again
+  assert.equal(next.status().safe, false)
+})
+
+test('the room runs out for kites before it does for dizzy presses, and then it says so', () => {
+  const b = browser()
+  const { store } = b.tab()
+  fill(b)
+  let kites = 0
+  while (store.add(fact({ ...kiteBody(kites), pad: 'x'.repeat(4000 - Math.floor(Math.random() * 9)) })).ok) kites++
+  assert.ok(kites > 5)
+  assert.equal(store.status().why, 'full')
+  assert.equal(store.add(fact({ type: 'dizzy' })).ok, true)
+  assert.equal(store.status().unguarded, false)
+  let presses = 1
+  while (store.add(fact({ type: 'begun', round: newId() })).ok) presses++
+  assert.ok(presses > 100, `${presses}`)
+  assert.equal(store.status().unguarded, true)
+  assert.equal(b.tab().store.facts().filter((f) => f.type === 'dizzy').length, 1)
+})
+
+test('ratings, however many, never use up what is held back for the limits', () => {
+  const b = browser()
+  b.limit = 400000
+  let kept = 0
+  for (let day = 0; day < 12; day++) {
+    const { store } = b.tab()
+    kept += crowd(store)
+    assert.ok(b.map.get('windward/reserve').length > 90000, `day ${day}: ${b.map.get('windward/reserve').length}`)
+    assert.equal(store.status().unguarded, false)
+    store.close()
+  }
+  assert.ok(kept > 500)
+  assert.equal(b.tab().store.add(fact({ type: 'dizzy' })).ok, true)
+})
+
+test('the player is told of lost kites until they have read it', () => {
+  const b = browser()
+  const first = b.tab().store
+  fill(b)
+  crowd(first); first.add(fact({ type: 'rating' }))
+  assert.equal(first.status().why, 'full')
+  assert.deepEqual([b.tab().store.status().lost, b.tab().store.status().lost], [2, 2])
+  b.limit = Infinity
+  const later = b.tab().store
+  assert.equal(later.status().why, 'lost')
+  assert.equal(later.retry(), true)
+  assert.equal(b.tab().store.status().safe, true)
+})
+
+test('nothing is said to be lost once there was room for it after all', () => {
+  const b = browser()
+  const { store } = b.tab()
+  fill(b)
+  const saved = crowd(store)
+  assert.equal(b.tab().store.status().lost, 1)
+  b.limit = Infinity
+  assert.equal(store.retry(), true)
+  assert.deepEqual([b.tab().store.status().lost, b.tab().store.facts().length], [0, saved + 1])
+})
+
+test('the kite in the air: one note, written over, kept on a full device, not a fact', () => {
+  const b = browser()
+  const { store } = b.tab()
+  store.add(fact())
+  assert.equal(store.air(), null)
+  fill(b)
+  for (let slot = 0; slot < 3; slot++) assert.equal(store.setAir({ round: 'r', slot, size: 'small', begin: 5000 }), true)
+  const next = b.tab().store
+  assert.deepEqual(next.air(), { round: 'r', slot: 2, size: 'small', begin: 5000 })
+  assert.equal(next.facts().length, 1)
+  next.setAir(null)
+  assert.equal(b.tab().store.air(), null)
+})
+
 test('clear empties every tab and brings nothing back', () => {
   const b = browser()
   const [one, two] = [b.tab(), b.tab()]
@@ -250,6 +442,113 @@ test('clear empties every tab and brings nothing back', () => {
   assert.deepEqual([one.store.facts().length, two.store.facts().length], [0, 0])
   two.store.add(fact())
   assert.equal(b.tab().store.facts().length, 1)
+})
+
+test('after clear, nothing kept under windward/ is from before, and the next player is not tied to the last', () => {
+  const b = browser()
+  b.map.set('windward/device', 'from-an-older-layout')
+  const [one, two] = [b.tab(), b.tab()]
+  assert.deepEqual([...b.map.keys()].sort(), ['windward/guest/gen', 'windward/reserve'])      // no id until there is a fact
+  many(130).forEach(one.store.add)
+  const damaged = one.store.facts()[3].id
+  one.store.setAir({ round: 'the-round', slot: 2 })
+  const three = b.tab()                                                                       // packs
+  b.map.set(`windward/guest/f/${damaged}`, 'the-damaged-one')
+  b.map.set('windward/guest/aside/x/y', 'the-one-put-aside')
+  b.map.set('windward/guest/note/lost/other-tab', '3')
+  one.show()
+  assert.ok(one.store.unread().length)
+  const player = () => new Set([...b.map].filter(([k]) => k.includes('/f/')).map(([, v]) => /"d":"([^"]+)"/.exec(v)?.[1]).filter(Boolean))
+  const [last] = player()
+  assert.ok(last)
+  // Every id and word there was, in keys and in values, blocks opened.
+  const words = new Set(['from-an-older-layout', 'the-round', 'the-damaged-one', 'the-one-put-aside', 'other-tab', 'America/Toronto', last])
+  one.store.facts().forEach((f) => { words.add(f.id); words.add(f.round) })
+  assert.ok(words.size > 250)
+
+  assert.equal(two.store.clear(), true)
+  const clean = () => {
+    const text = [...b.map].flat().join('\n')
+    for (const w of words) assert.ok(!text.includes(w), w)
+  }
+  clean()
+  assert.deepEqual([...b.map.keys()].sort(), ['windward/guest/gen', 'windward/reserve'])
+  assert.match(b.map.get('windward/reserve'), /^x+$/)
+  assert.deepEqual([one, two, three].map((t) => t.store.facts().length), [0, 0, 0])
+  one.store.add({ ...fact(), tz: 'UTC' }); two.store.add({ ...fact(), tz: 'UTC' })
+  clean()
+  assert.equal(player().size, 1)                                                              // the tabs agree on the new one
+  assert.ok(!player().has(last))
+  const again = b.tab().store
+  again.add({ ...fact(), tz: 'UTC' })
+  assert.equal(player().size, 1)                                                              // and it lasts
+})
+
+test('a page that dies while clearing has cleared everything or nothing', () => {
+  const all = many(140)
+  let kept = 0
+  let gone = 0
+  for (let dies = 0; dies < 60; dies++) {
+    const b = browser()
+    all.forEach(b.tab().store.add)
+    const { storage } = b.tab()
+    let left = Infinity
+    const dying = { key: storage.key, getItem: storage.getItem,
+      setItem(k, v) { if (left-- <= 0) throw new Error('dead'); storage.setItem(k, v) },
+      removeItem(k) { if (left-- <= 0) throw new Error('dead'); storage.removeItem(k) } }
+    Object.defineProperty(dying, 'length', { get: () => storage.length })
+    const store = createStore({ adapter: deviceAdapter({ storage: dying, win: null, newId }) })
+    left = dies
+    store.clear()
+    const n = b.tab().store.facts().length
+    assert.ok(n === 140 || n === 0, `${n} left after dying at ${dies}`)
+    if (n) kept++; else gone++
+  }
+  assert.ok(kept && gone > 30)
+})
+
+test('clearing in one tab while another is packing: nothing comes back', () => {
+  for (let when = 0; when < 8; when++) {
+    const b = browser()
+    const { store, storage } = b.tab()
+    many(250).forEach(store.add)
+    let n = 0
+    b.before = () => { if (n++ === when) { b.before = null; store.clear() } }
+    const other = createStore({ adapter: deviceAdapter({ storage, win: null, newId }) })
+    b.before = null
+    store.clear()                                                          // if it never came to that
+    assert.equal(b.tab().store.facts().length, 0, `${when}`)
+    other.close()
+  }
+})
+
+test('two tabs that cannot save: each speaks for itself, and only until it can', () => {
+  const b = browser()
+  const [one, two] = [b.tab().store, b.tab().store]
+  fill(b)
+  crowd(one); one.add(fact({ type: 'rating' }))
+  two.add(fact({ type: 'rating' }))
+  assert.deepEqual([one.status().unsaved, two.status().unsaved, two.status().lost], [2, 1, 2])
+  assert.equal(b.tab().store.status().lost, 3)
+  b.limit = Infinity
+  two.retry()                                                              // read there, and there is room again
+  assert.deepEqual([two.status().safe, one.status().safe, b.tab().store.status().lost], [true, true, 0])
+  fill(b)
+  crowd(one)
+  assert.equal(b.tab().store.status().lost, one.status().unsaved)
+  one.clear()
+  fill(b)
+  crowd(two)
+  assert.equal(b.tab().store.status().lost, 1)
+})
+
+test('kites that another tab has moved away are not taken along', () => {
+  const b = browser()
+  const { store, storage } = b.tab()
+  store.add(fact()); store.add(fact())
+  const mover = deviceAdapter({ storage, win: null, newId })
+  mover.release(store.facts()[0].id, b.raw(store.facts()[0].id))
+  assert.equal(store.switchTo(deviceAdapter({ storage, win: null, newId, scope: 'someone' }), { bring: true }).brought, 1)
 })
 
 test('facts the browser removed are not written back, but the player can be told', () => {
@@ -307,6 +606,14 @@ test('one record can be let go, and only if it is still the same', () => {
   assert.ok(b.raw(a.id))
   adapter.release(a.id, b.raw(a.id))
   assert.equal(b.raw(a.id), undefined)
+  many(120).forEach(store.add)
+  const again = deviceAdapter({ storage, win: null, newId })
+  again.tidy()
+  const packed = again.read().slice(0, 100)
+  packed.slice(1).forEach(({ id, raw }) => again.release(id, raw))
+  assert.equal(keysOf(b, 'p').length, 1)                                   // a block goes when all of it may
+  again.release(packed[0].id, packed[0].raw)
+  assert.deepEqual([keysOf(b, 'p').length, again.read().length], [0, 20])
 })
 
 test('the page has one store', () => {

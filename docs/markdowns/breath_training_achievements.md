@@ -74,7 +74,7 @@ Three things came in draft 3 and were approved on 12-03:
 **Level 1: the kite is judged on a relation, not a target [Norm 11-26: thresholds approved for the pilot]**
 
 A **clean kite** meets all of these. They are the safety floor and ceiling, and nothing is earned outside them:
-- every part lasts 0.3 s or more (W15)
+- pause and rest each last 0.1 s or more [Norm 12-24; was 0.3 s, W15], so an ordinary turn of the breath counts
 - in and out each last 1.0–9.0 s (9 s is the longest spar Kite 2.0 draws)
 - pause and rest each last 4.0 s or less (Kitewright's hold cap)
 - the whole breath lasts 4.0 s or more, so quick breathing earns nothing

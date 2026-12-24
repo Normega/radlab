@@ -1,0 +1,126 @@
+/* The scenes. The picture fills the screen; on an upright phone the card lies on the nearest
+   hill, on a wide screen where the scenery leaves room (look/scenes/layout.js, `talk`).
+   Everything here moves in steps of a twelfth of a second. */
+.sc { position: relative; min-height: 100dvh; isolation: isolate; overflow: hidden; }
+.sc-stage { position: absolute; left: 0; right: 0; top: 0; height: 100svh; z-index: -1; pointer-events: none; overflow: hidden; }
+.sc-scene { position: absolute; inset: 0; }
+.sc-front { position: relative; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; outline: none;
+  padding: 24svh max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+/* the picture's top right corner is the dizzy button's: nothing here may take its presses */
+.sc-front { pointer-events: none; }
+.sc-front > * { pointer-events: auto; }
+.ww .sc-card { width: 100%; max-width: 480px; min-height: 232px; padding: 18px 20px 18px; display: flex; flex-direction: column; }
+.ww .sc-card .ww-label { margin-bottom: 8px; }
+.ww .sc-say { font-size: 24px; text-wrap: pretty; }
+.ww .sc-long { font: 500 19px/1.4 var(--ww-serif); margin: 0; }
+.ww .sc-small { margin-top: 10px; }
+.sc-buttons { margin-top: auto; padding-top: 16px; display: flex; flex-wrap: wrap; gap: 12px; }
+.sc-buttons > * { flex: 1 1 auto; }
+.sc--bare .sc-buttons { width: 100%; max-width: 480px; justify-content: center; }
+.sc--bare .sc-buttons > * { flex: 0 1 auto; }
+.sc-tail { position: absolute; top: -16px; left: clamp(28px, calc(var(--tail, 50%) - 15px), calc(100% - 60px)); width: 30px; height: 18px; }
+.sc-tail svg { display: block; width: 100%; height: 100%; }
+
+.sc--wide .sc-front { display: block; padding: 0; }
+.sc--wide .sc-front > * { position: absolute; left: var(--talk-x); width: var(--talk-w); top: var(--talk-y); transform: translateY(-50%); }
+.ww.sc--wide .sc-card { max-width: none; min-height: min(300px, 86svh); padding: 30px 34px 28px; }
+.ww.sc--wide .sc-say { font-size: 30px; }
+.ww.sc--wide .sc-long { font-size: 21px; }
+.sc--wide .sc-buttons > * { flex: 0 1 auto; }
+.sc--wide .sc-tail { display: none; }
+.sc--wide.sc--bare .sc-front > .sc-buttons { top: auto; bottom: 24px; left: 0; right: 0; width: 100%; max-width: none; transform: none; }
+
+/* a short wide screen: the card starts under the corner button, and a long one scrolls */
+@media (max-height: 760px) and (min-aspect-ratio: 21/20) {
+  .sc--wide .sc-front { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 72px 0 12px; }
+  .sc--wide .sc-front > * { position: relative; left: auto; top: auto; margin-left: var(--talk-x); transform: none; }
+  .sc--wide.sc--bare .sc-front { justify-content: flex-end; }
+  .sc--wide.sc--bare .sc-front > .sc-buttons { margin-left: 0; bottom: auto; }
+}
+
+/* people and things: feet at a point, moved in steps */
+.sc-figure { position: absolute; width: 0; height: 0; display: flex; justify-content: center; align-items: flex-end; transform-origin: 0 0;
+  transition: left 583ms steps(7, jump-end), top 583ms steps(7, jump-end), transform 583ms steps(7, jump-end); }
+.sc-figure > * { flex: none; }
+.ww .sc-figure .ww-teacher { margin-bottom: calc(var(--feet, 0) * 1px); }
+.sc-thing { position: absolute; transform: translateX(-50%); display: flex; justify-content: center; align-items: flex-end;
+  transition: left 583ms steps(7, jump-end), bottom 583ms steps(7, jump-end), height 583ms steps(7, jump-end); }
+.sc-thing { animation: sc-land 333ms steps(4, jump-end) backwards; }
+.sc-thing.is-late { animation-delay: 500ms; }
+.sc-picture { display: block; height: 100%; }
+.sc-picture img { display: block; width: 100%; height: 100%; }
+.sc-cutting { height: 100%; width: auto; overflow: visible; display: block; }
+.sc-plan { position: relative; isolation: isolate; height: 100%; aspect-ratio: 0.78; display: flex; align-items: center; justify-content: center; }
+.sc-plan .ww-kitestill { height: 74%; width: auto; margin-top: 8%; }
+.sc-thing.is-lying .sc-plan { transform: rotate(-78deg) scaleX(0.72); }
+.sc-nine { position: relative; isolation: isolate; height: 100%; aspect-ratio: 0.9; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 22px 10px 8px; }
+.sc-nine > span { position: relative; width: 100%; height: 100%; }
+.sc-nine .ww-kitestill { position: absolute; inset: 6% 0; width: 100%; height: 88%; }
+.sc-sheeted { height: 100%; aspect-ratio: 10 / 11; }
+
+.sc-thing--line, .sc-thing--sky, .sc-thing--wall { left: 0 !important; right: 0; transform: none; }
+.sc-thing--wall { display: block; animation: none; }
+.sc-baked { display: block; width: 100%; height: 100%; }
+.sc--wide .sc-thing--line, .sc--wide .sc-thing--wall { right: 43%; }
+.sc-line, .sc-sky { position: relative; width: 100%; height: 100%; }
+.sc-line { margin: 0 3%; }
+.sc-line > svg, .sc-sky > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sc-peg { position: absolute; transform: translateX(-50%); display: block; animation: sc-land 250ms steps(3, jump-end) backwards; }
+.sc-peg .ww-kitestill, .sc-aloft .ww-kitestill { height: 100%; width: auto; }
+.sc-aloft { position: absolute; transform: translateX(-50%); display: block; animation: sc-rise 833ms steps(10, jump-end) backwards; }
+.sc-string { animation: sc-fade 833ms steps(10, jump-end) backwards; }
+.sc-sway { display: block; height: 100%; transform-origin: 50% 0; animation: sc-sway 3000ms steps(1) infinite; }
+.sc-aloft .sc-sway { transform-origin: 50% 40%; }
+
+@keyframes sc-fade { from { opacity: 0; } }
+@keyframes sc-land { from { opacity: 0; transform: translate(-50%, -14px) rotate(-5deg); } }
+@keyframes sc-rise { from { opacity: 0; transform: translate(-50%, 60cqh); } }
+@keyframes sc-sway { 0%, 100% { transform: rotate(calc(var(--turn, 0deg) - 2deg)); } 25% { transform: rotate(var(--turn, 0deg)); } 50% { transform: rotate(calc(var(--turn, 0deg) + 2deg)); } 75% { transform: rotate(var(--turn, 0deg)); } }
+
+/* in the card */
+.sc-kites { display: flex; justify-content: space-between; margin-top: 14px; max-width: 320px; }
+.sc-voices { display: grid; gap: 10px; margin-top: 14px; }
+.sc-voice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sc-voices .ww-btn { padding-left: 10px; padding-right: 10px; }
+.sc-picks { margin-top: 12px; }
+.sc-ends { display: flex; justify-content: space-between; }
+.sc-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 14px; }
+.sc-paces .ww-cell-lines { gap: 0; }
+.ww .sc-cells .ww-cell { min-height: 0; padding: 6px 8px; gap: 2px; font-size: 14px; box-shadow: none; }
+.ww .sc-cells .ww-cell-top { min-height: 36px; gap: 4px; }
+.ww .sc-cells .ww-cell-foot { margin-top: 0; }
+.sc-pick-ways { display: flex; gap: 10px; }
+.sc-pick-ways > * { flex: 1 1 auto; }
+.sc-paces .ww-cell-foot { display: none !important; }
+.ww .sc-step { font-weight: 700; margin-bottom: 4px; }
+.sc-tied { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+
+/* the landing and the notice */
+.sc-landing .sc-title { font: 600 46px/1 var(--ww-serif); letter-spacing: -0.02em; margin: 0 0 10px; }
+.sc--wide .sc-title { font-size: 64px; }
+.sc-landing .ww-body { font-size: 17px; }
+.sc-door { position: fixed; inset: 0; z-index: -1; }
+.sc-notice { min-height: 100dvh; display: grid; place-items: center; padding: 16px 12px; }
+.ww .sc-notice .ww-card { width: 100%; max-width: 480px; padding: 30px 20px 18px; }
+.sc-notice .sc-rules { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.sc-notice .sc-go { margin-top: 18px; display: grid; gap: 12px; }
+
+.sc--settled .sc-thing, .sc--settled .sc-peg, .sc--settled .sc-aloft, .sc--settled .sc-string { animation: none; }
+.sc--still *, .sc--still { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .sc, .sc * { animation: none !important; transition: none !important; } }
+@media (max-height: 700px) and (max-aspect-ratio: 20/20) {
+  /* room for the operator's face above the choice of voice */
+  .ww .sc-spare { display: none; }
+  .sc-voices { margin-top: 10px; gap: 8px; }
+  .ww .sc-say { font-size: 21px; }
+  .ww .sc-long { font-size: 16px; }
+  .ww .sc-card { min-height: 198px; padding: 14px 18px 12px; }
+  .ww .sc-card .ww-label { margin-bottom: 6px; }
+  .sc-front { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .sc-buttons { padding-top: 12px; }
+}
+@media (max-height: 520px) and (min-aspect-ratio: 21/20) {
+  .ww.sc--wide .sc-say { font-size: 21px; }
+  .ww.sc--wide .sc-long { font-size: 15px; }
+  .ww.sc--wide .sc-card { padding: 16px 18px; min-height: 0; }
+}

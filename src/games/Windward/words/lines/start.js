@@ -33,18 +33,17 @@ export default [
   ['safe.1', 'body', 'sign', 'if you feel dizzy, light-headed or tingly, stop and breathe normally.', { src: 'kw' }],
   ['safe.2', 'body', 'sign', 'these are common signs of breathing more air than your body needs.', { src: 'kw' }],
   ['safe.3', 'body', 'sign', 'if you feel short of air or uneasy, stop and breathe normally.', { src: 'kw' }],
-  ['safe.exits', 'body', 'sign', 'two buttons stay on screen: stop, and dizzy or short of air.'],
+  ['safe.exits', 'body', 'sign', 'while you fly, two buttons stay on screen: stop, and dizzy or short of air.'],
   ['safe.sound', 'label', 'sign', 'paper, a breeze and bells. sound is your choice.'],
-  ['safe.soundOn', 'button', 'ui', 'sound on'],
-  ['safe.soundOff', 'button', 'ui', 'sound off'],
-  ['safe.go', 'button', 'ui', "i'm sitting down"],
+  ['safe.goSound', 'button', 'ui', 'go on with sound'],
+  ['safe.goQuiet', 'button', 'ui', 'go on without sound'],
 
   // --- the first round: the yard, morning, nobody there
   ['first.title', 'title', 'sign', 'the shed yard'],
   ['first.1', 'body', 'sign', 'six kites, breathing as you like.'],
   ['first.2', 'body', 'sign', 'there is no shape to make. each breath draws one kite.'],
   ['first.go', 'button', 'ui', 'start'],
-  ['first.dizzy', 'body', 'sign', 'that is all for today. the rest of the yard is here another day.'],
+  ['first.close', 'body', 'sign', 'this page can be closed now. the yard is kept as it is.'],
 
   // --- the meeting: Norm's four beats, as he wrote them
   ['meet.1', 'caption', 'km', 'i was watching you fly.', { src: 'norm' }],
@@ -76,6 +75,7 @@ export default [
   ['s1.goOn', 'button', 'ui', 'go on'],
   ['s1.finish', 'button', 'ui', 'finish for today', { src: 'd8' }],
   ['s1.guided.1', 'caption', 'km', 'hear that? bells, down from the fence line.'],
+  ['s1.guided.1quiet', 'caption', 'km', 'see that figure up at the fence? there are bells on that line.'],
   ['s1.guided.2', 'caption', 'km', 'the pencil outline is a plan. the bead walks its four sides.'],
   ['s1.guided.3', 'caption', 'km', 'lay your kite over it. this round earns nothing.'],
   ['s1.guided.title', 'title', 'sign', 'one round with a plan'],
@@ -84,6 +84,7 @@ export default [
   ['s1.last.title', 'title', 'sign', 'one kite on your own'],
   ['s1.close.1', 'caption', 'km', (d) => `${kites(d.kites)} went up from this yard today.`, { eg: { kites: 25 } }],
   ['s1.close.2', 'caption', 'km', "they're on the line now. paper keeps overnight."],
+  ['s1.close.kept', 'body', 'sign', 'your kites are kept in this browser only. a phone can clear them.'],
   ['s1.close.3', 'caption', 'km', 'that figure up at the fence rings the bells.'],
   ['s1.close.done', 'button', 'ui', 'done for today'],
   ['s1.close.home', 'button', 'ui', 'stay on the hill'],

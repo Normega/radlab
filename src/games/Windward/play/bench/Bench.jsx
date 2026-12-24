@@ -3,7 +3,7 @@
 // game: Norm has not ruled on the table. Nothing is stored or sent. Lines are placeholders.
 
 import { useMemo, useRef, useState } from 'react'
-import { Paper, Card, InkButton, Label } from '../../look'
+import { Paper, Card, InkButton, Label, prefersStill } from '../../look'
 import RoundPlay from '../RoundPlay.jsx'
 import { createLetGo } from '../scenes/letgo.js'
 import { BENCH, START, move, rangeOf, roomFor, tidyName, wholeOf } from './limits.js'
@@ -114,7 +114,7 @@ export default function Bench() {
       ) : (
         <>
           <p className="ww-name wwb-called">{called}</p>
-          <RoundPlay key={flying.go} proto={SKY} shape={shape} auto={flying.auto} speed={1} wind={WIND} still={window.matchMedia('(prefers-reduced-motion: reduce)').matches} hour="morning" />
+          <RoundPlay key={flying.go} proto={SKY} shape={shape} auto={flying.auto} speed={1} wind={WIND} still={prefersStill()} hour="morning" />
           <div className="wwb-row">
             <InkButton quiet onClick={() => setFlying(null)}>back to the bench</InkButton>
           </div>

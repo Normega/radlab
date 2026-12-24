@@ -19,11 +19,23 @@ test('longer and equal never overlap', () => {
 })
 
 test('clean-kite limits', () => {
-  assert.deepEqual(uncleanBy(kite(300, 1700, 300, 1700)), [])
-  assert.deepEqual(uncleanBy(kite(300, 1699, 300, 1700)), ['wholeShort'])
-  assert.deepEqual(uncleanBy(kite(299, 999, 4001, 9001)), ['restShort', 'inShort', 'pauseLong', 'outLong'])
-  assert.deepEqual(uncleanBy(kite(500, 3000, 200, 3000)), ['pauseShort'])
+  assert.deepEqual(uncleanBy(kite(100, 1900, 100, 1900)), [])
+  assert.deepEqual(uncleanBy(kite(100, 1899, 100, 1900)), ['wholeShort'])
+  assert.deepEqual(uncleanBy(kite(99, 999, 4001, 9001)), ['restShort', 'inShort', 'pauseLong', 'outLong'])
+  assert.deepEqual(uncleanBy(kite(500, 3000, 0, 3000)), ['pauseShort'])
   assert.deepEqual(uncleanBy(kite(500, 3000, 0, null, { ended: 'unfinished' })), ['unfinished'])
+})
+
+test('N6: a turn of 0.1 s counts now, and an older log keeps the 0.3 s it was flown under', () => {
+  const quick = kite(100, 3000, 200, 3000)
+  assert.equal(relationsOf(quick).even, true)
+  for (const old of ['windward-1', 'windward-2']) {
+    assert.deepEqual(uncleanBy(quick, old), ['restShort', 'pauseShort'], old)
+    assert.equal(relationsOf(quick, null, old).even, false, old)
+    assert.equal(judgeRound({ kind: 'rule', row: 'even' }, [quick], {}, old).kites[0].success, false, old)
+    assert.deepEqual(uncleanBy(kite(300, 3000, 300, 3000), old), [], old)
+  }
+  assert.equal(judgeRound({ kind: 'rule', row: 'even' }, [quick]).kites[0].success, true)
 })
 
 test('each level 1 relation', () => {

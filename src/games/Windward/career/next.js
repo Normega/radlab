@@ -4,16 +4,17 @@
 import { RULES, KINDS, createDay, wholeOf } from '../core/index.js'
 import { LISTEN, passagesFor, programmesFor, seedFrom } from '../listen/index.js'
 import { LEVELS, CORE_PLANS, DAILY_KEYS, levelOf, levelAfter, keyOf, partsOf } from './levels.js'
-import { cellOf, cellPlan, isQuicker, halfOf, leftIn } from './nine.js'
+import { cellOf, cellPlan, paceOf, paceSaid, isQuicker, halfOf, leftIn } from './nine.js'
 import { drawSix, windOf, heartPlanOf } from './wind.js'
-import { saidOf } from './derive.js'
+import { saidOf, restLeft } from './derive.js'
+import { bare } from './facts.js'
 
 const BOTH = ['calm', 'energy']
 const NO_RATINGS = { before: [], after: [], optional: false }
 const FULL = RULES.SLOTS_PER_ROUND
 
 // The day's allowance, for createRound({ load }).
-export const loadFor = (state) => createDay({ patternedMs: state.day.patternedMs, dizzy: state.day.dizzy })
+export const loadFor = (state) => createDay({ patternedMs: state.day.patternedMs, dizzy: state.day.dizzy, resting: restLeft(state) > 0, guarded: state.guarded })
 
 // ── specs ───────────────────────────────────────────────────────────────────
 
@@ -64,6 +65,7 @@ function cellStep(state, cell) {
   return {
     type: 'round', key: `nine.${cell}`, level: 'nine', row: cell, spec: { kind: 'cell', cell, plan: cellPlan(cell, n) }, size: state.size,
     uses: 'six', rate: { before: BOTH, after: BOTH, optional: false }, skip: false, ...cellOf(cell),
+    said: paceSaid(cell, state.nine),
     nine: { pass: pass.k, half, opener: false, place: at + 1 },
   }
 }
@@ -71,16 +73,19 @@ function cellStep(state, cell) {
 // R60 to R63. which: 'calm' | 'lively'. null when nothing is picked.
 export function flightFor(state, which, { rounds = 1 } = {}) {
   const picked = state.picks[which]
-  if (!picked) return null
+  // Every cell can be set aside before an own round has opened the nine. Then the pace is the
+  // first round's, and with none to read there is no flight.
+  const pace = state.nine.n ? state.nine : paceOf(state.first?.kites ?? [])
+  if (!picked || !pace) return null
   const { shape } = cellOf(picked)
   const swap = isQuicker(picked) ? state.day.quickerBlock : null
   const cell = swap ? `${shape}.yours` : picked
-  const plan = cellPlan(cell, state.nine.n)
+  const plan = cellPlan(cell, pace.n)
   const line = [which === 'calm' ? 'calm' : 'energy']
   const step = (r) => ({
     type: 'round', key: `flight.${which}`, level: null, row: cell, which, spec: { kind: 'flight', cell, plan, rounds: r }, size: state.size,
     uses: state.day.flights + r > state.limits.FLIGHT_EXTRA ? 'six' : 'flight',
-    rate: { before: line, after: line, optional: true }, skip: false, ...cellOf(cell), swap,
+    rate: { before: line, after: line, optional: true }, skip: false, ...cellOf(cell), said: paceSaid(cell, pace), swap,
   })
   const choices = [1, 2].filter((r) => (r === 1 || !isQuicker(cell)) && mayBegin(state, step(r)) === null)
   return { ...step(isQuicker(cell) ? 1 : rounds), choices }
@@ -93,6 +98,7 @@ export function mayBegin(state, stepOrSpec) {
   const step = stepOrSpec.spec ? stepOrSpec : { spec: stepOrSpec }
   const { spec, key = '' } = step
   const { day, limits } = state
+  if (restLeft(state)) return 'resting'                 // S3: own rounds as well
   if (!KINDS[spec.kind].patterned) return null
 
   const row = state.rows[key]
@@ -103,6 +109,7 @@ export function mayBegin(state, stepOrSpec) {
   if (DAILY_KEYS.includes(key) && !state.daily.open) return 'dailyClosed'
   if (spec.kind === 'guided' && state.script.F6) return 'guided'
   if (day.dizzy) return 'dizzy'
+  if (!state.guarded) return 'unguarded'                // a dizzy press would not outlive the page
   if (day.minutesUsed) return 'minutes'
   if (DAILY_KEYS.includes(key) && state.daily.begun) return 'dailyBegun'
   if (spec.cell && isQuicker(spec.cell) && day.quickerBlock) return day.quickerBlock
@@ -166,13 +173,20 @@ export function readyFor(state) {
 
 // ── what now ────────────────────────────────────────────────────────────────
 
-const ownStep = (state, more = {}) => ({ ...roundFor(state, '1.own'), skip: true, ...more })
+// why: the last own round did not earn "your own kite": 'fast' (under 3 s a breath) or 'few'.
+const ownStep = (state, more = {}) => {
+  const { earned, why } = state.rows['1.own']
+  return { ...roundFor(state, '1.own'), skip: true, ...(!earned && why && { why }), ...more }
+}
 const firstOf = (steps) => steps.find(Boolean)
 
 export function nextStep(state) {
   const { script, day, nine, seen } = state
-  if (state.open) return { type: 'resume', round: state.open.id, step: stepOf(state.open), kites: state.open.kites }
+  if (state.open) return { type: 'resume', round: state.open.id, step: stepOf(state, state.open), kites: state.open.kites, outsideMs: state.open.outsideMs }
   if (!script.F1) return { type: 'welcome' }
+  // S3, S4: a dizzy press ends the first session too. The rest of it, offers and scenes keep
+  // for another day.
+  if (day.dizzy) return free(state, 'dizzy')
   if (!script.F2) return ownStep(state, { skip: false, script: 'F2' })
   if (!script.F3) return { type: 'meeting', size: state.size, said: saidOf(state.first) }
 
@@ -184,10 +198,9 @@ export function nextStep(state) {
       if (!script.F6) return { ...roundFor(state, 'guided'), script: 'F6' }
       return { type: 'lastKite', spec: { kind: 'own', slots: 1 } }
     }
-    if (!script.F8) return closing(state)
+    if (!script.F8 && closed !== 'unguarded') return closing(state)
+    if (closed === 'unguarded') return free(state, closed)
   } else if (!script.F8) return closing(state)
-
-  if (closed === 'dizzy') return free(state, closed)   // offers and scenes keep for another day
 
   // Scenes that are owed, each once.
   if (state.ended && !('ending' in seen)) return { type: 'ending' }
@@ -226,10 +239,12 @@ export function nextStep(state) {
 }
 
 // Why no round that uses one of the six can begin today, or null.
-function whyClosed({ day }) {
-  return firstOf([day.dizzy && 'dizzy', day.minutesUsed && 'minutes', day.ended && 'ended', day.sixLeft < 1 && 'six']) ?? null
+function whyClosed({ day, guarded }) {
+  return firstOf([!guarded && 'unguarded', day.minutesUsed && 'minutes', day.ended && 'ended', day.sixLeft < 1 && 'six']) ?? null
 }
-const free = (state, why) => ({ type: 'free', why, step: ownStep(state) })
+// step: an own round, or null while nothing may breathe; then restUntil says for how long.
+const free = (state, why) => (restLeft(state) ? { type: 'free', why, step: null, restUntil: state.restUntil }
+  : { type: 'free', why, step: ownStep(state, state.script.F2 ? {} : { skip: false, script: 'F2' }) })
 const closing = (state) => ({ type: 'closing', account: !state.account })
 
 // R32: once, at the first press on or after the day level 2's core is complete.
@@ -254,12 +269,12 @@ export function questionStep(state) {
 
 // "finish for today", from anywhere.
 export function finishStep(state) {
-  return state.met && !state.script.F8 ? closing(state) : { type: 'home' }
+  return state.met && !state.script.F8 && !state.day.dizzy ? closing(state) : { type: 'home' }
 }
 
-function stepOf(r) {
+function stepOf(state, r) {
   return {
-    type: 'round', key: r.key, spec: r.spec, size: r.kites.at(-1)?.size ?? r.size, row: partsOf(r.key).row, level: partsOf(r.key).level?.id ?? null,
+    type: 'round', key: r.key, spec: r.spec, size: KINDS[r.spec.kind].sized && r.patterned ? state.size : r.size, row: partsOf(r.key).row, level: partsOf(r.key).level?.id ?? null,
     uses: null, script: r.script, nine: r.nine, which: r.which, skip: false, rate: rateOf(r),
   }
 }
@@ -277,7 +292,7 @@ export function answersTo(step, choice, more = {}) {
   switch (step.type) {
     case 'welcome': return [f('script', { step: 'F1' })]
     case 'meeting': return [f('size', { size: more.size ?? step.size, from: 'meeting' }), f('script', { step: 'F3' })]
-    case 'lastKite': return [f('script', { step: 'F7' })]
+    case 'lastKite': return [f('script', { step: 'F7', ...(more.kite && { kite: bare(more.kite) }) })]
     case 'closing': return [f('script', { step: 'F8' })]
     case 'round': return choice === 'skip' && step.skip ? [f('skip', { what: 'own' })] : []
     case 'offer': return [f('offer', { level: step.level, answer: choice }), ...(choice === 'open' ? [f('open', { level: step.level })] : [])]

@@ -16,7 +16,11 @@ const deepFreeze = (o) => {
 }
 
 export const RULES = deepFreeze({
-  version: 'windward-1',
+  // windward-1  also a log that names no version: the slow kite has no top.
+  // windward-2  the slow kite has a top (SAFETY_CHANGES.md).
+  // windward-3  a pause or rest counts from 0.1 s, not 0.3 s (N6, Norm, 24 December 2026).
+  // Nothing else a log is scored by has changed; scoring.js reads each under its own.
+  version: 'windward-3',
 
   input: {
     slipGap: MERGE_GAP_MS,   // a lift shorter than this, on the same side, is a slip
@@ -30,13 +34,15 @@ export const RULES = deepFreeze({
   // is earned outside them. wholeMin is draft 8's floor, and Norm has not ruled on it:
   // 15 to 20 breaths a minute, which is ordinary, falls below it. So own rounds are
   // not judged by it, or by anything (RULES_OPEN_PLAY.md R26, N3).
-  clean: { partMin: 300, breathMin: 1000, breathMax: 9000, stillMax: 4000, wholeMin: 4000 },
+  // partMin lets an ordinary turn of 0.2 to 0.3 s count; partMinWas is for older logs.
+  clean: { partMin: 100, partMinWas: 300, breathMin: 1000, breathMax: 9000, stillMax: 4000, wholeMin: 4000 },
   OWN_MIN_MEDIAN_S: 3.0,   // proposed for own rounds; only reported so far
 
   tol: { floor: 600, share: 0.2, zero: 500 },
   longer: { ratio: 1.5, gap: 1000 },
   fast: 0.7,                                          // of the plan, for in + out and the whole
   slowWhole: { full: 10000, medium: 8000, small: 6000 },
+  slowTop: 15000,          // a longer whole breath is not a success (S9)
   square: { min: 2000, max: 4000 },
 
   SLOTS_PER_ROUND: 6,      // any kite that closes uses one, scored or not (R4)
@@ -44,6 +50,10 @@ export const RULES = deepFreeze({
   // The nine breaths and their flights: a floor under the whole breath, and how many
   // in a row under it end the round (draft 8 §8a).
   cell: { wholeMin: 3500, quickRun: 3 },
+  // Two kites in a row bring a line (S5, S6): a whole breath quicker than 20 a minute; or,
+  // where a plan holds still this long, a pause or rest under this share of it.
+  tooQuick: 3000,
+  air: { stillFrom: 1500, share: 0.5 },
   callMin: 4,              // a call from 1 to 6 says "it fit" from here up (R85)
   BREAK_S: 20,
   DAY_TURNS_AT: 4,         // o'clock, local time

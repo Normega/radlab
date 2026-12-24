@@ -71,14 +71,19 @@ export function planFor(spec, size, slot = 0) {
 
 const isFinished = (kite) => kite.ended === 'flown'
 
+// Logs from before results named their rules were scored by these.
+export const FIRST_RULES = 'windward-1'
+const LONG_RESTS = [FIRST_RULES, 'windward-2']         // a pause or rest had to last 0.3 s
+
 // The names of the clean-kite limits this kite is outside; empty when it is clean.
-export function uncleanBy(kite) {
+export function uncleanBy(kite, rules = RULES.version) {
   if (!isFinished(kite)) return ['unfinished']
   const { clean } = RULES
+  const partMin = LONG_RESTS.includes(rules) ? clean.partMinWas : clean.partMin
   const out = []
   for (const p of PARTS) {
     const breath = p === 'in' || p === 'out'
-    if (kite[p] < (breath ? clean.breathMin : clean.partMin)) out.push(`${p}Short`)
+    if (kite[p] < (breath ? clean.breathMin : partMin)) out.push(`${p}Short`)
     if (kite[p] > (breath ? clean.breathMax : clean.stillMax)) out.push(`${p}Long`)
   }
   if (wholeOf(kite) < clean.wholeMin) out.push('wholeShort')
@@ -87,7 +92,7 @@ export function uncleanBy(kite) {
 
 const shape = {
   even: (k) => isEqual(k.in, k.out),
-  slow: (k) => wholeOf(k) >= RULES.slowWhole[k.size],
+  slow: (k, before, rules) => wholeOf(k) >= RULES.slowWhole[k.size] && (rules === FIRST_RULES || wholeOf(k) <= RULES.slowTop),
   longTail: (k) => isLonger(k.out, k.in),
   tallTop: (k) => isLonger(k.in, k.out),
   rightWing: (k) => isLonger(k.pause, k.rest),
@@ -102,9 +107,9 @@ const shape = {
 
 // Every level 1 relation for one kite, whatever was asked for, and whether it is
 // clean. `matched` is null until there is a kite before it to match.
-export function relationsOf(kite, before = null) {
-  const clean = uncleanBy(kite).length === 0
-  const rows = RULE_ROWS.map((id) => [id, id === 'matched' && !before ? null : clean && shape[id](kite, before)])
+export function relationsOf(kite, before = null, rules = RULES.version) {
+  const clean = uncleanBy(kite, rules).length === 0
+  const rows = RULE_ROWS.map((id) => [id, id === 'matched' && !before ? null : clean && shape[id](kite, before, rules)])
   return { clean, ...Object.fromEntries(rows) }
 }
 
@@ -150,12 +155,14 @@ export function canStillEarn(marks, left) {
 //   failed     why not: part names for a plan, clean limits or 'shape' for a rule
 //   relations  every level 1 relation, and clean
 //   held       listening rounds: it fits, and the answer to its question is to come
+//   fit        listening rounds: it fits, whatever was answered
 // marks is the window: scored kites since the round began or the size last changed.
 // hopes is the same with every held kite taken as a success. earned is null for a round
 // that cannot earn: own, guided, flight. earnedSlot is the kite that did it, from 0.
 // heldSlot is the kite that did it if the answers still to come are right (L21).
 // answers: { [slot]: { right }, round: { right } }, for listening rounds.
-export function judgeRound(spec, kites, answers = {}) {
+// rules: the version the kites were flown under.
+export function judgeRound(spec, kites, answers = {}, rules = RULES.version) {
   let before = null
   let size = kites[0]?.size
   let marks = []
@@ -166,7 +173,7 @@ export function judgeRound(spec, kites, answers = {}) {
   const each = asks && spec.programme !== 'serial'     // a question for every kite
   const judged = kites.map((kite, slot) => {
     if (kite.size !== size) { size = kite.size; marks = []; hopes = [] }
-    const relations = relationsOf(kite, before)
+    const relations = relationsOf(kite, before, rules)
     const plan = planFor(spec, kite.size, slot)
     let success = null
     let held = false
@@ -181,7 +188,7 @@ export function judgeRound(spec, kites, answers = {}) {
       }
     } else if (spec.kind === 'rule') {
       success = relations[spec.row]
-      failed = uncleanBy(kite)
+      failed = uncleanBy(kite, rules)
       if (success === false && failed.length === 0) failed = ['shape']
     }
     if (!kite.scored) success = null
@@ -190,7 +197,7 @@ export function judgeRound(spec, kites, answers = {}) {
     if (success !== null || held) hopes.push(success !== false)
     if (success !== null && earns && earnedSlot === null && earnedAt(marks) >= 0) earnedSlot = slot
     if (earns && heldSlot === null && earnedAt(hopes) >= 0) heldSlot = slot
-    return { ...kite, success, failed: success === true ? [] : failed, relations, ...(held && { held }) }
+    return { ...kite, success, failed: success === true ? [] : failed, relations, ...(held && { held }), ...(asks && { fit: kite.scored ? held || success === true || failed[0] === 'answer' : null }) }
   })
   if (spec.gated && !answers.round?.right) {
     earnedSlot = null
@@ -202,11 +209,65 @@ export function judgeRound(spec, kites, answers = {}) {
 
 // What each slot of the round shows (R68), from judged kites: 'yes' | 'no' | 'dash' for
 // one closed unscored | 'held' | 'first' for the matched set's first kite, which sets the
-// shape | null for one not flown. In an own round a finished kite is 'yes'.
+// shape | null for one not flown. In an own round a finished kite is 'yes'. In a listening
+// round this is the fit alone; the answers have a row of their own (answersOf).
 export function slotMarks(spec, judged) {
-  const of = (k) => !k ? null : !k.scored ? 'dash' : k.held ? 'held' : k.success !== null ? (k.success ? 'yes' : 'no')
+  const of = (k) => !k ? null : !k.scored ? 'dash' : k.held ? 'held' : (k.fit ?? k.success) !== null ? ((k.fit ?? k.success) ? 'yes' : 'no')
     : spec.kind === 'own' ? 'yes' : 'first'
   return Array.from({ length: slotsOf(spec) }, (_, n) => of(judged[n]))
+}
+
+// Listening rounds: what became of the questions, or null for any other round.
+//   each    one for each slot: 'right' | 'missed' | 'waiting' | null where nothing is asked.
+//           null instead of a list when the round has one question
+//   round   the same for a story's one question, or null
+//   right, of   how many were right, of those answered
+export function answersOf(spec, judged, answers = {}) {
+  if (!KINDS[spec.kind].asks) return null
+  const said = (a) => (a.right ? 'right' : 'missed')
+  const story = spec.programme === 'serial'
+  const each = story ? null : Array.from({ length: slotsOf(spec) }, (_, n) => (answers[n] ? said(answers[n]) : judged[n]?.scored ? 'waiting' : null))
+  const round = !story ? null : answers.round ? said(answers.round) : judged.length ? 'waiting' : null
+  const all = each ?? [round]
+  const right = all.filter((a) => a === 'right').length
+  return { each, round, right, of: right + all.filter((a) => a === 'missed').length }
+}
+
+// A round's typical kite: the middle of each part over its finished kites, in ms, and how
+// many those were. null when none was finished.
+export function typicalOf(kites) {
+  const finished = kites.filter(isFinished)
+  if (!finished.length) return null
+  const middle = Object.fromEntries(PARTS.map((p) => [p, median(finished.map((k) => k[p]))]))
+  return { ...middle, whole: median(finished.map(wholeOf)), kites: finished.length }
+}
+
+// The rule's own numbers at a size, in ms, to stand beside the typical kite. The allowances
+// that grow with the breath are worked out for that kite.
+//   own { least }   slow { least, most }   even { allowed }   square { min, max, allowed }
+//   longTail, tallTop, rightWing, leftWing { long, short, ratio, gap }
+//   matched { allowed: by part }   a plan { plan, allowed: by part }
+// null when there is no one rule: a plan for every kite.
+export function numbersOf(spec, size, typical = null) {
+  const by = (parts) => Object.fromEntries(PARTS.map((p) => [p, tolFor(parts[p])]))
+  if (spec.kind === 'own') return { row: 'own', least: RULES.OWN_MIN_MEDIAN_S * 1000 }
+  if (spec.kind !== 'rule') {
+    if (spec.plans) return null
+    const plan = planFor(spec, size)
+    return { row: spec.row ?? spec.cell, plan, allowed: by(plan) }
+  }
+  const { row } = spec
+  const longer = (long, short) => ({ row, long, short, ...RULES.longer })
+  switch (row) {
+    case 'slow': return { row, least: RULES.slowWhole[size], most: RULES.slowTop }
+    case 'even': return { row, allowed: typical && tolFor(Math.max(typical.in, typical.out)) }
+    case 'square': return { row, ...RULES.square, allowed: typical && tolFor(Math.max(...PARTS.map((p) => typical[p]))) }
+    case 'longTail': return longer('out', 'in')
+    case 'tallTop': return longer('in', 'out')
+    case 'rightWing': return longer('pause', 'rest')
+    case 'leftWing': return longer('rest', 'pause')
+    default: return { row, allowed: typical && by(typical) }
+  }
 }
 
 // R85: how many calls agreed with the kite, out of the scored kites that were called.

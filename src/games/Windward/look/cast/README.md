@@ -36,7 +36,7 @@ Skin is four kraft papers from buff to deep brown. Nobody has a mouth or eyebrow
 | `bust` | a square chip of the teacher's own sky with head and shoulders |
 | `empty` | the tool has been put down for good: nothing in the hands in any pose |
 | `object` | what `hand` holds out, where there is more than one (`book` for the operator) |
-| `still` | no movement. Reduced motion does the same on its own |
+| `still` | no movement. `data-still` on `<html>`, or the phone's own setting, does the same on its own |
 | `shade` | `false` drops the patch of shade at the feet |
 | `ink` | a solid black cut-out, for checking silhouettes |
 | `label` | words for a screen reader. Without it the figure is hidden from one |

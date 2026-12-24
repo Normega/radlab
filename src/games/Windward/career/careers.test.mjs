@@ -2,25 +2,13 @@
 // The auditor counts from the stored facts itself: derive() is what it is checking.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPlayer } from './player.js'
+import { createPlayer, PLAYERS, usual } from './player.js'
 import { derive } from './derive.js'
+import { fact } from './facts.js'
 import { nextStep, mayBegin, roundFor, flightFor } from './next.js'
 import { homeView, listView, chartView, profileView, recapView, levelsView } from './views.js'
 import { LEVELS, keyOf } from './levels.js'
 import { dateOf } from './days.js'
-
-const usual = (spec) => (spec.kind === 'heart' ? 0.6 : spec.kind === 'lastflight' ? 0.5 : 0.7)
-const less = (by) => (spec) => usual(spec) - by
-export const PLAYERS = {
-  keen: { traits: { skill: usual }, habits: { sittings: [9, 15], flights: 0.5 }, days: 45 },
-  threeADay: { traits: { skill: usual }, habits: { perDay: 3 }, days: 60 },
-  struggling: { traits: { skill: less(0.25), stop: 0.03 }, habits: { smallerAfter: 3, opens: 0.6 }, days: 160 },
-  fast: { traits: { skill: usual, own: { rest: 350, in: 1200, pause: 350, out: 1400 } }, habits: { flights: 0.6, asides: 0.1 }, days: 45 },
-  dizzy: { traits: { skill: usual, dizzy: 0.015 }, habits: { flights: 0.5 }, days: 80 },
-  traveller: { traits: { skill: usual }, habits: { sittings: [1, 9, 17], flights: 0.3, tz: (d) => ['America/Toronto', 'Asia/Tokyo', 'Europe/London', 'Pacific/Auckland'][Math.floor(d / 3) % 4] }, days: 45 },
-  quitter: { traits: { skill: usual, hide: 0.03 }, habits: { quits: 0.25, days: 0.8 }, days: 70 },
-  freeBreather: { traits: { spread: 0.06, tap: 0.05, lift: 0.03, wander: 0.01, own: { rest: 900, in: 2600, pause: 400, out: 3000 } }, habits: { again: 2, skipsOwn: 0.5, flights: 0.5, sittings: [8, 13, 20] }, days: 45 },
-}
 
 const ORDER = ['new', 'met', 'level2', 'level3', 'byheart', 'lastflight', 'ended', 'level4', 'level5', 'relayed']
 const patterned = (f) => f.spec.kind !== 'own'
@@ -81,11 +69,17 @@ export function audit() {
         }
         if (patterned(added)) {
           const flown = kites.filter((k) => patterned(mine.find((f) => f.round === k.round)))
-          if (flown.reduce((sum, k) => sum + k.kite.ms, 0) >= 720000) say('begun after the 12 minutes')
+          const aside = facts.filter((f) => f.type === 'time' && ids.has(f.round)).reduce((sum, f) => sum + f.ms, 0)
+          if (aside + flown.reduce((sum, k) => sum + k.kite.ms, 0) >= 720000) say('begun after the 12 minutes')
           if (facts.some((f) => f.type === 'ended' && f.how === 'dizzy' && dayOf.get(f.round) === day)) say('a patterned round after dizzy')
-          const last = facts.findLast((f) => f.type === 'kite' && f.round !== added.round && patterned(begunAs.get(f.round)))
-          if (last && added.at - last.at < 19000) say('no break')
+          // F1: a planned round in a new day is four hours after the last one.
+          const before = facts.findLast((f) => f.type === 'kite' && f.round !== added.round && patterned(begunAs.get(f.round)))
+          if (before && dayOf.get(before.round) !== day && added.at - before.at < 4 * 3600000) say('a new day too soon')
         }
+        const last = facts.findLast((f) => f.type === 'kite' && f.round !== added.round)
+        if (last && added.at - last.at < 19000) say('no break')
+        const press = facts.findLast((f) => f.type === 'dizzy' || (f.type === 'ended' && f.how === 'dizzy'))
+        if (press && added.at - press.at < 599000) say('breathing within ten minutes of a dizzy press')
         if (mine.filter((f) => f.key.startsWith('day.')).length > 1) say('two daily rounds in a day')
         // What was flown had to be open.
         const [level, row] = added.key.split('.')
@@ -96,7 +90,9 @@ export function audit() {
 
       if (step) {
         if (step.type === 'round' && mayBegin(state, step) !== null) say(`offered a round that may not begin: ${step.key} ${mayBegin(state, step)}`)
-        if (step.type === 'free' && mayBegin(state, step.step) !== null) say('nothing at all to do')
+        if (step.type === 'free' && step.step && mayBegin(state, step.step) !== null) say('nothing at all to do')
+        if (step.type === 'free' && !step.step && !(step.restUntil > now && step.restUntil <= now + 600000)) say('shut out for longer than ten minutes')
+        if (state.day.dizzy && ['meeting', 'closing', 'offer', 'ending'].includes(step.type)) say(`${step.type} on a day with a dizzy press`)
         // Told that today is closed only when it is.
         if (step.type === 'free' && step.why === 'six' && state.day.sixUsed < 6) say('sent home early')
         for (const view of [homeView, chartView, profileView, levelsView]) view(state)
@@ -199,7 +195,7 @@ test('two devices, apart and then together: one day, one count', () => {
   assert.equal(mayBegin(s, roundFor(s, '1.longTail')), 'six')
 })
 
-test('changing the zone back and forth never makes a day', () => {
+test('changing the zone back and forth never makes more than a day a day', () => {
   const zones = ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Asia/Tokyo', 'America/Toronto']
   const player = createPlayer(5, { traits: { skill: () => 0.6 } })
   player.playDay()
@@ -209,7 +205,7 @@ test('changing the zone back and forth never makes a day', () => {
     player.wait(60000)
     assert.equal(player.state.day.sixUsed, day.sixUsed)
   }
-  // Over three real days, at most three days' rounds and the one gained by going west to east.
+  // Over three real days, at most three days' rounds.
   const counted = () => player.state.rounds.filter((r) => r.patterned).length
   const before = counted()
   for (let hour = 0; hour < 72; hour++) {
@@ -219,7 +215,7 @@ test('changing the zone back and forth never makes a day', () => {
       while (mayBegin(player.state, roundFor(player.state, '1.longTail')) === null) player.flyRound(roundFor(player.state, '1.longTail'))
     }
   }
-  assert.ok(counted() - before <= 24, `${counted() - before}`)
+  assert.ok(counted() - before <= 18, `${counted() - before}`)
 })
 
 test('a clock set back, or forward and back, opens nothing', () => {
@@ -227,24 +223,29 @@ test('a clock set back, or forward and back, opens nothing', () => {
   player.playDay()
   assert.equal(player.state.day.sixUsed, 6)
   const flyable = () => mayBegin(player.state, roundFor(player.state, '1.longTail')) === null
-  player.wait(-5 * 86400000)
+  player.wait(-5 * 3600000)
   assert.equal(flyable(), false)
-  player.wait(10 * 86400000)                           // a guest's clock is their own: this does open a day
+  player.wait(5 * 3600000 + 10 * 86400000)             // a guest's clock is their own: this does open a day
   assert.equal(flyable(), true)
   player.flyRound(roundFor(player.state, '1.longTail'))
-  player.wait(-5 * 86400000)
+  player.wait(-10 * 86400000)                          // F2: put right, that round is today's as well
+  assert.equal(flyable(), false)
+  player.add(fact.clock(player.stamp(), player.state.clock))
+  assert.equal(flyable(), false)
+  player.wait(86400000)
   let more = 0
   while (flyable() && more < 20) { player.flyRound(roundFor(player.state, '1.longTail')); more++ }
-  assert.equal(more, 5)                                // the rest of that one day, and no more
+  assert.equal(more, 6)
 })
 
 test('the auditor is awake: broken limits are noticed', () => {
   const caught = new Set()
-  for (const [config, traits, habits] of [
+  for (const [config, traits, habits, who = 'keen'] of [
+    [{ REST_S: 0 }, { dizzy: 0.015 }, {}, 'dizzy'],
     [{ DAILY_SIX: 9 }, {}, { perDay: 9 }],
     [{ BREAK_S: 0 }, {}, {}],
-  ]) career('keen', 2, { config, traits: { skill: usual, ...traits }, habits: { ...PLAYERS.keen.habits, ...habits } }).auditor.broken.forEach((b) => caught.add(b))
-  for (const b of ['more than six rounds in a day', 'no break']) assert.ok(caught.has(b), `${b}: ${[...caught]}`)
+  ]) career(who, 2, { config, traits: { skill: usual, ...traits }, habits: { ...PLAYERS[who].habits, ...habits } }).auditor.broken.forEach((b) => caught.add(b))
+  for (const b of ['more than six rounds in a day', 'no break', 'breathing within ten minutes of a dizzy press']) assert.ok(caught.has(b), `${b}: ${[...caught]}`)
   assert.equal(dateOf(Date.UTC(2027, 0, 4, 3, 59), 'UTC') + 1, dateOf(Date.UTC(2027, 0, 4, 4), 'UTC'))
 })
 
