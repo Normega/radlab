@@ -69,8 +69,8 @@ export default function UiKit() {
           </div>
         </Section>
 
-        <Section title="Chip (neutral · pink · error)">
-          <Chip>Draft</Chip><Chip tone="pink">Active</Chip><Chip tone="error">Failed</Chip>
+        <Section title="Chip (neutral · pink · success · warning · info · error)">
+          <Chip>Draft</Chip><Chip tone="pink">Active</Chip><Chip tone="success">Saved</Chip><Chip tone="warning">Due today</Chip><Chip tone="info">Starts Jan 11</Chip><Chip tone="error">Failed</Chip>
         </Section>
 
         <Section title="Card (with a heading)">

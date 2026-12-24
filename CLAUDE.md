@@ -382,7 +382,8 @@ there once instead of styling it by hand in the page. Token values live in `src/
 
 When it fails: use the tokens and steps on `/brand` (`src/pages/BrandAssets.jsx`) instead of a
 literal — `var(--pk)` not `#F068A4`, 12/14/16 not 13/15, radius 24 for anything clickable and 12 for
-containers, spacing 4/8/16/24/32/40/48/64. Only for a genuinely sanctioned exception, run
+containers, spacing 4/8/12/16/24/32/40/48/64, success/warning/info/error from the `--ok-*`, `--warn-*`,
+`--info-*` and `--err-*` tokens. Only for a genuinely sanctioned exception, run
 `npm run audit:design:update` and say why in the commit. When you remove drift, run `:update` too,
 so the lower count locks in.
 
