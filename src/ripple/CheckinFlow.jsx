@@ -4,7 +4,7 @@ import { useAvatarConfig } from '../hooks/useAvatarConfig'
 import {
   EMOTIONS, INTENSITY_LABELS, computeRating, getCompositeLabel, LABEL_TO_ID,
 } from '../games/StillWater/constants'
-import WheelSVG from '../games/StillWater/WheelSVG'
+import WheelSVG, { MarkRing } from '../games/StillWater/WheelSVG'
 import RippleAvatar from './RippleAvatar'
 import Nav from '../components/Nav'
 import { supabase as globalSupabase } from '../lib/supabase'
@@ -12,14 +12,17 @@ import { dbWrite } from '../lib/dbWrite'
 import { drawItems, formatItemResponses } from './itemEngine'
 import { suggestionFor } from './suggestions'
 import { pendingIntention, whenPhrase } from './checkinHistory'
+import { comparison, oneTrueThing, NOTICED } from './lookBack'
 import { dayKey } from './days'
 import { useScrollToTopOn } from '../lib/scrollToTop'
 import Button from '../components/ui/Button'
 
 // ── CheckinFlow ───────────────────────────────────────────────────────────────
-// Phases: phase1 → phase2 → items (0–2) → [intention_followup] → reveal
-//         → [micro_intention] → [suggestion] → done
+// Phases: phase1 → phase2 → where → items (0–2) → [intention_followup] → reveal
+//         → [micro_intention] → [guess] → [suggestion] → done
 // WP4: intention follow-up + micro-intentions + game suggestions.
+// 2026-12-24: where the feeling is noticed, a guess at next time, and a reveal
+// that sets last time and the guess beside today (lookBack.js).
 
 const MONO  = '"Space Mono", "Courier New", monospace'
 const SERIF = '"DM Serif Display", Georgia, serif'
@@ -44,7 +47,7 @@ const INTENTION_PICKS = [
 // (user_id, local_date), so "Check in again" replaced the earlier reading.
 // `checkinId` is made once per run of the flow: a retry after a lost response
 // finds its own row already there and changes nothing, instead of adding a copy.
-async function saveCheckin({ supabase, userId, checkinId, context, p1Sel, p2Sel, composite, items, nextItemState, prevIntentionOutcome }) {
+async function saveCheckin({ supabase, userId, checkinId, context, p1Sel, p2Sel, composite, noticedIn, items, nextItemState, prevIntentionOutcome }) {
   const now = new Date()
   const today = dayKey(now)
   const yest = new Date(now)
@@ -65,6 +68,7 @@ async function saveCheckin({ supabase, userId, checkinId, context, p1Sel, p2Sel,
     ambivalence_x:   f(composite.ambX),
     ambivalence_y:   f(composite.ambY),
     ambivalence_mag: f(composite.ambMag),
+    noticed_in:      noticedIn,
     items:           items?.length ? items : null,
     ...(prevIntentionOutcome ? { prev_intention_outcome: prevIntentionOutcome } : {}),
   }, { onConflict: 'id', ignoreDuplicates: true })
@@ -107,20 +111,21 @@ async function saveCheckin({ supabase, userId, checkinId, context, p1Sel, p2Sel,
   return { newStreak, newBest, pointsEarned }
 }
 
-// Written onto the check-in it belongs to, by id. It used to look the row up by
+// Adds the intention, or the guess at next time, to the check-in it belongs to,
+// by id. It used to look the row up by
 // date, which lost the intention across midnight and, once a day can hold several
 // check-ins, would write it onto all of them.
 //
 // Deliberately an update, not an upsert: upserting would mint a ripple_checkins
 // row holding an intention and no ratings.
-async function saveIntention(supabase, checkinId, text) {
+async function addToCheckin(supabase, checkinId, patch) {
   const { data, error } = await supabase.from('ripple_checkins')
-    .update({ intention: text })
+    .update(patch)
     .eq('id', checkinId)
     .select('id')
-  if (error) { console.error('saveIntention:', error); return false }
+  if (error) { console.error('addToCheckin:', error); return false }
   if (!data || data.length === 0) {
-    console.warn('saveIntention: this check-in was not saved, so neither was its intention')
+    console.warn('addToCheckin: this check-in was not saved, so nothing could be added to it')
     return false
   }
   return true
@@ -219,6 +224,78 @@ function RatingStep({ phase, activeIds, labels, skinColor, eyeColor, species, ha
   )
 }
 
+// ── WhereStep ─────────────────────────────────────────────────────────────────
+// One tap, no Next button: the tap is the answer, as on the wheel.
+
+function WhereStep({ onPick }) {
+  return (
+    <div style={S.stepWrap}>
+      <div style={{ textAlign: 'center' }}>
+        <p style={S.eyebrow}>A closer look</p>
+        <h2 style={S.ratingQ}>Where do you notice this feeling most?</h2>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: 308 }}>
+        {NOTICED.map(o => (
+          <button key={o.key} style={S.optionBtn} onClick={() => onPick(o.key)}>{o.label}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ── GuessStep ─────────────────────────────────────────────────────────────────
+// One tap anywhere on the wheel. Same beat as RatingStep, so a mis-tap can be
+// corrected. Never scored: the next check-in shows it beside what they pick.
+
+const ALL_IDS = EMOTIONS.map(e => e.id)
+
+function GuessStep({ onDone }) {
+  const [sel, setSel] = useState(null)
+  const [hov, setHov] = useState(null)
+
+  useEffect(() => {
+    if (!sel) return
+    const t = setTimeout(() => onDone(sel), AUTO_ADVANCE_MS)
+    return () => clearTimeout(t)
+  }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div style={S.stepWrap}>
+      <div style={{ textAlign: 'center' }}>
+        <p style={S.eyebrow}>A guess</p>
+        <h2 style={S.ratingQ}>How do you think you’ll feel next time?</h2>
+        <p style={S.hint}>Tap the wheel. Next time, you’ll see your guess beside what you pick.</p>
+      </div>
+      <WheelSVG activeIds={ALL_IDS} selection={sel} hovered={hov} onHover={setHov}
+        onZoneClick={({ emotion, zone }) => setSel({ emotionId: emotion.id, zone, neutral: false })}
+        onNeutral={() => setSel({ emotionId: null, zone: null, neutral: true })} />
+      <button onClick={() => onDone(null)} disabled={!!sel} style={{ ...S.skipLink, width: 308 }}>Skip</button>
+    </div>
+  )
+}
+
+// ── LookBack ──────────────────────────────────────────────────────────────────
+
+function LookBack({ rows, fact }) {
+  if (!rows.length && !fact) return null
+  return (
+    <div style={S.lookBack}>
+      {rows.map(r => (
+        <div key={r.kind} style={S.lookRow}>
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            {r.kind === 'now'
+              ? <circle cx={10} cy={10} r={8} fill={EMOTIONS[LABEL_TO_ID[r.label]]?.outer ?? 'var(--tx3)'} />
+              : <MarkRing kind={r.kind} cx={10} cy={10} />}
+          </svg>
+          <span style={{ flex: 1, color: 'var(--tx2)' }}>{r.when}</span>
+          <span style={{ color: 'var(--tx)', fontWeight: r.kind === 'now' ? 700 : 400 }}>{r.mood}</span>
+        </div>
+      ))}
+      {fact && <p style={{ margin: 0, color: 'var(--tx2)' }}>{fact}</p>}
+    </div>
+  )
+}
+
 // ── ItemStep ──────────────────────────────────────────────────────────────────
 
 function ItemStep({ item, value, onChange, onConfirm, isLast }) {
@@ -297,7 +374,7 @@ function IntentionFollowupStep({ prevIntention, onConfirm }) {
 
 // ── RevealStep ────────────────────────────────────────────────────────────────
 
-function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor, eyeColor, species, hairStyle, hairColor, saveDone, saveFailed, onRetry, onSkipSave, onContinue, drawnItems, itemResponses }) {
+function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor, eyeColor, species, hairStyle, hairColor, saveDone, saveFailed, onRetry, onSkipSave, onContinue, drawnItems, itemResponses, history, noticedIn }) {
   const [anim, setAnim] = useState(0)
   const animRef = useRef(null)
 
@@ -335,6 +412,9 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
       : (rippleName ? `${rippleName} feels ${label.toLowerCase()}` : `Feeling ${label.toLowerCase()}`)
 
   const hasItems = drawnItems?.length > 0
+  const compared = comparison(history ?? [], label)
+  const marks    = compared.filter(r => r.kind !== 'now' && (r.zone != null || r.label === 'neutral'))
+    .map(r => ({ kind: r.kind, sectorId: LABEL_TO_ID[r.label] ?? -1, zone: r.label === 'neutral' ? null : r.zone }))
 
   return (
     <div style={S.stepWrap}>
@@ -348,10 +428,18 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
         )}
       </div>
 
+      {/* Above the wheel, so it is on a phone's first screen: it is the part of
+          this page the person did not already know. */}
+      {/* Holds its place while the face settles, so the wheel doesn't jump. */}
+      <div style={{ visibility: anim >= 1 ? 'visible' : 'hidden' }}>
+        <LookBack rows={compared} fact={oneTrueThing(history, label, noticedIn)} />
+      </div>
+
       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'center' }}>
         <WheelSVG activeIds={null} selection={null} hovered={null}
           onHover={() => {}} onZoneClick={() => {}} onNeutral={() => {}}
           revealData={anim > 0.25 ? { cx, cy, mag, sectorId, zone } : null}
+          marks={anim >= 1 ? marks : null}
         />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: 156 }}>
@@ -544,6 +632,11 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
   useScrollToTopOn(`${phase}:${itemIndex}`)
 
   // WP4 intention state
+  // Earlier check-ins, newest first. null until read, and if the read fails:
+  // the reveal then says nothing about the past rather than "your first".
+  const [history,   setHistory]   = useState(null)
+  const [noticedIn, setNoticedIn] = useState(null)
+
   const [prevIntention,        setPrevIntention]        = useState(null)  // { text, localDate } still to be asked about
   const [prevIntentionOutcome, setPrevIntentionOutcome] = useState(null)  // 'did'|'partly'|'not_today'
 
@@ -579,15 +672,16 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
     Promise.all([
       db.from('ripples').select('name, item_state').eq('user_id', userId).maybeSingle(),
       db.from('ripple_checkins')
-        .select('intention, prev_intention_outcome, local_date')
+        .select('intention, prev_intention_outcome, local_date, composite_label, pos_rating, neg_rating, noticed_in, guess_next_label, guess_next_zone')
         .eq('user_id', userId)
         .order('local_date', { ascending: false })
         .order('created_at', { ascending: false })
-        .limit(60),
+        .limit(1000),
       db.from('profiles').select('still_water_sessions, first_contact_complete').eq('id', userId).maybeSingle(),
-    ]).then(([{ data: rpl }, { data: prev }, { data: prof }]) => {
+    ]).then(([{ data: rpl }, { data: prev, error: prevErr }, { data: prof }]) => {
       setRippleName(rpl?.name ?? null)
       setCurrentItemState(rpl?.item_state ?? null)
+      setHistory(prevErr ? null : (prev ?? []))
       setPrevIntention(pendingIntention(prev ?? []))
       setUnlocked({
         still_water:   (prof?.still_water_sessions ?? 0) > 0,
@@ -601,7 +695,7 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
     setSaveFailed(false)
     setRewardData(null)
     const formattedItems = drawnItems.length > 0 ? formatItemResponses(drawnItems, itemResponses) : null
-    saveCheckin({ supabase: db, userId, checkinId, context, p1Sel, p2Sel, composite, items: formattedItems, nextItemState, prevIntentionOutcome })
+    saveCheckin({ supabase: db, userId, checkinId, context, p1Sel, p2Sel, composite, noticedIn, items: formattedItems, nextItemState, prevIntentionOutcome })
       .then(reward => { setRewardData(reward); setSaveDone(true); if (onCheckedIn) onCheckedIn() })
       .catch(err => { console.warn('saveCheckin:', err); setSaveFailed(true) })
   }
@@ -622,8 +716,8 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
     navigate(path, { replace: true })
   }
 
-  function handlePhase2Confirm(s) {
-    setP2Sel(s)
+  function handleWhere(key) {
+    setNoticedIn(key)
     const { drawn, nextState } = drawItems(currentItemState)
     setDrawnItems(drawn)
     setNextItemState(nextState)
@@ -654,16 +748,18 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
   }
 
   async function handleMicroIntentionConfirm(text) {
-    if (text) await saveIntention(db, checkinId, text).catch(err => console.warn('saveIntention:', err))
-    // Skip suggestion in onboarding — the flow is already long enough
-    if (context === 'onboarding') {
-      handleComplete()
-    } else {
-      setPhase('suggestion')
-    }
+    if (text) await addToCheckin(db, checkinId, { intention: text }).catch(err => console.warn('addToCheckin:', err))
+    setPhase('guess')
   }
 
-  function handleMicroIntentionSkip() {
+  async function handleGuess(sel) {
+    if (sel) {
+      await addToCheckin(db, checkinId, sel.neutral
+        ? { guess_next_label: 'neutral', guess_next_zone: null }
+        : { guess_next_label: EMOTIONS[sel.emotionId].name, guess_next_zone: sel.zone },
+      ).catch(err => console.warn('addToCheckin:', err))
+    }
+    // Skip suggestion in onboarding — the flow is already long enough
     if (context === 'onboarding') {
       handleComplete()
     } else {
@@ -696,8 +792,9 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
         <RatingStep phase={2} activeIds={[3, 7]}
           labels={{ left: 'Calm', right: 'Tense', question: 'How settled or on-edge do you feel?' }}
           skinColor={skinColor} eyeColor={eyeColor} species={species} hairStyle={hairStyle} hairColor={hairColor}
-          onConfirm={handlePhase2Confirm} />
+          onConfirm={s => { setP2Sel(s); setPhase('where') }} />
       )}
+      {phase === 'where' && <WhereStep onPick={handleWhere} />}
       {phase === 'items' && drawnItems.length > 0 && (
         <ItemStep
           item={drawnItems[itemIndex]}
@@ -720,14 +817,16 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
           hairStyle={hairStyle} hairColor={hairColor}
           saveDone={saveDone} onContinue={() => setPhase('micro_intention')}
           saveFailed={saveFailed} onRetry={save} onSkipSave={() => setSaveDone(true)}
-          drawnItems={drawnItems} itemResponses={itemResponses} />
+          drawnItems={drawnItems} itemResponses={itemResponses}
+          history={history} noticedIn={noticedIn} />
       )}
       {phase === 'micro_intention' && (
         <MicroIntentionStep
           onConfirm={handleMicroIntentionConfirm}
-          onSkip={handleMicroIntentionSkip}
+          onSkip={() => setPhase('guess')}
         />
       )}
+      {phase === 'guess' && <GuessStep onDone={handleGuess} />}
       {phase === 'suggestion' && composite && (
         <SuggestionStep
           compositeLabel={composite.label}
@@ -761,6 +860,12 @@ const S = {
   // voice. Kept at 20 on a side-by-side preview (Norm, 2026-09-04); the proper
   // fix is a `question` role in the guide, not borrowing a heading style.
   ratingQ:   { fontFamily: SERIF, fontSize: 20, color: 'var(--tx)', fontWeight: 400, margin: 0 },
+  hint:      { fontFamily: SANS, fontSize: 14, color: 'var(--tx2)', margin: '8px 0 0', maxWidth: 308 },
+  lookBack:  {
+    width: 308, boxSizing: 'border-box', background: 'white', border: '1px solid var(--bd)', borderRadius: 12,
+    padding: 16, display: 'flex', flexDirection: 'column', gap: 8, fontFamily: SANS, fontSize: 14, lineHeight: 1.5,
+  },
+  lookRow:   { display: 'flex', alignItems: 'center', gap: 8 },
   faceCard:  { background: 'white', borderRadius: 18, padding: '12px 10px 10px', boxShadow: '0 2px 18px rgba(180,120,160,0.10)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 },
   btn:       { background: 'var(--pkd)', color: 'white', border: 'none', borderRadius: 12, padding: 14, fontFamily: MONO, fontSize: 14, fontWeight: 700, letterSpacing: '0.05em', cursor: 'pointer', boxShadow: '0 4px 20px rgba(240,104,164,0.30)' },
   optionBtn: {

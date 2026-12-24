@@ -265,6 +265,9 @@ check-in per day: later ones the same day are kept but earn no points), `context
 `prev_intention_outcome text` (`'did'` \| `'partly'` \| `'not_today'` — the follow-up answer
 about the *previous* check-in's intention, recorded on the current row).
 
+Since 2026-12-24 also `noticed_in` (`'body'` \| `'thoughts'` \| `'around'` \| `'unsure'`) and
+`guess_next_label` / `guess_next_zone` (the person's guess at their next check-in).
+
 `stillwater_responses` stays as-is for the standalone/anonymous game; the Ripple check-in is a
 separate authenticated instrument. RLS: own rows FOR ALL to authenticated.
 
