@@ -395,6 +395,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `card.back` | button | ui · d8 |  | back to the list |
 | `card.rule` | label | sign · d8 |  | four of five in one round |
 | `card.six` | body | sign |  | a round is six kites. it uses one of the six rounds in a day. |
+| `card.inNumbers` | button | ui |  | the rule in numbers |
 | `card.begun` | body | sign |  | a round counts as one of the six once it is begun, finished or not. |
 | `card.numbers` | label | sign · kw | plan | in 4 · pause 0.5 · out 6 · rest 0.5 |
 | `card.whole` | label | sign | plan | 11 seconds a breath |
@@ -602,6 +603,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 
 | id | place | by | data | text |
 |---|---|---|---|---|
+| `away.elsewhere` | body | sign |  | windward is flying in another tab. this one goes on when that round is over. |
 | `away.back` | body | sign |  | you were away, so that kite was let go and left out. |
 | `away.late` | body | sign | n | that round closed while you were away. its 3 kites are kept. |
 | `away.script` | body | sign | n | the first round starts over. the 2 kites you flew are kept. |

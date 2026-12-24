@@ -218,6 +218,7 @@ export default [
   ['blocked.tomorrow', 'label', 'sign', 'the day turns at 4 in the morning.'],
 
   // --- leaving and coming back
+  ['away.elsewhere', 'body', 'sign', 'windward is flying in another tab. this one goes on when that round is over.'],
   ['away.back', 'body', 'sign', 'you were away, so that kite was let go and left out.'],
   ['away.late', 'body', 'sign', 'that round closed while you were away. its {n} kites are kept.', { eg: { n: 3 } }],
   ['away.script', 'body', 'sign', (d) => `the first round starts over. the ${d.n === 1 ? 'kite' : `${d.n} kites`} you flew are kept.`, { eg: { n: 2 } }],

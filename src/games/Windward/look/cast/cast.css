@@ -1,0 +1,23 @@
+/* The teachers. */
+.ww .ww-teacher { display: block; flex: none; pointer-events: none; }
+.ww .ww-teacher-mark { flex: none; vertical-align: -5px; }
+
+/* the cast sheet only */
+.ww.ct { min-height: 100vh; padding: 24px 16px 96px; }
+.ww.ct > * { max-width: 1120px; margin-left: auto; margin-right: auto; }
+.ww .ct-head { display: grid; gap: 12px; color: var(--ww-on-page); }
+.ww .ct-note { max-width: 640px; margin: 0 0 8px; color: var(--ww-on-page); }
+.ww .ct-section { margin-top: 48px; color: var(--ww-on-page); }
+.ww .ct-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ww .ct-line { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; margin-top: 16px; }
+.ww .ct-poses { display: flex; flex-wrap: wrap; gap: 8px 4px; align-items: flex-end; }
+.ww .ct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(328px, 1fr)); gap: 24px 16px; }
+.ww .ct-fig { margin: 0; display: grid; justify-items: center; gap: 4px; }
+.ww .ct-hill { position: relative; overflow: hidden; }
+.ww .ct-hill > canvas:first-child { display: block; }
+.ww .ct-phone { width: 328px; display: grid; gap: 16px; }
+.ww .ct-phone .ww-say { font-size: 22px; }
+.ww .ct-who { display: flex; align-items: center; gap: 12px; }
+.ww .ct-strip { display: flex; align-items: flex-end; gap: 8px; padding: 8px; background-color: var(--ww-page); }
+.ww .ct-list { display: grid; gap: 4px; margin-bottom: 16px; }
+.ww .ct-mark { display: flex; align-items: center; gap: 8px; }
