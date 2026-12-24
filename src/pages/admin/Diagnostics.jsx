@@ -110,7 +110,7 @@ export default function Diagnostics() {
           <div style={S.grid}>
             <Stat label="Target"      value={j.target ?? '—'} />
             <Stat label="Schedule"    value={j.schedule} />
-            <Stat label="Credential"  value={j.credential} tone={j.credential !== 'new-style' ? 'bad' : undefined} />
+            <Stat label="Credential"  value={j.credential} tone={['vault', 'none needed'].includes(j.credential) ? undefined : 'bad'} />
             <Stat label="Last fired"  value={ago(j.last_run_at)} />
             <Stat
               label="Last confirmed 2xx"

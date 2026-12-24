@@ -35,6 +35,7 @@ import { lazySlotsOf, upfrontSlotsOf } from '../lib/lazySlots'
 import { expandAssignments } from '../lib/assignmentSlots'
 import SupportResources from '../components/study/SupportResources'
 import { supportResourcesFor } from '../lib/supportResources'
+import { readReentryKeys, addReentryKey } from '../lib/reentryKeys'
 import { hidesSessionStepLabel } from '../components/tasks/taskRegistry'
 
 // Dedicated client for participant sessions — never touches the shared lab/public client.
@@ -456,6 +457,7 @@ export default function SessionEntry() {
   }
 
   async function startStepFlow(data) {
+    rememberBrowser(data)
     // Consent confirmed (or not required) — flush any buffered screener responses
     await flushScreenerDraft(data.link.participant_id, data.link.study_id)
     // Steps that run for one arm only (session_template_nodes.show_if; the Sense
@@ -506,6 +508,25 @@ export default function SessionEntry() {
     }
     setSessionData(data)
     setState('running')
+  }
+
+  // A multi-day SONA participant who has got this far (consented, address on
+  // file) is remembered in this browser, so opening the study from SONA again
+  // goes straight in rather than by email (20261223_sona_reentry.sql). Never
+  // holds up the session: if it fails, the next visit is by email.
+  async function rememberBrowser(data) {
+    if (!data.study?.longitudinal || data.enrollment?.external_source !== 'sona') return
+    const studyId = data.link.study_id
+    try {
+      const { data: key, error } = await sb.rpc('remember_reentry_browser', {
+        p_study_id: studyId,
+        p_known:    readReentryKeys(studyId),
+      })
+      if (error) console.warn('browser not remembered:', error.message)
+      else if (key) addReentryKey(studyId, key)
+    } catch (e) {
+      console.warn('browser not remembered:', e)
+    }
   }
 
   async function handleConsentComplete() {
