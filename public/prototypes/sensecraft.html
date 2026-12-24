@@ -114,6 +114,7 @@
   #keptList img{display:block;width:100%;border-radius:12px;}
   #keptList figcaption{font-family:system-ui,sans-serif;font-size:14px;line-height:1.5;color:var(--ink2);margin-top:8px;display:flex;justify-content:space-between;gap:8px;align-items:baseline;}
   #keptList button{font:inherit;font-size:12px;color:var(--ink2);background:none;border:0;text-decoration:underline;cursor:pointer;padding:0;}
+  #clrLeave{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:11;background:rgba(30,24,40,0.4);color:#fff;border-color:rgba(255,255,255,0.5);}
   #grain{position:fixed;inset:0;z-index:2;pointer-events:none;mix-blend-mode:soft-light;opacity:0.42;}
   #sense{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:11;
     width:min(736px,calc(100% - 32px));box-sizing:border-box;background:var(--paper);border-radius:12px;padding:16px;
@@ -170,6 +171,7 @@
 <div id="walknote"></div>
 <button id="onward" type="button" hidden>continue</button>
 <button id="rest" type="button" hidden>rest here</button>
+<button class="quiet" id="clrLeave" type="button" hidden>walk on</button>
 <div id="fade"></div>
 
 <div class="panel" id="intro">
@@ -1479,7 +1481,7 @@ function drawWalk(c, t){
   const vis = [];
   for (const o of S.obj){ if (!o.kind) continue; const [xx, zz] = toCam(o.x, o.z); if (zz > NEAR && zz < 80) vis.push([zz, xx, o]); }
   vis.sort((a, b) => b[0] - a[0]);
-  const sway = (0.08 + 0.16 * lw('wind', 'breeze')) * (1 - S.clrStill) * (1 + (REDUCED ? 0 : 1.6 * motifEnv())); // the hush holds the land still; the kept sound moves the grass
+  const sway = (0.08 + 0.16 * lw('wind', 'breeze')) * (1 - S.clrStill) * (1 + (REDUCED ? 0 : 1.6 * motifEnv()) + (S.gustK || 0)); // the hush holds the land still; the kept sound moves the grass
   for (const [zz, xx, o] of vis){
     const grow = o.born != null ? ease(clamp((S.t - o.born) / 1.6)) : 1; // grown in while the walker looked
     const [sx, sy] = toScr(xx, zz), k = F / zz * (o.big || 1) * (o.kind === 'animal' ? 1 : 0.3 + 0.7 * grow);
@@ -2187,7 +2189,174 @@ function maybeClearing(seg){
   S.clrN++; S.clrLastSeg = seg; S.clrLastEnc = pick; if (!forced) S.clrSeen.push(pick);
   if (ENC[pick].place) ENC[pick].place(c, cr);
 }
+// ── more clearings (Norm, 2026-12-24: "start building more clearings", and the Delve and Tune
+// mechanics at some of them). pool, gust and kindling are watched, like the first three. fog and
+// band are touched: the walker comes to rest in the middle, and where the pointer or a finger
+// rests does something. fog is Delve's mechanic (rest anywhere and the haze clears there, slowly
+// closing again behind you); band is Tune's (rest near a voice and it comes clear while the
+// others soften: it stands out by the rest ducking, never by getting louder). Their constants are
+// Delve's and Tune's own. Nothing is scored, there is no right place to rest, and the walker ends
+// it. In the walk they are gated on chosen layers like every clearing; in ?wander they are open.
+const hasOpt = k => Object.values(S.L).some(l => l.opt === k);
+const clrTouch = () => { const c = S.clearing; return c && c.held && !c.left ? c : null; };
+const clrKey = () => opt('voice') === 'birds' ? 'birds' : opt('chorus') === 'call' ? 'call' : null;
+const forcedEnc = id => CLR_FORCE.includes(id);
+function plink(f, pan, amp = 0.06){
+  if (!AU.ctx || AU.muted) return; const au = AU.ctx, t0 = au.currentTime, o = au.createOscillator(), g = au.createGain(), pn = au.createStereoPanner ? au.createStereoPanner() : null;
+  o.frequency.setValueAtTime(f * 1.8, t0); o.frequency.exponentialRampToValueAtTime(f, t0 + 0.06);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(amp, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.5);
+  o.connect(g); if (pn){ pn.pan.value = pan; g.connect(pn); pn.connect(AU.master); } else g.connect(AU.master); o.start(t0); o.stop(t0 + 0.55);
+}
+function groundRing(c2, x, z, r, col, a, lw2){
+  const [xx, zz] = toCam(x, z); if (zz < 1.2) return; const [sx, sy] = toScr(xx, zz);
+  c2.strokeStyle = css(col, a); c2.lineWidth = lw2; c2.beginPath(); c2.ellipse(sx, sy, r * F / zz, Math.max(0.3, r * CAM_H * F / (zz * zz)), 0, 0, 6.2832); c2.stroke();
+}
+function clrPointer(c2, c, R){ // where the walker is resting: a small dot, larger when still, and the reach around it
+  const p = c.ptr; if (!p || !p.on) return; const still = p.vel < 55;
+  c2.strokeStyle = 'rgba(255,255,255,0.22)'; c2.lineWidth = 1; c2.beginPath(); c2.arc(p.x, p.y, R * (0.18 + 0.82 * ease(clamp(p.still || 0))), 0, 6.2832); c2.stroke();
+  circ(c2, p.x, p.y, still ? 9 : 6, [255, 255, 255], 0.55);
+}
+const BAND = [ // Tune's Reverie, retuned to the walk's own D pentatonic
+  ['low drum', 'drum', 0.5, 1800, [[1, 0, 0, 1, 0, 1, 0, 0], [1, 0, 0, 0, 1, 0, 0, 1]]],
+  ['bass', 'bass', 0.5, 1400, [[73.42, 0, 0, 73.42, 0, 0, 110, 0], [73.42, 0, 0, 0, 98, 0, 110, 0]]],
+  ['drone', 'drone', 0.44, 900, null],
+  ['kalimba', 'pluck', 0.5, 9000, [[293.66, 0, 369.99, 0, 440, 0, 329.63, 0], [440, 0, 0, 369.99, 0, 293.66, 0, 493.88]]],
+  ['bells', 'bell', 0.46, 12000, [[0, 0, 0, 1174.66, 0, 0, 880, 0], [0, 880, 0, 0, 0, 739.99, 0, 0]]],
+];
+function bandNote(B, v, f, t){
+  const au = AU.ctx, g = au.createGain(), o = au.createOscillator(); let pk = 0.5, at = 0.02, len = 0.9;
+  if (v.kind === 'drum'){ o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(52, t + 0.14); pk = 0.6; at = 0.005; len = 0.28; }
+  else { o.frequency.value = f; if (v.kind !== 'bell') o.type = 'triangle'; if (v.kind === 'pluck'){ at = 0.005; len = 0.5; } if (v.kind === 'bell'){ pk = 0.4; at = 0.006; len = 2.4;
+    const o2 = au.createOscillator(), g2 = au.createGain(); o2.frequency.value = f * 2.01; g2.gain.value = 0.28; o2.connect(g2); g2.connect(g); o2.start(t); o2.stop(t + len + 0.05); } }
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(pk, t + at); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g); g.connect(v.g); o.start(t); o.stop(t + len + 0.05);
+}
+Object.assign(ENC, {
+  // the still pool: drops come further apart, then stop, and the sky settles in it (Opus E3)
+  pool: {
+    weight: 2, needsSound: false,
+    gate: () => ['lake', 'ferns', 'spring', 'waterfall', 'stream', 'pond'].some(hasOpt) || forcedEnc('pool'),
+    place(c, cr){ const pa = S.cur.ang + c.side * 1.5708; c.px = c.cx + Math.sin(S.cur.ang) * c.r * 1.4 + Math.sin(pa) * 1.5; c.pz = c.cz + Math.cos(S.cur.ang) * c.r * 1.4 + Math.cos(pa) * 1.5; // at the far rim beside the path, so it lies ahead wherever the walker stops
+      c.p.f = 520 + cr() * 260; c.rings = []; c.drops = 0; c.nextDrop = 0; c.maxDrops = 5 + (cr() * 3 | 0); },
+    drop(c){ c.drops++; c.rings.push(S.t); if (c.rings.length > 6) c.rings.shift(); const [xx, zz] = toCam(c.px, c.pz), pan = clamp(xx / Math.max(4, Math.abs(zz)) * 0.8, -1, 1);
+      plink(c.p.f * (0.9 + c.p.rng() * 0.25), pan); clrEvent(c, { t: +S.t.toFixed(2), kind: 'drop', pan: +pan.toFixed(2) }); },
+    pass(c){ this.drop(c); c.nextDrop = S.t + 4; },
+    tick(c){ if (c.drops < c.maxDrops && S.t >= c.nextDrop){ this.drop(c); c.nextDrop = S.t + 4 + c.drops * 1.3 + c.p.rng() * 2; } },
+    draw(c2, e, t){ const c = S.clearing, R0 = 2.3, still = c.drops >= c.maxDrops ? clamp((S.t - c.rings[c.rings.length - 1] - 3) / 6) : 0;
+      groundEll(c2, c.px, c.pz, R0 * 1.12, R0 * 1.12, mix(e.ground, [0, 0, 0], 0.22), 0.9);
+      groundEll(c2, c.px, c.pz, R0, R0, mix(e.top, e.bot, 0.45), 0.95); groundEll(c2, c.px, c.pz + R0 * 0.3, R0 * 0.8, R0 * 0.55, e.bot, 0.3 + 0.3 * still);
+      (c.rings || []).forEach(t0 => { const u = (S.t - t0) / 3; if (u > 0 && u < 1) groundRing(c2, c.px, c.pz, 0.15 + u * R0 * 0.85, [255, 255, 255], 0.5 * (1 - u), 1.5); }); },
+    fact(q){ return q.stood >= 3 ? `The path passed a still pool. You stood by it for ${secs(q.stood)} while the drops came further apart.` : 'You passed a still pool, and one drop fell as you went by.'; },
+  },
+  // a gust passing through: the grass bends, the wind or the chimes swell from one side to the other (Opus E4)
+  gust: {
+    weight: 2, needsSound: false,
+    gate: () => hasOpt('breeze') || hasOpt('chimes') || forcedEnc('gust'),
+    place(c, cr){ c.dir = cr() < 0.5 ? -1 : 1; c.gusts = 0; c.nextGust = 0; c.maxGusts = 2 + (cr() * 2 | 0); },
+    blow(c){ const amp = [1, 0.65, 0.4][Math.min(2, c.gusts)]; c.gusts++; c.g = { t0: S.t, amp };
+      const w = AU.live.wind; if (w){ srcPan(w, -0.8 * c.dir, 0.3); srcVol(w, w.spec.vol * (1 + 1.2 * amp), 1.6); setTimeout(() => { srcPan(w, 0.8 * c.dir, 2.4); }, 400); setTimeout(() => { if (w.alive !== false){ srcVol(w, w.spec.vol * 0.6, 2.5); srcPan(w, 0, 3); } }, 3200); }
+      clrEvent(c, { t: +S.t.toFixed(2), kind: 'gust', pan: -c.dir }); },
+    pass(c){ this.blow(c); c.nextGust = S.t + 8; },
+    tick(c){ if (c.gusts < c.maxGusts && S.t >= c.nextGust){ this.blow(c); c.nextGust = S.t + 8 + c.p.rng() * 3; } },
+    draw(c2){ const c = S.clearing, g = c.g; S.gustK = 0; if (!g) return; const u = (S.t - g.t0) / 4.5; if (u < 0 || u > 1) return;
+      S.gustK = REDUCED ? 0 : 2.4 * g.amp * Math.sin(u * 3.1416);
+      for (let i = 0; i < 9; i++){ const r = mulberry32(c.seg * 7 + i + c.gusts * 31), y = HY + (H - HY) * (0.08 + r() * 0.6), x0 = (c.dir > 0 ? -0.3 : 1.3) * W + c.dir * W * 1.6 * clamp(u * 1.3 - r() * 0.3), l = W * (0.05 + r() * 0.08);
+        line(c2, x0, y, x0 + l * c.dir, y - 2, [255, 255, 255], 1.2, 0.22 * g.amp * Math.sin(u * 3.1416)); } },
+    end(){ S.gustK = 0; },
+    fact(q){ const n = q.events.filter(ev => ev.kind === 'gust').length; return q.stood >= 3 ? `In a clearing a gust came through ${times(n)}, each softer, and you stood ${secs(q.stood)} until the air was still.` : 'A gust crossed a clearing as you walked through it.'; },
+  },
+  // kindling: fireflies blink at random, and while the walker stays they fall into step, then drift apart (Opus E2)
+  kindling: {
+    weight: 2, needsSound: false,
+    gate: () => opt('light') === 'dim' || forcedEnc('kindling'),
+    place(c, cr){ c.flies = []; const n = 44 + (cr() * 20 | 0);
+      const fx = c.cx + Math.sin(S.cur.ang) * c.r * 1.9, fz = c.cz + Math.cos(S.cur.ang) * c.r * 1.9; // they gather a little ahead, so they fill the view of someone standing in the middle
+      for (let i = 0; i < n; i++){ const a = cr() * 6.2832, d = Math.sqrt(cr()) * c.r * 1.7; c.flies.push({ x: fx + Math.sin(a) * d, z: fz + Math.cos(a) * d, h: 0.3 + cr() * 1.6, th: cr() * 6.2832, w: 6.2832 * (0.5 + (cr() - 0.5) * 0.14), sd: cr() * 9 }); } },
+    draw(c2, e){ const c = S.clearing, dt = Math.min(0.1, S.t - (c.drawT || S.t)), K = REDUCED ? 0 : 2.6 * clamp(c.stood / 15) * (1 - clamp((c.stood - 26) / 9));
+      c.drawT = S.t; let sx0 = 0, sy0 = 0; c.flies.forEach(f => { sx0 += Math.cos(f.th); sy0 += Math.sin(f.th); }); const R0 = Math.hypot(sx0, sy0) / c.flies.length, psi = Math.atan2(sy0, sx0);
+      c.sync = R0; const col = e.pal ? mix([250, 255, 170], e.pal.rgb, 0.25) : [250, 255, 170];
+      c.flies.forEach(f => { f.th += (f.w + K * R0 * Math.sin(psi - f.th)) * dt * (1 - S.clrStill);
+        const [xx, zz] = toCam(f.x + Math.sin(S.ambT * 0.3 + f.sd) * 0.3, f.z); if (zz < 1) return; const [sx, gy] = toScr(xx, zz), k = F / zz, y = gy - (f.h + Math.sin(S.ambT * 0.5 + f.sd * 2) * 0.15) * k, b = Math.pow(Math.max(0, Math.sin(f.th)), 2);
+        circ(c2, sx, y, clamp(k * 0.2, 5, 26), col, 0.3 * b); circ(c2, sx, y, clamp(k * 0.04, 1.3, 5), [255, 255, 225], 0.15 + 0.85 * b); }); },
+    tick(c){ if (!c.locked && c.sync > 0.85){ c.locked = true; clrEvent(c, { t: +S.t.toFixed(2), kind: 'insync', pan: 0 }); } },
+    fact(q){ return q.events.some(ev => ev.kind === 'insync') ? `In a clearing the fireflies were blinking each in its own time. You stayed ${secs(q.stood)}, and they fell into step.` : q.stood >= 3 ? `You stood ${secs(q.stood)} in a clearing of fireflies, each blinking in its own time.` : 'You walked through a clearing of fireflies.'; },
+  },
+  // the mist that clears where you rest (Delve's mechanic; Opus E10's muffled world coming into focus)
+  fog: {
+    weight: 3, needsSound: false, touch: true,
+    gate: () => WANDER || hasOpt('mist') || forcedEnc('fog'),
+    place(c, cr){ c.animKey = clrKey(); const tall = (climateKey() && CL().framerK) || null;
+      for (let j = 0; j < 5; j++){ const aa = S.cur.ang + (j - 2) * 0.42 + (cr() - 0.5) * 0.2, rad = c.r + 0.5 + cr() * 4; // the land's own things stand close, waiting in the mist
+        const k = tall && j % 2 === 0 ? tall : (WALK_MIX.length ? WALK_MIX[(cr() * WALK_MIX.length) | 0][0] : null); if (k) putObj({ x: c.cx + Math.sin(aa) * rad, z: c.cz + Math.cos(aa) * rad, kind: k, v: cr(), sd: (cr() * 1e9) | 0, big: k === tall ? 1.25 : 1, small: false, enc: true }); }
+      if (c.animKey){ const a = animalFor(c.animKey), ba = S.cur.ang - c.side * 0.35; c.animObj = putObj({ x: c.cx + Math.sin(ba) * c.r * 0.7, z: c.cz + Math.cos(ba) * c.r * 0.7, kind: 'animal', sprite: a.sprite, key: c.animKey, dir: c.side, v: cr(), sd: (cr() * 1e9) | 0, big: SPRITE[a.sprite][2], small: false, enc: true }); }
+      c.fogK = 0; c.clears = 0; c.dwell = 0; },
+    enter(c){ for (const k in AU.live) clrLP(AU.live[k], 700, 3); }, // the world is muffled until it comes clear
+    hold(c){ clrNote(HOVER ? 'let the pointer stop anywhere in the mist' : 'rest a finger anywhere in the mist'); },
+    grid(c){ const cols = Math.ceil(W / 26) + 1, rows = Math.ceil(H / 26) + 1; if (!c.v || c.cols !== cols || c.rows !== rows){ c.cols = cols; c.rows = rows; c.v = new Float32Array(cols * rows); } },
+    key(c, dx, dy){ const p = c.ptr || (c.ptr = { x: W / 2, y: H * 0.6, vel: 0 }); p.x = clamp(p.x + dx * 48, 0, W); p.y = clamp(p.y + dy * 48, 0, H); p.on = true; p.keyT = S.t; },
+    tick(c, dt){ if (!c.held) return; this.grid(c); const p = c.ptr, dwell = p && p.on && p.vel < 55; let sum = 0, under = 0;
+      for (let j = 0; j < c.rows; j++) for (let i = 0; i < c.cols; i++){ const q = j * c.cols + i; let v = c.v[q];
+        if (dwell){ const d = Math.hypot(i * 26 - p.x, j * 26 - p.y); if (d < 105){ const u = 1 - d / 105; v += 0.62 * dt * u * u; if (d < 20) under = Math.max(under, v); } }
+        v -= 0.045 * dt; c.v[q] = v = v < 0 ? 0 : v > 1 ? 1 : v; sum += v; }
+      c.open = clamp(sum / c.v.length * 3.5); if (dwell) c.dwell += dt;
+      if (under > 0.55 && !c.clearAt){ c.clearAt = [p.x, p.y]; c.clears++; clrEvent(c, { t: +S.t.toFixed(2), kind: 'clear', x: +(p.x / W).toFixed(2), y: +(p.y / H).toFixed(2) });
+        if (c.clears === 1) clrNote('that’s the land, underneath. there’s more of it.'); if (c.animObj && c.clears === 1) noteAnimal(c.animObj, 'seen'); }
+      if (c.clearAt && p && Math.hypot(p.x - c.clearAt[0], p.y - c.clearAt[1]) > 225) c.clearAt = null; // the next place counts as a new one
+      if (!c.lpT || S.t - c.lpT > 0.3){ c.lpT = S.t; const f = 700 * Math.pow(18000 / 700, c.open); for (const k in AU.live) clrLP(AU.live[k], f, 0.4); } },
+    end(c){ for (const k in AU.live) clrLP(AU.live[k], 18000, 4); if (c.dwell) clrEvent(c, { t: +S.t.toFixed(2), kind: 'dwell', s: +c.dwell.toFixed(1) }); },
+    draw(c2, e){ const c = S.clearing, want = c.state === 'ahead' ? clamp(1 - (c.at - c.r * 2.4 - S.s) / 10) * 0.5 : c.left ? 0 : 1; c.fogK += (want - c.fogK) * 0.04; if (c.fogK < 0.01) return;
+      const q = c.fc || (c.fc = document.createElement('canvas')), fw = Math.ceil(W / 6), fh = Math.ceil(H / 6); if (q.width !== fw || q.height !== fh){ q.width = fw; q.height = fh; }
+      const g = q.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, fw, fh); g.fillStyle = css(mix(mix(e.bot, e.top, 0.3), [236, 238, 240], 0.55 - 0.35 * e.d), 0.93); g.fillRect(0, 0, fw, fh);
+      if (c.v){ g.globalCompositeOperation = 'destination-out'; for (let j = 0; j < c.rows; j++) for (let i = 0; i < c.cols; i++){ const v = c.v[j * c.cols + i]; if (v < 0.015) continue; const x = i * 26 / 6, y = j * 26 / 6, r = 49 / 6, gr = g.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, `rgba(255,255,255,${v})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } }
+      c2.globalAlpha = c.fogK; c2.imageSmoothingEnabled = true; c2.drawImage(q, 0, 0, W, H); c2.globalAlpha = 1; if (c.held && !c.left) clrPointer(c2, c, 105); },
+    fact(q){ const n = q.events.filter(ev => ev.kind === 'clear').length; return n ? `The path ran into a clearing full of mist. You rested in ${n === 1 ? 'one place' : n + ' places'}, and the land came through where you did.` : q.stood >= 3 ? `You stood ${secs(q.stood)} in a clearing full of mist.` : 'You passed through a clearing full of mist.'; },
+  },
+  // the band: five quiet voices; rest near one and it comes clear while the rest soften (Tune's mechanic)
+  band: {
+    weight: 3, needsSound: true, touch: true,
+    gate: () => WANDER || hasOpt('flute') || hasOpt('strings') || hasOpt('chimes') || forcedEnc('band'),
+    place(c, cr){ const [bx, bz] = rayPoint(S.cur, c.at), B = c.band = { v: [], nodes: [], step: 60 / (60 + cr() * 10) / 2 };
+      shuffle(BAND, cr).forEach(([name, kind, rest, clear, pats], i) => { const aa = S.cur.ang + (i - 2) / 2 * Math.atan(0.4 * W / F), d = 7 + (i % 2) * 2.2, v = { name, kind, rest, clear, pat: pats ? pats[(cr() * pats.length) | 0] : null, wx: bx + Math.sin(aa) * d, wz: bz + Math.cos(aa) * d, c: 0, pulse: 0, hits: [], dwell: 0 };
+        v.hgt = 0.75 + cr() * 0.35; B.v.push(v); }); },
+    enter(c){ const au = AU.ctx, B = c.band; if (!au) return; bedsVol(0.25, 3);
+      B.out = au.createGain(); B.out.gain.value = 0; B.out.connect(AU.master); B.out.gain.linearRampToValueAtTime(0.5, au.currentTime + 3);
+      B.v.forEach(v => { v.g = au.createGain(); v.g.gain.value = v.rest; v.lp = au.createBiquadFilter(); v.lp.type = 'lowpass'; v.lp.frequency.value = 520; v.lp.Q.value = 0.5; v.g.connect(v.lp);
+        if (au.createStereoPanner){ v.pn = au.createStereoPanner(); v.lp.connect(v.pn); v.pn.connect(B.out); } else v.lp.connect(B.out);
+        if (v.kind === 'drone') [146.83, 220].forEach(f => { const o = au.createOscillator(), g = au.createGain(); o.frequency.value = f; g.gain.value = 0.14; o.connect(g); g.connect(v.g); o.start(); B.nodes.push(o); }); });
+      B.next = au.currentTime + 0.15; B.n = 0; },
+    hold(c){ clrNote(HOVER ? 'let the pointer rest near one of them' : 'rest a finger near one of them'); },
+    reach: () => clamp(0.2 * Math.min(W, H), 64, 172),
+    scr(v){ const [xx, zz] = toCam(v.wx, v.wz), [sx, sy] = toScr(xx, Math.max(zz, 1)); return [sx, sy - (v.hgt + 0.25) * F / Math.max(zz, 1), zz, sy]; },
+    key(c, dx){ const B = c.band, order = B.v.slice().sort((a, b) => this.scr(a)[0] - this.scr(b)[0]); c.kI = clamp((c.kI == null ? (dx > 0 ? -1 : order.length) : c.kI) + (dx || 0), 0, order.length - 1); const s = this.scr(order[c.kI]); c.ptr = { x: s[0], y: s[1], on: true, vel: 0, keyT: S.t }; },
+    run(c, dt){ const au = AU.ctx, B = c.band; if (!au || !B.out) return; const now = au.currentTime, p = c.held && !c.left ? c.ptr : null, R = this.reach(); let A = 0;
+      while (B.next < now + 0.25){ B.v.forEach(v => { const f = v.pat && v.pat[B.n % 8]; if (f){ bandNote(B, v, f, B.next); v.hits.push(B.next); } }); B.next += B.step; B.n++; }
+      B.v.forEach(v => { const s = this.scr(v), near = !!p && p.on && p.vel < 55 && Math.hypot(p.x - s[0], p.y - s[1]) < R; v.c = clamp(v.c + (near ? 0.9 : -0.5) * dt); if (near) v.dwell += dt; if (v.c > A) A = v.c;
+        while (v.hits.length && v.hits[0] <= now){ v.hits.shift(); v.pulse = 1; } v.pulse = Math.max(0, v.pulse - 2.2 * dt); });
+      B.v.forEach(v => { const s = this.scr(v); v.g.gain.setTargetAtTime(v.rest * Math.max(0.14, 1 - 0.82 * (A - v.c)), now, 0.1); v.lp.frequency.setTargetAtTime(520 + v.c * (v.clear - 520), now, 0.08); if (v.pn) v.pn.pan.setTargetAtTime(clamp((s[0] / W - 0.5) * 1.6, -1, 1), now, 0.1); }); },
+    end(c){ const B = c.band, au = AU.ctx; B.v.forEach(v => { if (v.dwell >= 1) clrEvent(c, { t: +S.t.toFixed(2), kind: 'voice', id: v.name, s: +v.dwell.toFixed(1) }); });
+      if (au && B.out){ const o = B.out; o.gain.cancelScheduledValues(au.currentTime); o.gain.setTargetAtTime(0, au.currentTime, 0.8); B.out = null; setTimeout(() => { B.nodes.forEach(n => { try { n.stop(); } catch (err){ /* stopped */ } }); o.disconnect(); }, 4000); } },
+    draw(c2, e){ const c = S.clearing, B = c.band; if (c.state === 'ahead') return; this.run(c, Math.min(0.1, S.t - (c.drawT || S.t))); c.drawT = S.t;
+      const col = e.pal ? mix([255, 236, 190], e.pal.rgb, 0.35) : [255, 236, 190]; c2.font = '14px system-ui, sans-serif'; c2.textAlign = 'center';
+      B.v.forEach(v => { const [sx, sy, zz, gy] = this.scr(v); if (zz < 1) return; const k = F / zz, hw = k * 0.17, top = gy - v.hgt * k, st = mix(e.dark([150, 146, 142]), e.bot, clamp((zz - 14) / 62) * 0.85);
+        ell(c2, sx - hw * 1.2, gy, hw * 2.4, hw * 0.4, [44, 26, 62], 0.24); // each voice is a small standing stone
+        c2.fillStyle = css(st); c2.beginPath(); c2.moveTo(sx - hw, gy); c2.quadraticCurveTo(sx - hw * 1.15, top + hw, sx - hw * 0.3, top); c2.quadraticCurveTo(sx + hw * 0.9, top - hw * 0.2, sx + hw, gy); c2.fill();
+        c2.fillStyle = css(mix(st, [255, 240, 214], 0.3)); c2.beginPath(); c2.moveTo(sx + hw * 0.15, gy); c2.quadraticCurveTo(sx + hw * 0.5, top + hw, sx + hw * 0.2, top + hw * 0.1); c2.quadraticCurveTo(sx + hw * 0.9, top, sx + hw, gy); c2.fill();
+        const r = 30 + 64 * v.c + 12 * v.pulse, a = 0.2 + 0.5 * v.c + 0.28 * v.pulse, g = c2.createRadialGradient(sx, sy, 0, sx, sy, r);
+        g.addColorStop(0, css(col, Math.min(0.9, a))); g.addColorStop(1, css(col, 0)); c2.fillStyle = g; c2.fillRect(sx - r, sy - r, r * 2, r * 2); circ(c2, sx, sy, 3 + 3 * v.c, [255, 255, 255], 0.8);
+        if (v.c > 0.08){ c2.fillStyle = `rgba(255,255,255,${clamp(v.c * 1.6)})`; c2.fillText(v.name, sx, sy + r * 0.5 + 18); } });
+      if (c.held && !c.left) clrPointer(c2, c, this.reach()); },
+    fact(q){ const vs = q.events.filter(ev => ev.kind === 'voice').map(ev => `the ${ev.id}`); return vs.length ? `In a clearing five instruments were playing softly. You rested near ${andList(vs)}, and each came clear while the others softened.` : q.stood >= 3 ? `You stood ${secs(q.stood)} in a clearing where five instruments were playing softly.` : 'You passed a clearing where instruments were playing softly.'; },
+  },
+});
+// a touched clearing brings the walker to rest in its middle; "walk on" (or space) leaves it
+function clrHoldTick(dt){
+  const c = S.clearing; if (!c || !ENC[c.enc].touch || c.seg !== S.i) return;
+  if (!c.held && !c.left && c.state === 'in' && S.s >= c.at - 0.3){ c.held = true; c.latched = true; S.holding = true; S.holdT0 = S.t; S.stay = true; $id('clrLeave').hidden = false; if (ENC[c.enc].hold) ENC[c.enc].hold(c); }
+  const p = c.ptr; if (p){ const inst = p.lx == null ? 0 : Math.hypot(p.x - p.lx, p.y - p.ly) / Math.max(dt, 0.001); p.vel = 0.6 * (p.vel || 0) + 0.4 * inst; p.lx = p.x; p.ly = p.y; p.still = clamp((p.still || 0) + (p.on && p.vel < 55 ? dt / 1.4 : -dt / 0.3)); }
+}
 function endClearing(c){
+  $id('clrLeave').hidden = true;
   if (!c || c.ended) return; c.ended = true;
   const E = ENC[c.enc]; if (E.end) E.end(c);
   bedsVol(1, 3);
@@ -2282,6 +2451,8 @@ const SW = {
     marks: () => [{ type: 'soft', u: 0.5, v: 0.5 }] },
   grain: { dom: 'touch', label: 'fine close dots', cells: 2, step: 'grit',
     marks: r => { const m = []; for (let i = 0; i < 46; i++) m.push({ type: 'dot', u: r(), v: r(), size: 0.012 + r() * 0.016, shade: r() < 0.6 ? -1 : 1 }); return m; } },
+  fuzzy: { dom: 'touch', label: 'soft short hairs, brushed one way', cells: 2, step: 'soft',
+    marks: r => { const m = [], lean = -1.05; for (let i = 0; i < 90; i++){ const a = lean + (r() - 0.5) * 0.8, l = 0.05 + r() * 0.06; m.push({ type: 'stroke', u: r(), v: 0.06 + r() * 0.94, du: Math.cos(a) * l, dv: Math.sin(a) * l, size: 0.016 + r() * 0.012, shade: r() < 0.68 ? -1 : 1 }); } return m; } },
   weave: { dom: 'touch', label: 'short crossing threads', cells: 2, step: 'soft',
     marks: r => { const m = [], n = 5; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++){ const h = (i + j) % 2 === 0, u = (i + 0.5) / n + (r() - 0.5) * 0.03, v = (j + 0.5) / n + (r() - 0.5) * 0.03, l = 0.15;
       m.push({ type: 'stroke', u: u - (h ? l / 2 : 0), v: v - (h ? 0 : l / 2), du: h ? l : 0, dv: h ? 0 : l, size: 0.05, shade: h ? -1 : 1 }); } return m; } },
@@ -2311,7 +2482,8 @@ const SW = {
   bars: { dom: 'light', label: 'slanted bars of light' }, dapple: { dom: 'light', label: 'many soft patches' },
   glint: { dom: 'light', label: 'small bright points in the dim' },
 };
-const SW_SETS = { touch: ['sheen', 'grain', 'weave', 'ridges', 'pitted'], sound: ['hum', 'hush', 'swell', 'patter', 'murmur'], light: ['even', 'pool', 'bars', 'dapple', 'glint'] };
+const SW_SETS = { touch: ['sheen', 'fuzzy', 'weave', 'ridges', 'pitted'], // grain stays as the land's own faint stipple before any pick
+  sound: ['hum', 'hush', 'swell', 'patter', 'murmur'], light: ['even', 'pool', 'bars', 'dapple', 'glint'] };
 // [id, the line, what the walker did (for the debrief), flags]
 const INVITES = {
   touch: [['hand', 'Feel what your hand is resting on.', 'feel what your hand was resting on'],
@@ -2824,6 +2996,7 @@ addEventListener('keydown', ev => {
   }
   // between forks: hold space (or ↓) to stop, and ← → to look around while stopped
   if (WALKING()){
+    { const ct = clrTouch(), E = ct && ENC[ct.enc]; if (E && E.key && ev.key.startsWith('Arrow')){ ev.preventDefault(); E.key(ct, ev.key === 'ArrowLeft' ? -1 : ev.key === 'ArrowRight' ? 1 : 0, ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0); return; } }
     if (ev.key === ' ' || ev.key === 'ArrowDown'){ ev.preventDefault(); if (S.stay && !ev.repeat) unlatch(); else holdOn('key'); }
     if (ev.key === 'ArrowUp' && S.stay && !ev.repeat){ ev.preventDefault(); unlatch(); }
     if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight'){ ev.preventDefault(); LOOK.keys[ev.key] = true; }
@@ -2854,13 +3027,17 @@ function holdOff(by){ delete LOOK.by[by]; if (by === 'ptr') LOOK.drag = 0;
   if (S.stay) return; // latched inside a clearing: the walker let go and stays (unlatch walks on)
   if (S.holding && !Object.keys(LOOK.by).length) endHold(); }
 function unlatch(){ if (!S.stay) return; S.stay = false;
+  if (S.clearing && S.clearing.held){ S.clearing.left = true; $id('clrLeave').hidden = true; }
   if (S.holding && !Object.keys(LOOK.by).length) endHold(); }
 cv.addEventListener('pointerdown', ev => {
   if (S.phase === 'fork'){ earlyPress(); return; }
   if (!WALKING()) return;
+  { const ct = clrTouch(); if (ct){ ct.ptr = Object.assign(ct.ptr || { vel: 0 }, { x: ev.clientX, y: ev.clientY, on: true, down: true }); try { cv.setPointerCapture(ev.pointerId); } catch (err){ /* fine */ } return; } }
   if (S.stay){ unlatch(); return; }
   LOOK.x0 = ev.clientX; LOOK.drag = 0; try { cv.setPointerCapture(ev.pointerId); } catch (err){ /* fine */ } holdOn('ptr');
 });
+cv.addEventListener('pointermove', ev => { const ct = clrTouch(); if (ct && (ev.pointerType === 'mouse' || (ct.ptr && ct.ptr.down))) ct.ptr = Object.assign(ct.ptr || { vel: 0 }, { x: ev.clientX, y: ev.clientY, on: true }); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(n => cv.addEventListener(n, ev => { const ct = clrTouch(); if (ct && ct.ptr){ ct.ptr.down = false; if (ev.pointerType !== 'mouse' || n === 'pointerleave') ct.ptr.on = false; } }));
 cv.addEventListener('pointermove', ev => { if (LOOK.by.ptr) LOOK.drag = clamp((ev.clientX - LOOK.x0) / (W * 0.45), -1, 1); });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => cv.addEventListener(n, () => holdOff('ptr')));
 cv.addEventListener('contextmenu', ev => ev.preventDefault());
@@ -2878,6 +3055,7 @@ function update(dt){
     if (S.clearing && S.clearing.seg === S.i && !S.pendingChoice){ // through a clearing the walk slows to an amble
       const dEdge = Math.abs(S.s - S.clearing.at) - S.clearing.r;
       vmax = Math.min(vmax, dEdge <= 0 ? AMBLE : lerp(AMBLE, T.V, ease(clamp(dEdge / 8))));
+      if (ENC[S.clearing.enc].touch && !S.clearing.left) vmax = Math.min(vmax, Math.sqrt(2 * 5 * Math.max(0, S.clearing.at - S.s)) + 0.3); // a touched clearing brings the walker to rest in its middle
     }
     const st = S.stop && S.stop.seg === S.i && S.stop.state === 'ahead' && !S.pendingChoice ? S.stop : null;
     if (st) vmax = Math.min(vmax, Math.sqrt(2 * 5 * Math.max(0, st.at - 8 - S.s)) + 0.3); // the walker eases to a halt at the grey patch's edge
@@ -2902,7 +3080,7 @@ function update(dt){
   if (!WALKING() && S.holding){ S.stay = false; LOOK.by = {}; holdOff('key'); }
   lingerTick(dt);
   animalTick();
-  clrTick(dt);
+  clrTick(dt); clrHoldTick(dt);
   stopTick(); motifTick();
   { const stillT = S.clearing && S.clearing.enc === 'hush' && S.clearing.state !== 'ahead' && !S.clearing.done2 ? 1 : 0;
     S.clrStill += (stillT - S.clrStill) * (1 - Math.exp(-dt / 2.5)); }
@@ -3120,6 +3298,7 @@ document.getElementById('begin').onclick = () => {
 if (WANDER){ document.querySelectorAll('#intro .wk').forEach(p => { p.hidden = true; }); document.querySelectorAll('#intro .wd').forEach(p => { p.hidden = false; });
   document.querySelector('#intro .kb').innerHTML = 'Hold <kbd>space</kbd> to stop and <kbd>←</kbd> <kbd>→</kbd> to look around.'; document.querySelector('#intro .tc').textContent = 'Touch and hold the screen to stop, and drag to look around.';
   $id('begin').textContent = 'Begin'; }
+$id('clrLeave').onclick = () => unlatch();
 $id('rest').onclick = () => { if (S.phase === 'sense' || S.phase === 'swatch') finishStop('left'); SN.el.hidden = true; promptEl.classList.remove('on'); $id('rest').hidden = true; toPlace(); };
 // kept places: on this device, on request, shown without counts or categories
 const KEPT_KEY = 'sensecraft.kept';
