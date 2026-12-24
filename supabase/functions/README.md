@@ -63,6 +63,7 @@ redeploy.** Current consumers —
 | `issueLink.ts` | `check_schedule`, `auto-enroll`, `send_message`, `open-join` |
 | `singleShotEntry.ts`, `externalIdGuard.ts` | `auto-enroll` |
 | `emailTemplate.ts`, `participantEmail.ts` | `check_schedule`, `auto-enroll`, `send_message` |
+| `clientIp.ts` | `auto-enroll`, `open-join`, `study-signup` |
 | `unsubscribeToken.ts` | `send_message` |
 | `rippleUnsubscribeToken.ts` | `ripple_reminder` |
 | `classVerifyEmail.ts` | `send-class-verification-email` |
@@ -105,16 +106,12 @@ curl -X POST https://qajrlfqoicfcfhthsfay.supabase.co/functions/v1/ripple_remind
 A **lab-role user's JWT** works too, and then `test_as_user_id` is optional — the
 unsubscribe token is minted for the caller. Anything else gets 401/403.
 
-Without the service key at hand, send it from SQL and let the working cron job
-supply the credential, so the key is never pasted anywhere:
+Without the service key at hand, send it from SQL, where
+`cron_call_function()` reads the key from the vault, so it is never pasted anywhere:
 
 ```sql
-SELECT net.http_post(
-  url     := 'https://qajrlfqoicfcfhthsfay.supabase.co/functions/v1/ripple_reminder',
-  headers := jsonb_build_object('Content-Type','application/json',
-             'Authorization', 'Bearer ' || (SELECT (regexp_match(command, 'sb_secret_[A-Za-z0-9_-]+'))[1]
-                                              FROM cron.job WHERE jobname = 'check-schedule-every-15min')),
-  body    := jsonb_build_object('test_override_email','you@email.com','test_as_user_id','<uuid>')
+SELECT public.cron_call_function('ripple_reminder',
+  jsonb_build_object('test_override_email','you@email.com','test_as_user_id','<uuid>')
 );
 -- then read the result (pg_net is async):
 SELECT status_code, content FROM net._http_response ORDER BY created DESC LIMIT 3;

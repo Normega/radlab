@@ -481,7 +481,7 @@ const S = {
   },
   countNum: {
     fontFamily: MONO, fontSize: 11, letterSpacing: '0.10em',
-    color: 'var(--gy)', userSelect: 'none',
+    color: 'var(--tx3)', userSelect: 'none',
   },
 
   finishBtn: {
@@ -491,7 +491,7 @@ const S = {
     cursor: 'pointer', boxShadow: '0 4px 20px rgba(240,104,164,0.35)',
   },
   finishDisabled: {
-    background: 'var(--bgc)', color: 'var(--gy)', boxShadow: 'none', cursor: 'default',
+    background: 'var(--bgc)', color: 'var(--tx3)', boxShadow: 'none', cursor: 'default',
   },
 
   results: {
@@ -500,7 +500,7 @@ const S = {
   },
   eyebrow: {
     fontFamily: MONO, fontSize: 12, letterSpacing: '0.12em',
-    textTransform: 'uppercase', color: 'var(--gy)', margin: '0 0 12px',
+    textTransform: 'uppercase', color: 'var(--tx3)', margin: '0 0 12px',
   },
   h1: {
     fontFamily: SERIF, fontSize: 28, fontWeight: 400,

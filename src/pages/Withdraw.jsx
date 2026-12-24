@@ -194,7 +194,7 @@ export default function Withdraw() {
 const S = {
   page: {
     minHeight: '100vh',
-    background: '#FCF0F5',
+    background: 'var(--bg)',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
@@ -221,7 +221,7 @@ const S = {
     fontFamily: '"DM Serif Display", Georgia, serif',
     fontSize: 'clamp(1.4rem, 4vw, 1.8rem)',
     fontWeight: 400,
-    color: '#1c1c1e',
+    color: 'var(--tx)',
     margin: '0 0 16px',
     lineHeight: 1.3,
   },
@@ -248,7 +248,7 @@ const S = {
     border: '1px solid #e5d5dc',
     fontSize: '0.9375rem',
     fontFamily: 'inherit',
-    color: '#1c1c1e',
+    color: 'var(--tx)',
     resize: 'vertical',
   },
   withdrawBtn: {
@@ -294,7 +294,7 @@ const S = {
   footer: {
     marginTop: 32,
     fontSize: '0.75rem',
-    color: '#abadb0',
+    color: 'var(--tx3)',
     fontFamily: '"Space Mono", monospace',
     letterSpacing: '0.04em',
     textAlign: 'center',

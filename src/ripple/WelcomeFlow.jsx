@@ -725,7 +725,7 @@ const S = {
   pickerSection: { display: 'flex', flexDirection: 'column', gap: 10, width: '100%' },
   pickerLabel: {
     fontFamily: MONO, fontSize: 12, letterSpacing: '0.1em',
-    textTransform: 'uppercase', color: 'var(--gy)', margin: 0,
+    textTransform: 'uppercase', color: 'var(--tx3)', margin: 0,
   },
   swatchRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
   swatch: {
@@ -758,7 +758,7 @@ const S = {
   finishRow:  { display: 'flex', alignItems: 'center', gap: 28, flexWrap: 'wrap', width: '100%' },
   finishCtas: { display: 'flex', gap: 12, flexWrap: 'wrap', alignSelf: 'stretch', justifyContent: 'flex-end' },
 
-  muted:  { fontSize: 14, color: 'var(--gy)', margin: 0, fontFamily: SANS },
+  muted:  { fontSize: 14, color: 'var(--tx3)', margin: 0, fontFamily: SANS },
   errBox: {
     fontSize: 14, color: 'var(--err-tx)', background: 'var(--err-bg)',
     border: '1px solid var(--err-bd)', borderRadius: 12, padding: '10px 16px', margin: 0,

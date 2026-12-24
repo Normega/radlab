@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
+import Chip from '../../components/ui/Chip'
 
 // ── Diagnostics ───────────────────────────────────────────────────────────────
 // Route: /admin/diagnostics — SUPER ADMINS ONLY. Sidebar link is hidden for
@@ -21,15 +22,15 @@ import { supabase } from '../../lib/supabase'
 // Deliberately read-only. Nothing here retries, reschedules, or sends.
 
 const VERDICT = {
-  ok:    { label: 'OK',     bg: '#e8f5ec', fg: '#1c6b3a' },
-  stale: { label: 'STALE',  bg: '#fdf3e0', fg: '#8a5a00' },
-  error: { label: 'ERROR',  bg: '#fdeaea', fg: '#a32020' },
-  off:   { label: 'OFF',    bg: '#eeeeee', fg: '#555555' },
+  ok:    { label: 'OK',      tone: 'success' },
+  stale: { label: 'Overdue', tone: 'warning' },
+  error: { label: 'Error',   tone: 'error' },
+  off:   { label: 'Off',     tone: 'neutral' },
 }
 
 function Badge({ verdict }) {
   const v = VERDICT[verdict] ?? VERDICT.off
-  return <span style={{ ...S.badge, background: v.bg, color: v.fg }}>{v.label}</span>
+  return <Chip tone={v.tone}>{v.label}</Chip>
 }
 
 function ago(iso) {
@@ -46,7 +47,7 @@ function Stat({ label, value, tone }) {
   return (
     <div style={S.stat}>
       <span style={S.statLabel}>{label}</span>
-      <span style={{ ...S.statValue, ...(tone === 'bad' ? { color: '#a32020' } : {}) }}>{value}</span>
+      <span style={{ ...S.statValue, ...(tone === 'bad' ? { color: 'var(--err-tx)' } : {}) }}>{value}</span>
     </div>
   )
 }
@@ -110,7 +111,7 @@ export default function Diagnostics() {
           <div style={S.grid}>
             <Stat label="Target"      value={j.target ?? '—'} />
             <Stat label="Schedule"    value={j.schedule} />
-            <Stat label="Credential"  value={j.credential} tone={j.credential !== 'new-style' ? 'bad' : undefined} />
+            <Stat label="Credential"  value={j.credential} tone={['vault', 'none needed'].includes(j.credential) ? undefined : 'bad'} />
             <Stat label="Last fired"  value={ago(j.last_run_at)} />
             <Stat
               label="Last confirmed 2xx"
@@ -208,7 +209,7 @@ export default function Diagnostics() {
             {(http.rows ?? []).map((r, i) => (
               <tr key={i}>
                 <td style={S.td}>{ago(r.created)}</td>
-                <td style={{ ...S.td, color: r.status_code >= 200 && r.status_code < 300 ? '#1c6b3a' : '#a32020', fontWeight: 700 }}>
+                <td style={{ ...S.td, color: r.status_code >= 200 && r.status_code < 300 ? 'var(--ok-tx)' : 'var(--err-tx)', fontWeight: 700 }}>
                   {r.status_code ?? r.error_msg ?? '—'}
                 </td>
                 <td style={S.td}>{r.target_guess ?? <span style={S.muted}>unattributed</span>}</td>
@@ -233,12 +234,11 @@ const S = {
   muted:     { fontFamily: '"DM Sans",system-ui,sans-serif', fontSize: 14, color: 'var(--tx3)' },
   footnote:  { fontFamily: '"DM Sans",system-ui,sans-serif', fontSize: 12, color: 'var(--tx3)', lineHeight: 1.55, margin: '8px 0 0' },
   note:      { fontFamily: '"DM Sans",system-ui,sans-serif', fontSize: 12, color: 'var(--tx2)', lineHeight: 1.55, margin: '10px 0 0', paddingTop: 10, borderTop: '1px solid var(--bd)' },
-  errBox:    { fontFamily: '"DM Sans",system-ui,sans-serif', fontSize: 14, color: '#a32020', background: '#fdeaea', border: '1px solid #f3c9c9', borderRadius: 8, padding: '10px 12px' },
+  errBox:    { fontFamily: '"DM Sans",system-ui,sans-serif', fontSize: 14, color: 'var(--err-tx)', background: 'var(--err-bg)', border: '1px solid var(--err-bd)', borderRadius: 12, padding: 12 },
   card:      { border: '1px solid var(--bd)', borderRadius: 12, background: '#fff', padding: '14px 16px', marginBottom: 12 },
-  cardBad:   { borderColor: '#f3c9c9' },
+  cardBad:   { borderColor: 'var(--err-bd)' },
   cardHead:  { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
   cardTitle: { fontFamily: '"Space Mono",monospace', fontSize: 14, fontWeight: 700, color: 'var(--tx)' },
-  badge:     { fontFamily: '"Space Mono",monospace', fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', padding: '3px 8px', borderRadius: 999 },
   grid:      { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '10px 16px' },
   stat:      { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 },
   statLabel: { fontFamily: '"DM Sans",system-ui,sans-serif', fontSize: 12, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '0.05em' },

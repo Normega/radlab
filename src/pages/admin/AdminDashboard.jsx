@@ -73,7 +73,7 @@ export default function AdminDashboard() {
               <span style={S.count}>—</span>
             ) : c.count === 0 ? (
               <>
-                <span style={{ ...S.count, color: 'var(--gy)' }}>0</span>
+                <span style={{ ...S.count, color: 'var(--tx3)' }}>0</span>
                 <p style={S.empty}>{c.empty}</p>
               </>
             ) : (

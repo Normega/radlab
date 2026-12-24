@@ -188,9 +188,10 @@ rows from the master. Anything else — a different answer, a later re-entry, a 
 other variable was collected — is data: it gets its own row and, on export, its own `_r2` columns,
 listed in `_export_integrity.csv`. The response tables (`questionnaire_responses`,
 `vas_responses`, `instrument_responses`, `zerin_daily_checkins`, `pond_watch_results`,
-`intervention_responses`, `screener_results`) refuse `UPDATE` from participant-facing roles, and
+`intervention_responses`, `screener_results`) refuse `UPDATE` and (since 2026-12-23) `DELETE` from the browser, and
 `src/lib/responsesAppendOnly.test.mjs` fails CI if code updates or upserts one or a migration
-reinstates a discarding trigger. **A new response table gets the same two triggers and an entry
+reinstates a discarding trigger. **A new response table gets the same three triggers
+(`note_response_trg`, `forbid_response_overwrite_trg`, `forbid_response_delete_trg`) and an entry
 in that test's `RESPONSE_TABLES`.** Audit — must return no rows:
 
 ```sql
@@ -370,12 +371,19 @@ minutes of work and unblocks everyone.
 ## The /brand drift ratchet runs in CI — new drift fails the build
 
 `npm run audit:design:check` (`scripts/design-audit.mjs`) counts off-system type sizes, radii, hex
-colours and spacing against `design-audit/baseline.json`. Counts may go down, never up. CI runs it
-after lint (since 2026-10-03), so run it locally before pushing UI work.
+colours and spacing against `design-audit/baseline.json`. Counts may go down, never up, **file by
+file** (since 2026-12-23): a file may not exceed its own recorded counts, and a new or renamed file
+starts at zero. CI runs it after lint (since 2026-10-03), so run it locally before pushing UI work.
+
+**Build new screens from `src/components/ui/`** (`Button`, `Field`, `Card`, `Chip`, `Modal`,
+`PageShell` and the onboarding pieces; all shown at `/dev/ui-kit`). If a piece is missing, add it
+there once instead of styling it by hand in the page. Token values live in `src/index.css` only;
+`src/lib/designTokens.test.mjs` fails if `/brand` or the audit script falls behind it.
 
 When it fails: use the tokens and steps on `/brand` (`src/pages/BrandAssets.jsx`) instead of a
 literal — `var(--pk)` not `#F068A4`, 12/14/16 not 13/15, radius 24 for anything clickable and 12 for
-containers, spacing 4/8/16/24/32/40/48/64. Only for a genuinely sanctioned exception, run
+containers, spacing 4/8/12/16/24/32/40/48/64, success/warning/info/error from the `--ok-*`, `--warn-*`,
+`--info-*` and `--err-*` tokens. Only for a genuinely sanctioned exception, run
 `npm run audit:design:update` and say why in the commit. When you remove drift, run `:update` too,
 so the lower count locks in.
 

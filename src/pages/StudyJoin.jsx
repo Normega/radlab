@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { joinParams, joinRequest, joinOutcome, COMPLETED_VIEW } from '../lib/joinParams'
+import { readReentryKeys } from '../lib/reentryKeys'
 
 const ENROLL_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/auto-enroll`
 const RESEARCH_EMAIL = 'research@radlab.zone'
@@ -19,6 +20,9 @@ export default function StudyJoin() {
   // A finished participant who opened the join link again (auto-enroll's
   // code 'already_completed'): a thank-you, not the error view.
   const [completed, setCompleted] = useState(false)
+  // Set when a returning multi-day participant opened the link on a new browser
+  // and auto-enroll emailed their session link: { hint } (a masked address).
+  const [emailed, setEmailed] = useState(null)
   // Set when auto-enroll refuses the join because the participant is active in
   // another study of the same exclusion group (studies.exclusion_group).
   const [exclusion, setExclusion] = useState(null) // { message, body }
@@ -28,7 +32,8 @@ export default function StudyJoin() {
   useEffect(() => {
     // Query string or fragment (src/lib/joinParams.js): a separate-identity
     // study's Prolific link carries the ids after `#`, which no server sees.
-    const body = joinRequest(joinParams(window.location))
+    const params = joinParams(window.location)
+    const body = joinRequest(params, readReentryKeys(params.get('study_id')))
 
     if (!body) {
       setError('This link is missing required information. Please use the link provided by your study team.')
@@ -43,6 +48,8 @@ export default function StudyJoin() {
           setExclusion({ message: outcome.message, body: { study_id, external_id, source } })
         } else if (outcome.kind === 'completed') {
           setCompleted(true)
+        } else if (outcome.kind === 'emailed') {
+          setEmailed({ hint: outcome.hint })
         } else if (outcome.kind === 'error') {
           setError(outcome.message)
         } else {
@@ -100,6 +107,21 @@ export default function StudyJoin() {
               Questions: <a href={`mailto:${RESEARCH_EMAIL}`} style={S.link}>{RESEARCH_EMAIL}</a>
             </p>
           </div>
+        ) : emailed ? (
+          <div style={S.card} role="status">
+            <p style={S.title}>Check your email</p>
+            <p style={S.body}>
+              We've emailed your study link to {emailed.hint ? <strong style={S.address}>{emailed.hint}</strong> : 'the address you gave us'}.
+              Open it on this device to continue.
+            </p>
+            <p style={S.body}>
+              We do this the first time you use a new device or browser, to keep your answers private.
+            </p>
+            <p style={S.hint}>
+              If it isn't there in a few minutes, check your junk folder. Not your address, or no email? Write
+              to <a href={`mailto:${RESEARCH_EMAIL}`} style={S.link}>{RESEARCH_EMAIL}</a> with your SONA ID.
+            </p>
+          </div>
         ) : completed ? (
           <div style={S.card}>
             <p style={S.title}>{COMPLETED_VIEW.heading}</p>
@@ -127,6 +149,7 @@ const S = {
   page:         { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)' },
   card:         { maxWidth: 420, width: '90%', textAlign: 'center', padding: '48px 32px', background: '#fff', border: '1px solid var(--bd)', borderRadius: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.06)' },
   spinner:      { width: 40, height: 40, border: '3px solid var(--bd)', borderTop: '3px solid var(--pk)', borderRadius: '50%', animation: '_spin 0.8s linear infinite', margin: '0 auto 24px' },
+  address:      { color: 'var(--tx)', overflowWrap: 'anywhere' },
   loadingTitle: { fontFamily: '"DM Serif Display",Georgia,serif', fontSize: 22, color: 'var(--tx)', margin: '0 0 8px' },
   title:        { fontFamily: '"DM Serif Display",Georgia,serif', fontSize: 28, color: 'var(--tx)', margin: '0 0 12px' },
   errorBody:    { fontSize: 14, color: '#b91c1c', fontFamily: '"DM Sans",system-ui,sans-serif', margin: '0 0 12px', lineHeight: 1.5 },

@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import PrimaryCTA from '../../components/ui/PrimaryCTA'
 import SecondaryCTA from '../../components/ui/SecondaryCTA'
+import Button from '../../components/ui/Button'
+import Field from '../../components/ui/Field'
+import Card from '../../components/ui/Card'
+import Chip from '../../components/ui/Chip'
+import Modal from '../../components/ui/Modal'
+import PageShell from '../../components/ui/PageShell'
 import ButtonNav from '../../components/ui/ButtonNav'
 import EyebrowLabel from '../../components/ui/EyebrowLabel'
 import FillableBox from '../../components/ui/FillableBox'
@@ -28,6 +34,7 @@ export default function UiKit() {
   // site for its one user. It was dev-build only, which made /brand's "rendered
   // in every variant at /dev/ui-kit" untrue wherever anyone could look.
   const [ripple, setRipple] = useState('Puddles')
+  const [modal, setModal] = useState(false)
   const sampleGame = GAMES[0]
   // The locked state names the game that unlocks it, so it needs a game that
   // has an unlock rule (Still Water has none: rendering it locked crashed this page).
@@ -36,8 +43,52 @@ export default function UiKit() {
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
       <Nav session={null} />
-      <div style={S.page}>
-        <h1 style={S.h1}>UI kit — every shared component</h1>
+      <PageShell title="UI kit" intro="Every shared component, in every variant. This page is itself a PageShell (sm)." width="sm">
+        <Section title="Button (primary · secondary · quiet · danger · busy · off)">
+          <Button onClick={() => {}}>Save changes</Button>
+          <Button variant="secondary" onClick={() => {}}>Cancel</Button>
+          <Button variant="quiet" onClick={() => {}}>Show more</Button>
+          <Button variant="danger" onClick={() => {}}>Delete</Button>
+          <Button busy>Saving…</Button>
+          <Button variant="secondary" disabled>Cancel</Button>
+        </Section>
+
+        <Section title="Button size sm (toolbars and table rows)">
+          <Button size="sm" onClick={() => {}}>Save</Button>
+          <Button size="sm" variant="secondary" onClick={() => {}}>Copy link</Button>
+          <Button size="sm" variant="quiet" onClick={() => {}}>Edit</Button>
+          <Button size="sm" variant="danger" onClick={() => {}}>Revoke</Button>
+        </Section>
+
+        <Section title="Field (input · select · textarea · error)">
+          <div style={{ display: 'grid', gap: 16, width: '100%', maxWidth: 480 }}>
+            <Field label="Study name" hint="Participants see this in their emails." defaultValue="Breath study" />
+            <Field as="select" label="Status"><option>Active</option><option>Closed</option></Field>
+            <Field as="textarea" label="Notes" rows={3} />
+            <Field label="Email" defaultValue="puddles@" error="Enter a full email address." />
+          </div>
+        </Section>
+
+        <Section title="Chip (neutral · pink · success · warning · info · error)">
+          <Chip>Draft</Chip><Chip tone="pink">Active</Chip><Chip tone="success">Saved</Chip><Chip tone="warning">Due today</Chip><Chip tone="info">Starts Jan 11</Chip><Chip tone="error">Failed</Chip>
+        </Section>
+
+        <Section title="Card (with a heading)">
+          <Card title="Resting breath" style={{ maxWidth: 320 }}>Your average breath took 4.2 seconds.</Card>
+        </Section>
+
+        <Section title="Modal">
+          <Button variant="secondary" onClick={() => setModal(true)}>Open the dialog</Button>
+          <Modal
+            open={modal} onClose={() => setModal(false)} title="Delete this template?"
+            actions={<>
+              <Button variant="secondary" onClick={() => setModal(false)}>Cancel</Button>
+              <Button variant="danger" onClick={() => setModal(false)}>Delete</Button>
+            </>}
+          >
+            Studies that already use it keep their own copy.
+          </Modal>
+        </Section>
 
         <Section title="Button/PrimaryCTA (BgPink · BgWhite · Inactive)">
           <PrimaryCTA onClick={() => {}}>Join free</PrimaryCTA>
@@ -124,7 +175,7 @@ export default function UiKit() {
             </CredentialsBox>
           </div>
         </Section>
-      </div>
+      </PageShell>
     </div>
   )
 }
@@ -139,8 +190,6 @@ function Section({ title, children }) {
 }
 
 const S = {
-  page: { maxWidth: 900, margin: '0 auto', padding: '32px 24px 80px' },
-  h1: { fontFamily: '"DM Serif Display", Georgia, serif', fontWeight: 400, fontSize: 28, color: 'var(--tx)', marginBottom: 28 },
   section: { background: 'var(--bgc)', border: '1px solid var(--bd)', borderRadius: 12, padding: 20, marginBottom: 16 },
   label: { fontFamily: '"Space Mono", monospace', fontSize: 12, color: 'var(--tx2)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 14px' },
   row: { display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' },

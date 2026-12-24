@@ -1,0 +1,52 @@
+/* play/: the prototype page and the three packaged canvases. Everything under .wwp. */
+.wwp-stage { display: block; width: 100%; height: 100%; }
+.wwp-over { position: absolute; inset: 0; pointer-events: none; }
+.wwp-over.wwp-steer { pointer-events: auto; }
+.wwp-steer { touch-action: none; cursor: grab; }
+.wwp-steer:focus-visible { outline: 3px solid #93285c; outline-offset: -3px; }
+
+.wwp {
+  --ink: #262a3d; --cream: #f6efe0; --sky: #cfe0e2; --plum: #93285c;
+  min-height: 100vh; margin: 0; padding: 8px 16px 16px; box-sizing: border-box;
+  background: var(--cream); color: var(--ink);
+  font: 16px/1.45 'Atkinson Hyperlegible', system-ui, sans-serif;
+  display: flex; flex-direction: column; gap: 8px; max-width: 1040px; margin-inline: auto;
+}
+.wwp h1 { font: 600 20px/1.2 Fraunces, Georgia, serif; margin: 0; }
+.wwp header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.wwp p { margin: 0; }
+.wwp-note { font: 12px/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: 0.04em; }
+.wwp-what { font-size: 14px; max-width: 80ch; }
+.wwp-opts { padding-top: 8px; border-top: 1px dashed rgba(38, 42, 61, 0.4); }
+.wwp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wwp-row > span { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.wwp-row label { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; }
+.wwp select {
+  font: inherit; font-size: 16px; min-height: 48px; padding: 0 8px; color: var(--ink);
+  background: var(--cream); border: 2px solid var(--ink); border-radius: 4px;
+}
+.wwp-btn, .wwp-pad, .wwp-begin {
+  font: inherit; color: var(--ink); background: var(--cream); border: 2px solid var(--ink); border-radius: 4px;
+  box-shadow: inset 0 0 0 3px var(--cream), inset 0 0 0 4px rgba(38, 42, 61, 0.35);
+  min-height: 48px; padding: 8px 16px; cursor: pointer; touch-action: manipulation;
+}
+.wwp-btn { font-size: 14px; font-weight: 700; }
+.wwp-btn[aria-pressed='true'] { background: var(--ink); color: var(--cream); box-shadow: none; }
+.wwp :is(button, select):focus-visible { outline: 3px solid var(--plum); outline-offset: 2px; }
+.wwp button:disabled { opacity: 0.55; cursor: default; }
+
+.wwp-play { display: flex; flex-direction: column; gap: 8px; }
+.wwp-play > .wwp-stage { height: clamp(260px, calc(100dvh - 400px), 560px); border: 2px solid var(--ink); border-radius: 4px; box-sizing: border-box; }
+.wwp-line { font: 16px/1.4 Fraunces, Georgia, serif; min-height: 1.4em; text-align: center; }
+.wwp-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wwp-begin { grid-column: 1 / -1; font-weight: 700; }
+.wwp-pad { min-height: 72px; user-select: none; -webkit-user-select: none; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.wwp-pad b { font-size: 16px; }
+.wwp-pad small, .wwp-begin small { display: block; font: 12px/1.4 'IBM Plex Mono', ui-monospace, monospace; }
+.wwp-pad[data-held] { background: repeating-linear-gradient(135deg, #e9dfc8 0 6px, var(--cream) 6px 12px); }
+
+.wwp-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.wwp-pick figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.wwp-box { position: relative; height: min(60vh, 520px); min-height: 340px; border: 2px solid var(--ink); border-radius: 4px; overflow: hidden; }
+.wwp-pick figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+.wwp-pick code { font: 12px/1.4 'IBM Plex Mono', ui-monospace, monospace; }

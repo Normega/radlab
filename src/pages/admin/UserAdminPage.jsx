@@ -324,13 +324,13 @@ const S = {
   },
   dangerBtn: {
     padding: '4px 12px', borderRadius: 8, fontSize: 12, fontWeight: 600,
-    border: '1px solid #F09595', background: '#FCEBEB', color: '#A32D2D',
+    border: '1px solid var(--err-bd)', background: 'var(--err-bg)', color: 'var(--err-tx)',
     cursor: 'pointer', fontFamily: 'inherit',
   },
 
   errBox: {
-    fontSize: 14, color: '#A32D2D', background: '#FCEBEB',
-    border: '1px solid #F09595', borderRadius: 8, padding: '10px 14px',
+    fontSize: 14, color: 'var(--err-tx)', background: 'var(--err-bg)',
+    border: '1px solid var(--err-bd)', borderRadius: 8, padding: '10px 14px',
     margin: '0 0 16px',
   },
 

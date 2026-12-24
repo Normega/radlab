@@ -318,7 +318,7 @@ const S = {
     fontFamily: 'DM Sans', fontSize: 12, color: 'var(--tx3)', margin: 0,
   },
   moduleId: {
-    fontFamily: 'Space Mono', fontSize: 12, color: 'var(--gy)',
+    fontFamily: 'Space Mono', fontSize: 12, color: 'var(--tx3)',
   },
   videoPath: {
     fontFamily: 'Space Mono', fontSize: 12, color: 'var(--tx2)',

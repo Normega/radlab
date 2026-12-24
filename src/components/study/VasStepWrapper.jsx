@@ -6,6 +6,7 @@ import SliderQuestion from '../questionnaire/composable/SliderQuestion'
 import { useSubmitLock } from '../../lib/useSubmitLock'
 import '../questionnaire/composable/composableSurvey.css'
 import { useScrollToTopOn } from '../../lib/scrollToTop'
+import Button from '../ui/Button'
 
 /**
  * Mounts inside StepDispatcher for steps with category 'vas' — or its
@@ -107,7 +108,7 @@ export default function VasStepWrapper({
   const vasIds    = itemList.filter(x => x.type === 'vas').map(x => x.id)
   const sliderIds = itemList.filter(x => x.type === 'slider').map(x => x.id)
 
-  const { data: pkgVasData, isLoading: loadingPkgVas } = useQuery({
+  const { data: pkgVasData, isLoading: loadingPkgVas, error: errPkgVas, refetch: refetchPkgVas } = useQuery({
     queryKey: ['vas-pkg-vas-scales', vasIds],
     enabled:  isPkg && vasIds.length > 0,
     queryFn:  async () => {
@@ -117,7 +118,7 @@ export default function VasStepWrapper({
     },
   })
 
-  const { data: pkgSliderData, isLoading: loadingPkgSliders } = useQuery({
+  const { data: pkgSliderData, isLoading: loadingPkgSliders, error: errPkgSliders, refetch: refetchPkgSliders } = useQuery({
     queryKey: ['vas-pkg-sliders', sliderIds],
     enabled:  isPkg && sliderIds.length > 0,
     queryFn:  async () => {
@@ -205,6 +206,16 @@ export default function VasStepWrapper({
 
   if (loadingPkgItems) return <div style={S.loading}>Loading scales…</div>
   if (errPkg)          return <div style={S.err}>Could not load package "{slug}": {errPkg.message}</div>
+  // Every scale or none: one that failed to load used to be dropped from the list,
+  // and the participant was simply never asked it.
+  if (errPkgVas || errPkgSliders || pkgItems.length < itemList.length) {
+    return (
+      <div style={S.err}>
+        <p>Some of these questions didn’t load. Please check your connection and try again.</p>
+        <Button style={{ marginTop: 16 }} onClick={() => { if (vasIds.length) refetchPkgVas(); if (sliderIds.length) refetchPkgSliders() }}>Try again</Button>
+      </div>
+    )
+  }
   if (!pkgItems.length) return <div style={S.err}>Package "{slug}" has no items configured.</div>
 
   const currentItem = pkgItems[pkgIndex]

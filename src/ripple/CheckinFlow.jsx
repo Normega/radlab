@@ -11,6 +11,7 @@ import { supabase as globalSupabase } from '../lib/supabase'
 import { dbWrite } from '../lib/dbWrite'
 import { drawItems, formatItemResponses } from './itemEngine'
 import { useScrollToTopOn } from '../lib/scrollToTop'
+import Button from '../components/ui/Button'
 
 // ── CheckinFlow ───────────────────────────────────────────────────────────────
 // Phases: phase1 → phase2 → items (0–2) → [intention_followup] → reveal
@@ -62,7 +63,7 @@ async function saveCheckin({ supabase, userId, context, p1Sel, p2Sel, composite,
   const yesterday = `${yest.getFullYear()}-${pad(yest.getMonth() + 1)}-${pad(yest.getDate())}`
   const f = x => parseFloat(x.toFixed(4))
 
-  await supabase.from('ripple_checkins').upsert({
+  const { error: checkinErr } = await supabase.from('ripple_checkins').upsert({
     user_id:         userId,
     local_date:      today,
     context,
@@ -77,6 +78,8 @@ async function saveCheckin({ supabase, userId, context, p1Sel, p2Sel, composite,
     items:           items?.length ? items : null,
     ...(prevIntentionOutcome ? { prev_intention_outcome: prevIntentionOutcome } : {}),
   }, { onConflict: 'user_id,local_date' })
+  // No check-in saved, so no streak and no points: the caller offers another try.
+  if (checkinErr) throw checkinErr
 
   // Streak update
   const { data: rpl } = await supabase
@@ -202,11 +205,11 @@ function RatingStep({ phase, activeIds, labels, skinColor, eyeColor, species, ha
             />
             <div style={{ textAlign: 'center', minHeight: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
               {sel ? (<>
-                <div style={{ fontFamily: SERIF, fontSize: 14, color: '#1c1c1e' }}>
+                <div style={{ fontFamily: SERIF, fontSize: 14, color: 'var(--tx)' }}>
                   {sel.neutral ? 'neutral' : EMOTIONS.find(e => e.id === sel.emotionId)?.name}
                 </div>
                 {!sel.neutral && (
-                  <div style={{ fontFamily: MONO, fontSize: 12, color: '#abadb0', marginTop: 1, textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                  <div style={{ fontFamily: MONO, fontSize: 12, color: 'var(--tx3)', marginTop: 1, textTransform: 'uppercase', letterSpacing: '0.07em' }}>
                     {INTENSITY_LABELS[sel.zone + 1]}
                   </div>
                 )}
@@ -312,7 +315,7 @@ function IntentionFollowupStep({ prevIntention, onConfirm }) {
 
 // ── RevealStep ────────────────────────────────────────────────────────────────
 
-function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor, eyeColor, species, hairStyle, hairColor, saveDone, onContinue, drawnItems, itemResponses }) {
+function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor, eyeColor, species, hairStyle, hairColor, saveDone, saveFailed, onRetry, onSkipSave, onContinue, drawnItems, itemResponses }) {
   const [anim, setAnim] = useState(0)
   const animRef = useRef(null)
 
@@ -355,9 +358,9 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
     <div style={S.stepWrap}>
       <div style={{ textAlign: 'center' }}>
         <p style={S.eyebrow}>{rippleName ?? 'Your Ripple'}</p>
-        <h2 style={{ fontFamily: SERIF, fontSize: 22, color: '#1c1c1e', fontWeight: 400, margin: 0 }}>{heading}</h2>
+        <h2 style={{ fontFamily: SERIF, fontSize: 22, color: 'var(--tx)', fontWeight: 400, margin: 0 }}>{heading}</h2>
         {anim >= 1 && zone >= 0 && label !== 'neutral' && (
-          <p style={{ fontFamily: MONO, fontSize: 12, color: '#abadb0', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '4px 0 0' }}>
+          <p style={{ fontFamily: MONO, fontSize: 12, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '4px 0 0' }}>
             {INTENSITY_LABELS[zone + 1]}
           </p>
         )}
@@ -379,7 +382,7 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
             />
           </div>
           {anim >= 1 && (
-            <div style={{ background: 'white', borderRadius: 13, padding: '10px 12px', boxShadow: '0 2px 18px rgba(180,120,160,0.10)', fontFamily: MONO, fontSize: 12, lineHeight: 2, color: '#abadb0' }}>
+            <div style={{ background: 'white', borderRadius: 13, padding: '10px 12px', boxShadow: '0 2px 18px rgba(180,120,160,0.10)', fontFamily: MONO, fontSize: 12, lineHeight: 2, color: 'var(--tx3)' }}>
               <div><span style={{ color: '#d0b8c8' }}>energy  </span>{p1EmName}{p1Int ? ` · ${p1Int}` : ''}</div>
               <div><span style={{ color: '#d0b8c8' }}>tension </span>{p2EmName}{p2Int ? ` · ${p2Int}` : ''}</div>
               {hasItems && (
@@ -404,6 +407,16 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
           )}
         </div>
       </div>
+
+      {saveFailed && !saveDone && (
+        <div role="alert" style={{ textAlign: 'center', marginBottom: 16 }}>
+          <p style={{ fontSize: 14, color: 'var(--err-tx)', margin: '0 0 8px' }}>
+            Your check-in didn’t save. Check your connection and try again.
+          </p>
+          <Button size="sm" onClick={onRetry}>Try again</Button>
+          <Button size="sm" variant="quiet" onClick={onSkipSave}>Continue without saving</Button>
+        </div>
+      )}
 
       {anim >= 1 && (
         <button
@@ -473,7 +486,7 @@ function MicroIntentionStep({ onConfirm, onSkip }) {
           width: 308, boxSizing: 'border-box',
           fontFamily: SANS, fontSize: 14, border: `1.5px solid ${custom.trim() ? '#f068a4' : '#E8D0E0'}`,
           borderRadius: 10, padding: '10px 14px', background: 'white',
-          color: '#1c1c1e', outline: 'none',
+          color: 'var(--tx)', outline: 'none',
         }}
       />
 
@@ -536,6 +549,7 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
   const [p1Sel,            setP1Sel]            = useState(null)
   const [p2Sel,            setP2Sel]            = useState(null)
   const [saveDone,         setSaveDone]         = useState(false)
+  const [saveFailed,       setSaveFailed]       = useState(false)
   const [rippleName,       setRippleName]       = useState(null)
   const [rewardData,       setRewardData]       = useState(null)
   const [currentItemState, setCurrentItemState] = useState(null)
@@ -597,15 +611,20 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
     })
   }, [userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Save check-in when entering reveal
-  useEffect(() => {
-    if (phase !== 'reveal' || !composite || !userId) return
+  function save() {
     setSaveDone(false)
+    setSaveFailed(false)
     setRewardData(null)
     const formattedItems = drawnItems.length > 0 ? formatItemResponses(drawnItems, itemResponses) : null
     saveCheckin({ supabase: db, userId, context, p1Sel, p2Sel, composite, items: formattedItems, nextItemState, prevIntentionOutcome })
       .then(reward => { setRewardData(reward); setSaveDone(true); if (onCheckedIn) onCheckedIn() })
-      .catch(err => { console.warn('saveCheckin:', err); setSaveDone(true) })
+      .catch(err => { console.warn('saveCheckin:', err); setSaveFailed(true) })
+  }
+
+  // Save check-in when entering reveal
+  useEffect(() => {
+    if (phase !== 'reveal' || !composite || !userId) return
+    save()
   }, [phase]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleComplete() {
@@ -677,7 +696,7 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
     }}>
       {phase === 'phase1' && fromDashboard && (
         <p style={{
-          fontFamily: SANS, fontSize: 14, color: '#6b6c70', margin: '0 0 18px',
+          fontFamily: SANS, fontSize: 14, color: 'var(--tx2)', margin: '0 0 18px',
           background: 'white', border: '1.5px solid #E8D0E0', borderRadius: 12,
           padding: '10px 16px', textAlign: 'center',
         }}>
@@ -717,6 +736,7 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
           skinColor={skinColor} eyeColor={eyeColor} species={species}
           hairStyle={hairStyle} hairColor={hairColor}
           saveDone={saveDone} onContinue={() => setPhase('micro_intention')}
+          saveFailed={saveFailed} onRetry={save} onSkipSave={() => setSaveDone(true)}
           drawnItems={drawnItems} itemResponses={itemResponses} />
       )}
       {phase === 'micro_intention' && (
@@ -736,7 +756,7 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
   )
 
   if (showNav) return (
-    <div style={{ background: '#FCF0F5', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
       <Nav session={session} />
       {inner}
     </div>
@@ -748,7 +768,7 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
 
 const S = {
   stepWrap:  { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, width: '100%', maxWidth: 520 },
-  eyebrow:   { fontFamily: MONO, fontSize: 12, color: '#abadb0', letterSpacing: '0.12em', textTransform: 'uppercase', margin: '0 0 6px' },
+  eyebrow:   { fontFamily: MONO, fontSize: 12, color: 'var(--tx3)', letterSpacing: '0.12em', textTransform: 'uppercase', margin: '0 0 6px' },
   // SANCTIONED EXCEPTION — do not sweep this to 28 with the headings.
   // Serif 20 was Heading/4, deleted from the guide 2026-09-02, and every other
   // site moved to Heading/2 28. This one is not a heading: it is the question a
@@ -756,12 +776,12 @@ const S = {
   // At 28 the longer prompts run to three lines and the screen reads as raised
   // voice. Kept at 20 on a side-by-side preview (Norm, 2026-09-04); the proper
   // fix is a `question` role in the guide, not borrowing a heading style.
-  ratingQ:   { fontFamily: SERIF, fontSize: 20, color: '#1c1c1e', fontWeight: 400, margin: 0 },
+  ratingQ:   { fontFamily: SERIF, fontSize: 20, color: 'var(--tx)', fontWeight: 400, margin: 0 },
   faceCard:  { background: 'white', borderRadius: 18, padding: '12px 10px 10px', boxShadow: '0 2px 18px rgba(180,120,160,0.10)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 },
   btn:       { background: 'var(--pkd)', color: 'white', border: 'none', borderRadius: 12, padding: 14, fontFamily: MONO, fontSize: 14, fontWeight: 700, letterSpacing: '0.05em', cursor: 'pointer', boxShadow: '0 4px 20px rgba(240,104,164,0.30)' },
   optionBtn: {
     background: 'white', border: '1.5px solid #E8D0E0', borderRadius: 12, padding: '12px 24px',
-    fontFamily: SANS, fontSize: 15, color: '#1c1c1e', cursor: 'pointer', width: '100%',
+    fontFamily: SANS, fontSize: 15, color: 'var(--tx)', cursor: 'pointer', width: '100%',
     textAlign: 'left', transition: 'background 0.1s',
   },
   pillBtn: {
@@ -771,7 +791,7 @@ const S = {
   // Formal button, not a bare text link (policy, 2026-08-13): every option in
   // a choice pair is a real button — the non-suggested one is just grayer.
   skipLink: {
-    background: 'white', color: '#6b6c70', border: '1.5px solid #E8D0E0',
+    background: 'white', color: 'var(--tx2)', border: '1.5px solid #E8D0E0',
     borderRadius: 12, padding: 14, fontFamily: MONO, fontSize: 14, fontWeight: 700,
     letterSpacing: '0.05em', cursor: 'pointer', flexShrink: 0,
   },

@@ -56,7 +56,7 @@ export default function ScreenerLibraryPage() {
             </div>
             <button style={S.closeBtn} onClick={() => setPreviewScreener(null)}>Close ✕</button>
           </div>
-          <div style={{ flex: 1, display: 'flex', justifyContent: 'center', background: '#FCF0F5' }}>
+          <div style={{ flex: 1, display: 'flex', justifyContent: 'center', background: 'var(--bg)' }}>
             <ScreenerPage
               study={{ id: 'preview', screener: previewScreener.definition }}
               participant={{ id: 'preview' }}

@@ -4,7 +4,8 @@
 // POST body: { schedule_id: string, test_override_email?: string,
 //              is_reminder?: boolean, final_notice?: 'gate'|'terminal'|'window',
 //              hold_resend?: boolean }
-// When test_override_email is provided this is a test send — consent is skipped,
+// When test_override_email is provided this is a test send — the opt-out check is
+// skipped (the hard gates are not),
 // recipient is the override address, subject is prefixed with [TEST].
 // When is_reminder is true (reminder resends from check_schedule) the copy is
 // framed as a follow-up nudge rather than a first-time invitation.
@@ -226,17 +227,18 @@ Deno.serve(async (req) => {
       if (enrollment?.email_reminders === false) {
         return json({ suppressed: true, reason: 'consent_not_given' })
       }
-
-      // The hard gates (20261007_hard_gates.sql): screened out, no consent
-      // past the entry session, an earlier gate session (baseline, midpoint)
-      // not completed, enrollment full. Decided in the database so that every
-      // caller -- the scheduler, the admin "Send reminder", anything added
-      // later -- gets the same answer. A failed check sends nothing.
-      const { data: blockReason, error: gateErr } = await db
-        .rpc('schedule_row_block_reason', { p_schedule_id: row.id })
-      if (gateErr) return json({ error: `gate check failed: ${gateErr.message}` }, 500)
-      if (blockReason) return json({ suppressed: true, reason: blockReason })
     }
+
+    // The hard gates (20261007_hard_gates.sql): screened out, no consent
+    // past the entry session, an earlier gate session (baseline, midpoint)
+    // not completed, enrollment full. Decided in the database so that every
+    // caller -- the scheduler, the admin "Send reminder", anything added
+    // later -- gets the same answer. A failed check sends nothing. Test sends
+    // ask too: they carry a real, working link.
+    const { data: blockReason, error: gateErr } = await db
+      .rpc('schedule_row_block_reason', { p_schedule_id: row.id })
+    if (gateErr) return json({ error: `gate check failed: ${gateErr.message}` }, 500)
+    if (blockReason) return json({ suppressed: true, reason: blockReason })
 
     // 4b. Resolve the recipient BEFORE issuing a link. A row with no deliverable
     // address must not mint a link it can never send: the new active link would

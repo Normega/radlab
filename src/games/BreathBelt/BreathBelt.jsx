@@ -85,6 +85,9 @@ export default function BreathBelt({ studyMode = false, userId, studyId, externa
   const sessionNumber = physio?.sessionNumber ?? localSessionNumber;
   const triggerDevice = physio?.triggerDevice ?? localTriggerDevice;
   const [ending, setEnding] = useState(false);   // true while a session-end save is in flight
+  const [unsaved, setUnsaved]         = useState(null);   // what the last save left out, or null
+  const [saveTries, setSaveTries]     = useState(0);      // presses of "Try again"
+  const [skippedSave, setSkippedSave] = useState(false);  // carried on without it
   // participantId: in study mode this is pre-filled from the externalId prop.
   // In sim mode, pre-fill with a timestamped ID so no manual entry is needed.
   // In standalone lab mode the RA types it on the setup screen.
@@ -259,6 +262,7 @@ export default function BreathBelt({ studyMode = false, userId, studyId, externa
   // Start Supabase session once, at BASELINE_READY
   const sessionStartedRef = useRef(false);
   const sessionEndedRef   = useRef(false);
+  const endTriggerSentRef = useRef(false);
   useEffect(() => {
     if (phase === S.BASELINE_READY && !sessionStartedRef.current && effectiveUserId) {
       sessionStartedRef.current = true;
@@ -276,8 +280,9 @@ export default function BreathBelt({ studyMode = false, userId, studyId, externa
     if (sessionEndedRef.current) return;
     sessionEndedRef.current = true;
     setEnding(true);
+    let result = { ok: false, failed: ['session'] };
     try {
-      await session.endSession({
+      result = await session.endSession({
         calibState:              belt.mlrWeightsRef.current,
         questState:              pendingQuestStateRef.current,
         rawAccelRows:            belt.rawAccelRowsRef.current,
@@ -294,15 +299,27 @@ export default function BreathBelt({ studyMode = false, userId, studyId, externa
         phase3StartMs:           phase3StartMsRef.current,
         phase3EndMs:             phase3EndMsRef.current,
       });
-      await belt.sendTrigger('13');   // code 13 — session end
+      if (!endTriggerSentRef.current) {   // once, however many times the save is retried
+        endTriggerSentRef.current = true;
+        await belt.sendTrigger('13');   // code 13 — session end
+      }
     } catch (err) {
       console.error('finishSession:', err);
     } finally {
       belt.stopNotifications();
       setEnding(false);
+      setUnsaved(result.ok ? null : result.failed);
       setPhase(S.SESSION_COMPLETE);
     }
   }, [session, belt, sessionNumber, triggerDevice, participantId]);
+
+  // Something did not save: the buffers are still in memory, so run the save
+  // again. useBeltSession remembers which parts are already in.
+  const retrySave = useCallback(async () => {
+    sessionEndedRef.current = false;
+    setSaveTries(n => n + 1);
+    await finishSession();
+  }, [finishSession]);
 
   // Testing-only graceful early exit: confirm, then save everything buffered and
   // jump to the summary, skipping any remaining phases. Gated by PILOT_MODE.
@@ -795,6 +812,31 @@ export default function BreathBelt({ studyMode = false, userId, studyId, externa
 
   // ── Session complete ──────────────────────────────────────────────────────
 
+  if (phase === S.SESSION_COMPLETE && unsaved) {
+    return (
+      <Layout title="Not saved yet">
+        <div className="px-6 py-8 text-center" role="alert">
+          <p style={{ color: 'var(--tx)', fontSize: 'var(--fs-body)', lineHeight: 1.6, marginBottom: 16 }}>
+            <strong>Please keep this page open.</strong> The session is finished, but part of it hasn’t
+            saved yet: {unsaved.join(', ')}. It is still on this computer.
+          </p>
+          <p style={{ color: 'var(--tx2)', fontSize: 'var(--fs-body)', lineHeight: 1.6, marginBottom: 24 }}>
+            Check the internet connection and try again.
+            {saveTries > 0 && ' If it still doesn’t work, ask the researcher before closing the page.'}
+          </p>
+          <Btn onClick={retrySave} disabled={ending}>{ending ? 'Saving…' : 'Try again'}</Btn>
+          {saveTries > 0 && !ending && (
+            <div style={{ marginTop: 16 }}>
+              <Btn secondary onClick={() => {
+                if (window.confirm('Continue without saving this? What is still unsaved will be lost from the server. Any backup file on this computer is kept.')) { setSkippedSave(true); setUnsaved(null); }
+              }}>Continue without saving</Btn>
+            </div>
+          )}
+        </div>
+      </Layout>
+    );
+  }
+
   if (phase === S.SESSION_COMPLETE) {
     return (
       <SessionComplete
@@ -803,6 +845,7 @@ export default function BreathBelt({ studyMode = false, userId, studyId, externa
         preBaselinePeriodMs={preBaselinePeriodRef.current}
         postBaselinePeriodMs={postBaselinePeriodRef.current}
         studyMode={studyMode}
+        saved={!skippedSave}
         onDone={studyMode && onSessionComplete ? onSessionComplete : () => navigate('/dashboard')}
       />
     );

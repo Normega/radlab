@@ -86,6 +86,14 @@ const BreathBeltDemo  = lazy(() => import('./games/BreathBelt/BreathBeltDemo'))
 const PacerOpenerDemo = lazy(() => import('./games/BreathBelt/PacerOpenerDemo'))
 const BreathLab        = lazy(() => import('./games/shared/breath/BreathLab'))
 const MicBreathLab     = lazy(() => import('./games/shared/breath/MicBreathLab'))
+const WindwardControls = lazy(() => import('./games/Windward/controlsTest/ControlsTest'))
+const WindwardLab = lazy(() => import('./games/Windward/lab/Lab'))
+const WindwardLook = lazy(() => import('./games/Windward/look/Look'))
+const WindwardScenes = lazy(() => import('./games/Windward/look/scenes/Scenes'))
+const WindwardCast = lazy(() => import('./games/Windward/look/cast/Cast'))
+const WindwardBench = lazy(() => import('./games/Windward/play/bench/Bench'))
+const WindwardKites = lazy(() => import('./games/Windward/play/Kites'))
+const WindwardSounds = lazy(() => import('./games/Windward/sound/SoundSheet'))
 const Kite             = lazy(() => import('./games/Kite/Kite'))
 
 const VideoTest = lazy(() => import('./pages/dev/VideoTest'))
@@ -182,6 +190,7 @@ const SessionBuilder = lazy(() => import('./pages/admin/SessionBuilder'))
 const StudyLibrary     = lazy(() => import('./pages/admin/StudyLibrary'))
 const StudyDetail      = lazy(() => import('./pages/admin/StudyDetail'))
 const StudyFormPage    = lazy(() => import('./pages/admin/StudyFormPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const StudySessionRunner = lazy(() => import('./pages/admin/StudySessionRunner'))
 const QuestionnairesPage   = lazy(() => import('./pages/admin/QuestionnairesPage'))
 const QuestionnaireUpload  = lazy(() => import('./pages/admin/QuestionnaireUpload'))
@@ -336,6 +345,11 @@ function PublicOnlyRoute({ session, role, children }) {
   return children
 }
 
+function PageErrorBoundary({ children }) {
+  const { pathname } = useLocation()
+  return <ErrorBoundary label="RADlab" resetKey={pathname}>{children}</ErrorBoundary>
+}
+
 export default function App() {
   const [session,              setSession]              = useState(undefined)
   const [role,                 setRole]                 = useState(undefined)
@@ -442,6 +456,9 @@ export default function App() {
       <BrowserRouter>
         <ScrollToTop />
         <RouteTitle />
+        {/* Every page, including the ones with no boundary of their own: a crash
+            shows a message instead of a blank page. */}
+        <PageErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/"         element={<Landing session={session} />} />
@@ -739,6 +756,16 @@ export default function App() {
           <Route path="/dev/breath-lab" element={<BreathLab />} />
           {/* Microphone breath-rate prototype — can a webcam/phone mic hear breathing? Local only, saves nothing */}
           <Route path="/dev/mic-breath" element={<MicBreathLab />} />
+          {/* Windward M0: two breath pads against one button, on phones. Unlisted, no sign-in; saves nothing off the device */}
+          <Route path="/dev/windward-controls" element={<WindwardControls />} />
+          {/* Windward workshop pages. Unlisted, no sign-in; nothing leaves the device */}
+          <Route path="/dev/windward-lab" element={<WindwardLab />} />
+          <Route path="/dev/windward-look" element={<WindwardLook />} />
+          <Route path="C:/Program Files/Git/dev/windward-scenes" element={<WindwardScenes />} />
+          <Route path="C:/Program Files/Git/dev/windward-cast" element={<WindwardCast />} />
+          <Route path="C:/Program Files/Git/dev/windward-bench" element={<WindwardBench />} />
+          <Route path="C:/Program Files/Git/dev/windward-kites" element={<WindwardKites />} />
+          <Route path="C:/Program Files/Git/dev/windward-sounds" element={<WindwardSounds />} />
           {/* Kite (né Free Breathing) graduated to the catalog (2026-09-04) — old dev URL forwards */}
           <Route path="/dev/free-breath" element={<Navigate to="/games/kite" replace />} />
 
@@ -1134,9 +1161,10 @@ export default function App() {
             <Route path="/lab/contact"      element={<ContactPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
         </Suspense>
+        </PageErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   )

@@ -9,6 +9,8 @@
 // stores external_id outside external_identities (see _shared/externalIdentity.ts).
 // Returns:   { token } | { error } | { error, exclusion: { can_email } } (409, see findExclusionConflict)
 //            | { error, code: 'already_completed' } (409: every session done; the join page shows a thank-you)
+//            | { error, code: 'link_emailed', email_hint } (409: a multi-day SONA participant came back on a
+//              browser we don't know; `reentry_keys` in the request is how a known one says so. _shared/sonaReentry.ts)
 //
 // With action: 'send_exclusion_withdraw_link' and the same three fields, emails
 // the withdrawal link for the study that blocked the join instead.
@@ -22,9 +24,11 @@ import { todayInLabTz } from '../_shared/labDate.ts'
 import { isPlaceholderExternalId, normalizeExternalId } from '../_shared/externalIdGuard.ts'
 import { surrogateFor } from '../_shared/externalIdentity.ts'
 import { PRIOR_STUDY_MESSAGE, tookPriorStudy } from '../_shared/priorStudy.ts'
+import { hashClientIp } from '../_shared/clientIp.ts'
 import { issueLink } from '../_shared/issueLink.ts'
 import { enterSingleShotStudy, ALREADY_COMPLETED } from '../_shared/singleShotEntry.ts'
 import { accountForJoin, enrollForJoin } from '../_shared/joinRace.ts'
+import { answerWithLink, presentedKeys } from '../_shared/sonaReentry.ts'
 import { getOrCreateUnsubscribeToken } from '../_shared/unsubscribeToken.ts'
 import { resolveParticipantEmail } from '../_shared/participantEmail.ts'
 import { renderExclusionWithdrawEmail } from '../_shared/exclusionWithdrawEmail.ts'
@@ -157,28 +161,11 @@ const RATE_WINDOW_S = Number(Deno.env.get('ENROLL_RATE_WINDOW_S') ?? '60')
 const LOOKUP_MAX      = Number(Deno.env.get('ENROLL_LOOKUP_MAX')      ?? '20')
 const LOOKUP_WINDOW_S = Number(Deno.env.get('ENROLL_LOOKUP_WINDOW_S') ?? '600')
 
-/** SHA-256 of salt+IP: enough to recognise a repeat visitor without storing
- *  anyone's address. Salted because the IPv4 space is small enough to brute
- *  force an unsalted hash. Set ENROLL_IP_SALT to pin it; otherwise the service
- *  key stands in — rotating that just resets the counting window. */
-async function hashClientIp(req: Request): Promise<string | null> {
-  const raw = req.headers.get('x-forwarded-for')
-    ?? req.headers.get('cf-connecting-ip')
-    ?? req.headers.get('x-real-ip')
-  const ip = raw?.split(',')[0]?.trim()
-  if (!ip) return null
-
-  const salt  = Deno.env.get('ENROLL_IP_SALT') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  const bytes = new TextEncoder().encode(`${salt}:${ip}`)
-  const hash  = await crypto.subtle.digest('SHA-256', bytes)
-  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
   try {
-    const { study_id, external_id: platformId, source, prolific_study_id, prolific_session_id, action, test } =
+    const { study_id, external_id: platformId, source, prolific_study_id, prolific_session_id, action, test, reentry_keys } =
       await req.json()
     // Reassigned to a surrogate for separate-identity studies (1a), so that
     // nothing below can write the platform id anywhere. Trimmed first
@@ -231,6 +218,34 @@ Deno.serve(async (req) => {
     const src: string = study.external_enrollment_source
     if (src !== 'both' && src !== source) {
       return json({ error: 'This study does not accept enrollments from this platform.' }, 403)
+    }
+
+    // 1. Lookup rate limit (see LOOKUP_MAX). Before anything reads or writes
+    //    under the id, including the withdrawal-link request below, so a hit and
+    //    a miss are indistinguishable once limited. Fail-open.
+    const ipHash = await hashClientIp(req)
+    if (ipHash) {
+      const since = new Date(Date.now() - LOOKUP_WINDOW_S * 1000).toISOString()
+      const { count, error: lookupErr } = await admin
+        .from('enrollment_attempts')
+        .select('id', { count: 'exact', head: true })
+        .eq('study_id', study_id)
+        .eq('ip_hash', ipHash)
+        .eq('kind', 'lookup')
+        .gte('attempted_at', since)
+      if (lookupErr) {
+        console.error('enrollment_attempts lookup count failed — allowing through:', lookupErr.message)
+      } else if ((count ?? 0) >= LOOKUP_MAX) {
+        console.warn(`auto-enroll lookup limited: study ${study_id}, ${count} lookups in ${LOOKUP_WINDOW_S}s`)
+        return json({
+          error: 'Too many attempts from this connection. Please wait a few minutes and try again.',
+        }, 429)
+      } else {
+        const { error: insErr } = await admin
+          .from('enrollment_attempts')
+          .insert({ study_id, ip_hash: ipHash, kind: 'lookup' })
+        if (insErr) console.error('enrollment_attempts lookup insert failed:', insErr.message)
+      }
     }
 
     // 1a. Separate external identity (20261009_external_identities.sql). The
@@ -305,31 +320,30 @@ Deno.serve(async (req) => {
       return json({ status: 'sent' })
     }
 
-    // 1d. Lookup rate limit (see LOOKUP_MAX). Before the enrollment lookup, so
-    //     a hit and a miss are indistinguishable once limited. Fail-open.
-    const ipHash = await hashClientIp(req)
-    if (ipHash) {
-      const since = new Date(Date.now() - LOOKUP_WINDOW_S * 1000).toISOString()
-      const { count, error: lookupErr } = await admin
-        .from('enrollment_attempts')
-        .select('id', { count: 'exact', head: true })
-        .eq('study_id', study_id)
-        .eq('ip_hash', ipHash)
-        .eq('kind', 'lookup')
-        .gte('attempted_at', since)
-      if (lookupErr) {
-        console.error('enrollment_attempts lookup count failed — allowing through:', lookupErr.message)
-      } else if ((count ?? 0) >= LOOKUP_MAX) {
-        console.warn(`auto-enroll lookup limited: study ${study_id}, ${count} lookups in ${LOOKUP_WINDOW_S}s`)
-        return json({
-          error: 'Too many attempts from this connection. Please wait a few minutes and try again.',
-        }, 429)
-      } else {
-        const { error: insErr } = await admin
-          .from('enrollment_attempts')
-          .insert({ study_id, ip_hash: ipHash, kind: 'lookup' })
-        if (insErr) console.error('enrollment_attempts lookup insert failed:', insErr.message)
-      }
+    // Every answer that would hand over a session link goes through this. For a
+    // multi-day SONA participant with an address on file it returns the link only
+    // to a browser we know, and otherwise emails it (_shared/sonaReentry.ts).
+    const linkAnswer = async (participantId: string, token: string) => {
+      const answer = await answerWithLink(admin, {
+        studyId: study_id,
+        participantId,
+        token,
+        hasDesignGraph: !!study.design_graph,
+        keys: presentedKeys(reentry_keys),
+        callerHash: ipHash,
+        siteUrl: Deno.env.get('SITE_URL') ?? 'https://radlab.zone',
+        supportEmail: RESEARCH_REPLY_TO,
+        send: async (mail) => {
+          const resend = new Resend(Deno.env.get('RESEND_API_KEY')!)
+          const { error } = await resend.emails.send({
+            from: Deno.env.get('FROM_EMAIL') ?? 'RADlab <research@radlab.zone>',
+            replyTo: RESEARCH_REPLY_TO,
+            ...mail,
+          })
+          return { error: error?.message ?? null }
+        },
+      })
+      return json(answer.body, answer.status)
     }
 
     // 2. Check for an existing enrollment to support re-entry.
@@ -365,7 +379,7 @@ Deno.serve(async (req) => {
         .limit(1)
         .maybeSingle()
 
-      if (activeLink) return json({ token: activeLink.token })
+      if (activeLink) return await linkAnswer(participantId, activeLink.token)
 
       // Existing enrollment but link expired — fall through to create a new link.
     } else {
@@ -386,7 +400,7 @@ Deno.serve(async (req) => {
       //     enrolled here (the branch above) is never turned away by it.
       const conflict = await findExclusionConflict(admin, study, external_id, source)
       if (conflict) {
-        console.log(`auto-enroll: refused ${source} ${external_id} for study ${study_id}: active in ${conflict.studyId}`)
+        console.log(`auto-enroll: refused a ${source} joiner for study ${study_id}: active in ${conflict.studyId}`)
         return json({ error: EXCLUSION_MESSAGE, exclusion: { can_email: true } }, 409)
       }
 
@@ -430,8 +444,14 @@ Deno.serve(async (req) => {
       //    the same moment and lost the insert ("Database error creating new
       //    user") carries on as the account the other tab made
       //    (_shared/joinRace.ts). Never the database's own message.
+      //    One account per person PER STUDY (2026-12-23): the platform id alone
+      //    opens an account, so an account shared across studies let a session in
+      //    one read the answers given in another. The enrollment's external_id
+      //    still links the same person across studies, for exclusions and for
+      //    analysis. Accounts made before this keep their address; they are found
+      //    through their enrollment above.
       const safeId = external_id.toLowerCase().replace(/[^a-z0-9]/g, '-')
-      const email  = `ext-${source}-${safeId}@participants.radlab.zone`
+      const email  = `ext-${source}-${safeId}-${study_id.slice(0, 8)}@participants.radlab.zone`
 
       const account = await accountForJoin(admin, { email, displayName: `${source.toUpperCase()} ${external_id}` })
       if ('error' in account) return json({ error: account.error }, 500)
@@ -526,7 +546,7 @@ Deno.serve(async (req) => {
           .limit(1)
           .maybeSingle()
 
-        if (activeLink) return json({ token: activeLink.token })
+        if (activeLink) return await linkAnswer(participantId, activeLink.token)
 
         // A late starter: signed up, never completed a session, and let the
         // entry session's link lapse. Nothing will ever email them -- the
@@ -581,7 +601,7 @@ Deno.serve(async (req) => {
             studyId: study_id,
             linkExpiresHours: entrySession?.link_expires_hours ?? 72,
           })
-          return json({ token: link.token })
+          return await linkAnswer(participantId, link.token)
         }
 
         return json(
@@ -624,7 +644,7 @@ Deno.serve(async (req) => {
         return json({ error: 'Failed to issue a session link.' }, 500)
       }
 
-      return json({ token: link.token })
+      return await linkAnswer(participantId, link.token)
     }
 
     // 6a. Single-shot studies (no design_graph: in_person / online_single),

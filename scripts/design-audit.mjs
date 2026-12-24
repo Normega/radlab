@@ -4,11 +4,19 @@
  *
  *   npm run audit:design           report with per-file offender lists
  *   npm run audit:design:check     compare against design-audit/baseline.json;
- *                                  exit 1 if any ratcheted count INCREASED
+ *                                  exit 1 if any FILE drifted further than it had
  *   npm run audit:design:update    rewrite the baseline at current counts
  *
  * The ratchet, not a wall: existing debt never blocks anyone; new debt does.
  * After a migration lands, run :update so the lower counts lock in.
+ *
+ * Per file since 2026-12-23: a file may not exceed its own recorded counts, and a
+ * file the baseline has not seen starts at zero. Totals alone let one cleaned-up
+ * page pay for a new page's drift. Moving or renaming a file counts as new: run
+ * :update and say so in the commit. The same day it began to read the spellings it
+ * had been blind to: bare numbers (`padding: 10`), rem spacing, either side of a
+ * ternary, three-digit hex, and rgb()/rgba(). That raised the counts without any
+ * page changing.
  *
  * Scopes: "site" is ratcheted; "sanctioned" is reported for information only —
  * game-internal artwork was ruled a sanctioned exception in
@@ -20,6 +28,7 @@
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'fs'
 import { join, relative } from 'path'
 import { fileURLToPath } from 'url'
+import { spacings } from './design-audit-spacing.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SRC = join(ROOT, 'src')
@@ -31,11 +40,13 @@ const BASELINE_PATH = join(ROOT, 'design-audit', 'baseline.json')
 const TYPE_SCALE = new Set([10, 12, 14, 16, 20, 28, 36])
 const HERO_PX = 72 // Display/Hero — the one sanctioned off-scale style
 const RADII = new Set([0, 12, 24]) // plus 50%, which the px regexes never match
-const SPACE_SCALE = new Set([0, 4, 8, 16, 24, 32, 40, 48, 64])
+const SPACE_SCALE = new Set([0, 4, 8, 12, 16, 24, 32, 40, 48, 64])
 // The twelve primitives (pink/700 #BA417A since 2026-10-04, pink/800 added) plus legacy #A8A9AD (pre-merge --tx3, still a token value in old code)
 const TOKEN_HEXES = new Set([
   '#FCF0F5', '#FBEAF3', '#F068A4', '#BA417A', '#A3396B', '#FFFFFF', '#ABADB0', '#6B6C70',
   '#1C1C1E', '#FCEBEB', '#F09595', '#A32D2D', '#A8A9AD',
+  // success, warning, info (2026-12-23)
+  '#E8F5EC', '#8CCBA0', '#1F6B3A', '#FDF3DA', '#E6C063', '#7A5200', '#E8F1FB', '#92B9E6', '#1F5A96',
 ])
 // Files whose hex literals are the point, not drift
 // SmileFace.jsx is illustration: the yellow Qualtrics smiley that UTMAP's
@@ -58,7 +69,7 @@ const files = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, entry.name)
     if (entry.isDirectory()) walk(p)
-    else if (/\.(jsx|js|css)$/.test(entry.name) && !/\.test\./.test(entry.name)) files.push(p)
+    else if (/\.(jsx?|tsx?|css)$/.test(entry.name) && !/\.test\./.test(entry.name)) files.push(p)
   }
 })(SRC)
 
@@ -71,11 +82,13 @@ function newCounts() {
     'radius: off-system': 0,
     'hex: token value hard-coded': 0,
     'hex: off-palette': 0,
-    'spacing: off-scale px': 0,
+    'colour: raw rgb()': 0,
+    'spacing: off-scale': 0,
   }
 }
 const scopes = { site: newCounts(), sanctioned: newCounts() }
 const offenders = {} // category -> Map(file -> count), site scope only
+const seen = new Set() // site files scanned, drifting or not
 
 function hit(scope, rel, category, n = 1) {
   scopes[scope][category] += n
@@ -86,13 +99,18 @@ function hit(scope, rel, category, n = 1) {
 
 const FONT_RE = /(?:font-size\s*:\s*|fontSize\s*[:=]\s*[{'"]?\s*)(\d+(?:\.\d+)?)(px|rem)?/g
 const RADIUS_RE = /(?:border-radius\s*:\s*|borderRadius\s*[:=]\s*[{'"]?\s*)(\d+(?:\.\d+)?)(px)?/g
-const HEX_RE = /#[0-9a-fA-F]{6}\b/g
+// #fff is left out: white on pink has no token of its own, and the shared Button uses it.
+const HEX_RE = /#(?:[0-9a-fA-F]{6}|(?!fff\b)(?!FFF\b)[0-9a-fA-F]{3})\b(?![\w-])/g
+const RGB_RE = /\brgba?\(/g
+const longHex = (h) => (h.length === 4 ? '#' + [...h.slice(1)].map((c) => c + c).join('') : h).toUpperCase()
 const SPACE_RE = /(?:\b(?:padding|margin|gap|row-gap|column-gap)(?:-(?:top|right|bottom|left|inline|block))?\s*:|\b(?:padding|margin|gap|rowGap|columnGap|marginTop|marginRight|marginBottom|marginLeft|paddingTop|paddingRight|paddingBottom|paddingLeft|marginInline|paddingInline|marginBlock|paddingBlock)\s*[:=])([^;\n}]*)/g
 
 for (const file of files) {
   const rel = relative(SRC, file).replaceAll('\\', '/')
   const scope = SANCTIONED_DIRS.some((d) => rel.startsWith(d)) || TALK_DECK_DIR.test(rel) ? 'sanctioned' : 'site'
   const text = readFileSync(file, 'utf8')
+  const isCss = file.endsWith('.css')
+  if (scope === 'site') seen.add(rel)
   const lines = text.split('\n')
 
   for (const line of lines) {
@@ -124,10 +142,12 @@ for (const file of files) {
 
     if (!isTokenDef && !HEX_EXEMPT.has(rel)) {
       for (const m of line.matchAll(HEX_RE)) {
-        const hex = m[0].toUpperCase()
+        const hex = longHex(m[0])
         if (TOKEN_HEXES.has(hex)) hit(scope, rel, 'hex: token value hard-coded')
         else hit(scope, rel, 'hex: off-palette')
       }
+      const rgbs = line.match(RGB_RE)?.length ?? 0
+      if (rgbs) hit(scope, rel, 'colour: raw rgb()', rgbs)
     }
 
     for (const m of line.matchAll(SPACE_RE)) {
@@ -137,12 +157,32 @@ for (const file of files) {
       // was reporting a 480px pad; `margin: '…', borderTop: '1px solid …'` a 1px one).
       const cut = m[1].search(/[,{]\s*[\w-]+\s*:/)
       const value = cut >= 0 ? m[1].slice(0, cut) : m[1]
-      for (const v of value.matchAll(/(\d+(?:\.\d+)?)px/g)) {
-        const px = parseFloat(v[1])
-        if (!SPACE_SCALE.has(px)) hit(scope, rel, 'spacing: off-scale px')
+      for (const px of spacings(value, isCss)) {
+        if (!SPACE_SCALE.has(px)) hit(scope, rel, 'spacing: off-scale')
       }
     }
   }
+}
+
+// file -> { category: count }, only where there is something to record, sorted.
+function byFile() {
+  const out = {}
+  for (const rel of [...seen].sort()) {
+    const row = {}
+    for (const cat of RATCHETED) {
+      const n = offenders[cat]?.get(rel)
+      if (n) row[cat] = n
+    }
+    if (Object.keys(row).length) out[rel] = row
+  }
+  return out
+}
+
+// One line per file, so two branches that touch different files merge cleanly.
+function render({ files: rows, ...head }) {
+  const top = JSON.stringify(head, null, 2).replace(/\n}$/, '')
+  const lines = Object.entries(rows).map(([f, row]) => `    ${JSON.stringify(f)}: ${JSON.stringify(row)}`)
+  return `${top},\n  "files": {\n${lines.join(',\n')}\n  }\n}\n`
 }
 
 // ── report ──────────────────────────────────────────────────────────────────
@@ -180,8 +220,9 @@ if (mode === 'update') {
     date: new Date().toISOString().slice(0, 10),
     note: 'Ratchet baseline for npm run audit:design:check — counts may go down, never up. Site scope only (src/ minus the sanctioned content dirs listed in scripts/design-audit.mjs).',
     counts: Object.fromEntries(RATCHETED.map((c) => [c, scopes.site[c]])),
+    files: byFile(),
   }
-  writeFileSync(BASELINE_PATH, JSON.stringify(baseline, null, 2) + '\n')
+  writeFileSync(BASELINE_PATH, render(baseline))
   console.log(`\nbaseline written: ${relative(ROOT, BASELINE_PATH)}`)
 }
 
@@ -192,19 +233,33 @@ if (mode === 'check') {
   }
   // strip a UTF-8 BOM — Windows editors and PowerShell redirects add one
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8').replace(/^﻿/, ''))
-  let failed = false
+  const was = baseline.files ?? {}
+  const now = byFile()
+  const worse = []
   console.log(`\nratchet check vs baseline of ${baseline.date}`)
   for (const cat of RATCHETED) {
-    const was = baseline.counts[cat] ?? 0
-    const now = scopes.site[cat]
-    const delta = now - was
-    const flag = delta > 0 ? 'FAIL' : delta < 0 ? 'improved' : 'ok'
-    if (delta > 0) failed = true
-    console.log(`  ${pad(cat, 34)} ${pad(was, 6)}→ ${pad(now, 6)} ${flag}`)
-    if (delta < 0) console.log(`    ↳ run npm run audit:design:update to lock this in`)
+    const before = baseline.counts[cat] ?? 0
+    const delta = scopes.site[cat] - before
+    console.log(`  ${pad(cat, 34)} ${pad(before, 6)}→ ${pad(scopes.site[cat], 6)} ${delta > 0 ? 'more' : delta < 0 ? 'fewer' : 'same'}`)
+  }
+  for (const [rel, row] of Object.entries(now)) {
+    for (const [cat, n] of Object.entries(row)) {
+      const allowed = was[rel]?.[cat] ?? 0
+      if (n > allowed) worse.push({ rel, cat, n, allowed, isNew: !was[rel] })
+    }
+  }
+  const better = Object.entries(was).some(([rel, row]) => Object.entries(row).some(([cat, n]) => (now[rel]?.[cat] ?? 0) < n))
+  const failed = worse.length > 0
+  if (failed) {
+    console.log('')
+    for (const w of worse) {
+      console.log(`  FAIL src/${w.rel}\n       ${w.cat}: ${w.n}, allowed ${w.allowed}${w.isNew ? ' (not in the baseline: a new or renamed file starts at zero)' : ''}`)
+    }
+  } else if (better) {
+    console.log('\nSome files improved: npm run audit:design:update locks that in.')
   }
   if (failed) {
-    console.error('\nNew design drift introduced — fix it or (for a sanctioned exception) update the baseline deliberately.')
+    console.error('\nNew design drift introduced. Use the tokens and steps on /brand and the shared components in src/components/ui, or (for a sanctioned exception) update the baseline deliberately.')
     if (warnOnly) {
       console.error('(warn-only: the build continues. Run npm run audit:design to see the offending files.)')
     }

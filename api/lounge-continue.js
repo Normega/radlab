@@ -96,12 +96,24 @@ export default async function handler(req, res) {
     // Match an existing account by its VERIFIED U of T address before making a
     // new one, so a student who joined the Lounge months ago under a personal
     // address keeps that account, their avatar and their participation.
-    const { data: existing } = await main.from('profiles')
-      .select('id, utoronto_email').in('utoronto_email', variants(email)).limit(1)
+    // Only a verified address counts (profiles_utoronto_email_is_verified also
+    // guarantees it), and the oldest proof wins if two accounts carry one.
+    const { data: existing, error: exErr } = await main.from('profiles')
+      .select('id').in('utoronto_email', variants(email))
+      .not('utoronto_verified_at', 'is', null)
+      .order('utoronto_verified_at', { ascending: true }).limit(1)
+    if (exErr) throw new Error(`account lookup failed: ${exErr.message}`)
     let userId = existing?.[0]?.id ?? null
     let created = false
+    // The address the matched account signs in with. It need not be the U of T
+    // one, and the session minted below has to be for THAT account.
+    let loginEmail = email
 
-    if (!userId) {
+    if (userId) {
+      const { data: owner } = await main.auth.admin.getUserById(userId)
+      if (!owner?.user?.email) throw new Error('matched account has no sign-in address')
+      loginEmail = owner.user.email
+    } else {
       const { error: cuErr } = await main.auth.admin.createUser({ email, email_confirm: true })
       if (cuErr && !/already|exists|registered/i.test(cuErr.message)) throw new Error(cuErr.message)
       created = !cuErr
@@ -110,10 +122,16 @@ export default async function handler(req, res) {
     // generateLink both mints the token AND resolves the user, so an account
     // that already existed under this exact address needs no extra lookup.
     const { data: linkData, error: linkErr } = await main.auth.admin.generateLink({
-      type: 'magiclink', email,
+      type: 'magiclink', email: loginEmail,
     })
     if (linkErr) throw new Error(linkErr.message)
     userId = userId ?? linkData?.user?.id
+    // Lab accounts sign in at the front door, never through this bridge.
+    const { data: prof, error: profErr } = await main.from('profiles')
+      .select('role, super_admin').eq('id', userId).maybeSingle()
+    if (profErr || !prof || prof.role === 'lab' || prof.super_admin) {
+      return res.status(403).json({ error: 'Please sign in to the Lounge directly.' })
+    }
     const tokenHash = linkData?.properties?.hashed_token
     const type = linkData?.properties?.verification_type || 'magiclink'
     if (!userId || !tokenHash) throw new Error('could not mint a session for that address')

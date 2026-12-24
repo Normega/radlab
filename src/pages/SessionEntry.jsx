@@ -11,6 +11,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { createClient } from '@supabase/supabase-js'
+import { supabase } from '../lib/supabase'
 import StepDispatcher from '../components/study/StepDispatcher'
 import SessionStepBoundary from '../components/study/SessionStepBoundary'
 import { sessionStartRow, stepCrashRow } from '../components/study/sessionDiagnostics'
@@ -20,17 +21,21 @@ import ContactEmailGate from '../components/study/ContactEmailGate'
 import WelcomeGate from '../components/study/WelcomeGate'
 import { loadWelcomePage } from '../lib/welcomePages'
 import OpenEmailGate from '../components/study/OpenEmailGate'
+import Button from '../components/ui/Button'
 import CompletionRedirectScreen from '../components/study/CompletionRedirectScreen'
 import { useAssignments } from '../hooks/useAssignment'
 import { takeScreenerDraft } from '../lib/screenerDraft'
+import { useStudySessionPalette } from '../lib/studySessionPalette'
 import { useScrollToTopOn } from '../lib/scrollToTop'
 import { useNoTranslate } from '../lib/noTranslate'
+import { useDomGuard } from '../lib/domGuard'
 import { shuffleStepGroups } from '../lib/stepShuffle'
 import { armSlotsOf, stepsForArms } from '../lib/armSteps'
 import { lazySlotsOf, upfrontSlotsOf } from '../lib/lazySlots'
 import { expandAssignments } from '../lib/assignmentSlots'
 import SupportResources from '../components/study/SupportResources'
 import { supportResourcesFor } from '../lib/supportResources'
+import { readReentryKeys, addReentryKey } from '../lib/reentryKeys'
 import { hidesSessionStepLabel } from '../components/tasks/taskRegistry'
 
 // Dedicated client for participant sessions — never touches the shared lab/public client.
@@ -40,6 +45,20 @@ function makeParticipantClient() {
     import.meta.env.VITE_SUPABASE_ANON_KEY,
     { auth: { persistSession: false, autoRefreshToken: true, storageKey: 'sb-participant' } }
   )
+}
+
+// What sign_in_with_link can say about a link. Any other error is about the
+// connection or the server.
+const LINK_ANSWERS = new Set(['not_found', 'revoked', 'expired', 'completed', 'staff_account'])
+
+// Three tries over about five seconds, then the error itself.
+async function withRetry(fn, waits = [0, 1500, 3500]) {
+  let last
+  for (const ms of waits) {
+    if (ms) await new Promise(r => setTimeout(r, ms))
+    try { return await fn() } catch (e) { last = e }
+  }
+  throw last
 }
 
 export default function SessionEntry() {
@@ -52,6 +71,9 @@ export default function SessionEntry() {
   useScrollToTopOn(`${state}:${currentIndex}`)
   // The browser's page translator stays off for the whole session (noTranslate.js).
   useNoTranslate()
+  // … and a page altered anyway does not take the step down with it (domGuard.js).
+  useDomGuard()
+  useStudySessionPalette()
   const [consentStudyId, setConsentStudyId] = useState(null)
   // The email gate in its optional form (open_email_after_consent studies).
   const [contactEmailOptional, setContactEmailOptional] = useState(false)
@@ -115,6 +137,7 @@ export default function SessionEntry() {
   } = useAssignments(sessionData?.link?.study_id, slotKeys, {
     enabled: state === 'running' && slotKeys.length > 0,
     client:  sb,
+    participantId: sessionData?.link?.participant_id,
   })
 
   useEffect(() => { resolveToken() }, [token])
@@ -192,8 +215,7 @@ export default function SessionEntry() {
     }
   }
 
-  async function resolveToken() {
-    // 1. Exchange link token for a participant Supabase session
+  async function exchangeToken(staffToken) {
     const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
     const resp = await fetch(
       `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/sign_in_with_link`,
@@ -204,10 +226,38 @@ export default function SessionEntry() {
           apikey:          anonKey,
           Authorization:  `Bearer ${anonKey}`,
         },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify(staffToken ? { token, staff_token: staffToken } : { token }),
       }
     )
-    const authResult = await resp.json()
+    const body = await resp.json().catch(() => null)
+    // Only an answer about the LINK is an answer. Anything else (a server error,
+    // a rate limit, a proxy's error page) says nothing about it, and is thrown so
+    // that it is retried and never shown as "this link is not valid".
+    if (!body || resp.status >= 500 || (body.error && !LINK_ANSWERS.has(body.error))) {
+      throw new Error(`link exchange failed (${resp.status}): ${body?.error ?? 'no answer'}`)
+    }
+    return body
+  }
+
+  async function resolveToken() {
+    try {
+      await openLink()
+    } catch (e) {
+      console.error('session link could not be opened:', e)
+      setState('connection_error')
+    }
+  }
+
+  async function openLink() {
+    // 1. Exchange link token for a participant Supabase session
+    let authResult = await withRetry(() => exchangeToken())
+    // A link naming a staff account opens only for that person, already signed
+    // in: their own login is the proof (sign_in_with_link step 1c).
+    if (authResult.error === 'staff_account') {
+      const { data: { session: staff } } = await supabase.auth.getSession()
+      if (staff?.access_token) authResult = await withRetry(() => exchangeToken(staff.access_token))
+      if (authResult.error === 'staff_account') { setState('staff_account'); return }
+    }
 
     if (authResult.error === 'not_found') { setState('not_found'); return }
     if (authResult.error === 'revoked')   { setState('revoked');   return }
@@ -220,7 +270,6 @@ export default function SessionEntry() {
       setState(authResult.error)
       return
     }
-    if (authResult.error)                 { setState('not_found'); return }
 
     // 2. Set session on the isolated client only — never touches the global lab session
     await sb.auth.setSession({
@@ -229,8 +278,12 @@ export default function SessionEntry() {
     })
 
     // 3. Load session data via RPC (now authenticated)
-    const { data, error } = await sb.rpc('get_session_by_token', { p_token: token })
-    if (error || !data) { setState('not_found'); return }
+    const data = await withRetry(async () => {
+      const { data: found, error } = await sb.rpc('get_session_by_token', { p_token: token })
+      if (error) throw new Error(`session could not be read: ${error.message}`)
+      return found
+    })
+    if (!data) { setState('not_found'); return }
 
     // The RPC returns errors for revoked/expired tokens before it builds any
     // link payload, so these — not the link.status checks below — are the paths
@@ -404,6 +457,7 @@ export default function SessionEntry() {
   }
 
   async function startStepFlow(data) {
+    rememberBrowser(data)
     // Consent confirmed (or not required) — flush any buffered screener responses
     await flushScreenerDraft(data.link.participant_id, data.link.study_id)
     // Steps that run for one arm only (session_template_nodes.show_if; the Sense
@@ -454,6 +508,25 @@ export default function SessionEntry() {
     }
     setSessionData(data)
     setState('running')
+  }
+
+  // A multi-day SONA participant who has got this far (consented, address on
+  // file) is remembered in this browser, so opening the study from SONA again
+  // goes straight in rather than by email (20261223_sona_reentry.sql). Never
+  // holds up the session: if it fails, the next visit is by email.
+  async function rememberBrowser(data) {
+    if (!data.study?.longitudinal || data.enrollment?.external_source !== 'sona') return
+    const studyId = data.link.study_id
+    try {
+      const { data: key, error } = await sb.rpc('remember_reentry_browser', {
+        p_study_id: studyId,
+        p_known:    readReentryKeys(studyId),
+      })
+      if (error) console.warn('browser not remembered:', error.message)
+      else if (key) addReentryKey(studyId, key)
+    } catch (e) {
+      console.warn('browser not remembered:', e)
+    }
   }
 
   async function handleConsentComplete() {
@@ -696,6 +769,27 @@ export default function SessionEntry() {
     )
   }
 
+  if (state === 'connection_error') {
+    return (
+      <FullScreen>
+        <RetryCard onRetry={() => { setState('loading'); resolveToken() }}>
+          We couldn’t open your session just now. Your link is fine: this is a connection problem.
+          Please check your internet connection and try again. If it keeps happening, email research@radlab.zone.
+        </RetryCard>
+      </FullScreen>
+    )
+  }
+
+  if (state === 'staff_account') {
+    return (
+      <FullScreen>
+        <StatusCard>
+          This session belongs to a lab account. Sign in to radlab.zone with that account in this browser, then open the link again.
+        </StatusCard>
+      </FullScreen>
+    )
+  }
+
   if (state === 'redirecting') {
     return (
       <CompletionRedirectScreen
@@ -713,18 +807,10 @@ export default function SessionEntry() {
   if (state === 'completion_failed') {
     return (
       <FullScreen>
-        <div style={{ textAlign: 'center' }}>
-          <StatusCard>
-            Your answers are saved, but we couldn't record that this session is finished.
-            Please check your connection and try again.
-          </StatusCard>
-          <button
-            onClick={() => { setState('finishing'); finishSession() }}
-            style={{ marginTop: 20, padding: '12px 24px', borderRadius: 8, border: '1px solid var(--pk)', background: '#fff', color: 'var(--pkd)', fontSize: 15, fontWeight: 600, fontFamily: '"DM Sans",system-ui,sans-serif', cursor: 'pointer' }}
-          >
-            Try again
-          </button>
-        </div>
+        <RetryCard onRetry={() => { setState('finishing'); finishSession() }}>
+          Your answers are saved, but we couldn&apos;t record that this session is finished.
+          Please check your connection and try again.
+        </RetryCard>
       </FullScreen>
     )
   }
@@ -888,7 +974,7 @@ export default function SessionEntry() {
     const progressPct = totalSteps > 0 ? (currentIndex / totalSteps) * 100 : 0
 
     return (
-      <div data-scroll-root style={{ position: 'fixed', inset: 0, background: '#FCF0F5', display: 'flex', flexDirection: 'column', zIndex: 200, overflowY: 'auto' }}>
+      <div data-scroll-root style={{ position: 'fixed', inset: 0, background: 'var(--bg)', display: 'flex', flexDirection: 'column', zIndex: 200, overflowY: 'auto' }}>
         <div style={{ height: 4, background: '#e9d5e4', flexShrink: 0 }}>
           <div style={{ height: '100%', background: 'var(--pk)', width: `${progressPct}%`, transition: 'width 0.4s ease' }} />
         </div>
@@ -911,6 +997,8 @@ export default function SessionEntry() {
             key={`b-${currentIndex}`}
             onCrash={logStepCrash}
             stepLabel={`step ${currentIndex + 1} of ${totalSteps}`}
+            crashKey={`${token}_${currentIndex}`}
+            canResume={() => currentIndex === 0 || readProgress(token, nodes)?.index === currentIndex}
           >
           <StepDispatcher
             key={currentIndex}
@@ -944,6 +1032,16 @@ function FullScreen({ children }) {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)' }}>
       {children}
+    </div>
+  )
+}
+
+// A message with one way forward.
+function RetryCard({ children, onRetry }) {
+  return (
+    <div style={{ textAlign: 'center' }}>
+      <StatusCard>{children}</StatusCard>
+      <Button onClick={onRetry} style={{ marginTop: 24 }}>Try again</Button>
     </div>
   )
 }

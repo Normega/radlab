@@ -287,6 +287,11 @@ export default async function handler(req, res) {
   if (!staffRows?.length) {
     return res.status(403).json({ error: 'No active TA/instructor enrollment for this course' })
   }
+  // The file is read with the service key below, so it must be one uploaded for
+  // THIS course: the portal stores uploads under `<course_id>/`.
+  if (!String(pdf_path).startsWith(`${course_id}/`) || String(pdf_path).includes('..')) {
+    return res.status(403).json({ error: 'That file was not uploaded for this course' })
+  }
 
   // ── Service role from here on (ingest_jobs has no authenticated writes) ──
   const service = createClient(url, serviceKey, {

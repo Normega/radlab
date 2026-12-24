@@ -140,7 +140,7 @@ const S = {
   title:   { fontFamily: "'DM Serif Display', serif", fontSize: 28, fontWeight: 400, color: 'var(--tx)', margin: '0 0 8px' },
   sub:     { fontSize: 14, lineHeight: 1.6, color: 'var(--tx2)', margin: '0 0 24px' },
   card:    { background: 'var(--bgc)', border: '1px solid var(--bds)', borderRadius: 24, padding: '32px 24px', margin: '0 0 24px' },
-  tokenLabel: { fontFamily: "'Space Mono', monospace", fontSize: 12, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--gy)', margin: '0 0 8px' },
+  tokenLabel: { fontFamily: "'Space Mono', monospace", fontSize: 12, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--tx3)', margin: '0 0 8px' },
   token:   { fontFamily: "'DM Serif Display', serif", fontSize: 36, lineHeight: 1.15, color: 'var(--pk)', margin: '0 0 16px' },
   date:    { fontSize: 14, color: 'var(--tx2)', margin: 0 },
   foot:    { fontSize: 12, lineHeight: 1.55, color: 'var(--tx2)', margin: '0 0 24px' },

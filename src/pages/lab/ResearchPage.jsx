@@ -6,7 +6,8 @@ function ResearchCard({ area }) {
       {area.image && (
         <img
           src={area.image}
-          alt={area.title}
+          alt=""
+          loading="lazy"
           style={S.img}
           onError={e => { e.target.style.display = 'none' }}
         />
@@ -35,6 +36,7 @@ function ResearchCard({ area }) {
 export default function ResearchPage() {
   return (
     <div className="lab-page">
+      <h1 className="sr-only">Research</h1>
       <section className="lab-section">
         <p style={{ fontSize: '1rem', lineHeight: 1.75, color: '#444', maxWidth: 700 }}>
           {labDescription}
@@ -61,8 +63,8 @@ const S = {
     flexDirection: 'column',
     gap: '0.75rem',
   },
-  img: { width: '100%', height: 160, objectFit: 'cover', borderRadius: 8, display: 'block' },
-  title: { fontFamily: '"DM Serif Display", serif', fontSize: '1.1rem', color: '#1c1c1e', margin: 0 },
+  img: { width: '100%', height: 200, objectFit: 'contain', display: 'block' },
+  title: { fontFamily: '"DM Serif Display", serif', fontSize: '1.1rem', color: 'var(--tx)', margin: 0 },
   desc: { fontSize: '0.875rem', color: '#444', lineHeight: 1.65, margin: 0 },
   links: { display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: 4 },
 }

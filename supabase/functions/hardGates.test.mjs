@@ -84,6 +84,36 @@ for (const name of readdirSync(fnDir, { withFileTypes: true })) {
   check('create_anonymous_participant fails closed on a gate error or a block reason',
     /if \(gateErr \|\| blockReason\) \{[\s\S]{0,400}return /.test(src))
 }
+// 1e. study-signup-verify hands the token back too, and mints a single-session study's link itself.
+{
+  const src = read('supabase/functions/study-signup-verify/index.ts')
+  const mint = src.search(/from\('participant_links'\)\s*\.insert\(/)
+  const gate = src.indexOf('if (await gateShut(admin, sched.id))')
+  check('study-signup-verify asks the gate before it mints a link', gate !== -1 && mint !== -1 && gate < mint,
+    `gate at ${gate}, mint at ${mint}`)
+  check('study-signup-verify asks the gate for a scheduled study', src.includes('gateShut(admin, unlocked.id)'))
+  check('study-signup-verify fails closed', src.includes('return !!error || !!reason'))
+}
+// 1g. auto-enroll emails a returning multi-day SONA participant their link from
+//     _shared/sonaReentry.ts, outside the index.ts scan above.
+{
+  const src = read('supabase/functions/_shared/sonaReentry.ts')
+  const gate = src.indexOf("rpc('schedule_row_block_reason'")
+  const built = src.search(/\/s\/\$\{/)
+  check('sonaReentry asks the gate before building the emailed link', gate !== -1 && built !== -1 && gate < built,
+    `gate at ${gate}, link at ${built}`)
+  check('sonaReentry fails closed on a gate error or a block reason',
+    /if \(gateErr\) \{[\s\S]{0,150}return couldNotSend/.test(src) && src.indexOf('if (blockReason)') < built)
+  const enroll = read('supabase/functions/auto-enroll/index.ts')
+  check('auto-enroll hands back a link only through sonaReentry or the single-shot path',
+    !/return json\(\{ token:/.test(enroll) && (enroll.match(/return await linkAnswer\(/g) ?? []).length === 4)
+}
+// 1f. A test send carries a real link, so it asks the gate like any other.
+{
+  const src = read('supabase/functions/send_message/index.ts')
+  const block = src.slice(src.indexOf('if (!isTest) {'), src.indexOf("rpc('schedule_row_block_reason'"))
+  check('send_message asks the gate for test sends too', /\r?\n    \}\r?\n/.test(block))
+}
 check('the scan found the session-link senders', senders.includes('supabase/functions/send_message/index.ts'),
   senders.join(', '))
 
@@ -122,6 +152,25 @@ check('the scan found the session-link senders', senders.includes('supabase/func
     check('admin_session_link asks the gate before it mints a link', gate !== -1 && mint !== -1 && gate < mint,
       `gate at ${gate}, insert at ${mint}`)
   }
+}
+
+// 3c. The in-lab runner opens a session on the lab computer, with no link at all. It asks
+//     admin_session_block, and a check that fails does not open the session.
+{
+  const src = read('src/pages/admin/StudySessionRunner.jsx')
+  check('StudySessionRunner asks admin_session_block', src.includes("rpc('admin_session_block'"))
+  check('StudySessionRunner fails closed', /if \(gateErr\) throw gateErr/.test(src) && /slotError && !slot/.test(src))
+  const at = src.indexOf('closedMessage && currentStep === 0')
+  check('StudySessionRunner refuses before consent or any step',
+    at !== -1 && at < src.indexOf('phase === PHASE.CONSENT ?') && at < src.indexOf('<StepDispatcher'))
+}
+// 3d. No browser code makes a session link itself: the admin pages go through
+//     admin_session_link (3b), which asks first.
+{
+  const walk = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(dir, e.name)) : /\.jsx?$/.test(e.name) ? [join(dir, e.name)] : [])
+  const makers = walk('src').filter((f) => /from\('participant_links'\)\s*\.(insert|upsert)\(/.test(read(f)))
+  check('no browser code inserts participant_links', makers.length === 0, makers.join(', '))
 }
 
 // 4. The decision itself still covers every gate. Read from the newest
