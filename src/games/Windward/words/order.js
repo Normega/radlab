@@ -42,10 +42,10 @@ export const SCRIPT = [
   { title: 'the ending', note: 'plays once, after the round that earns the last flight. each teacher puts something down. the mast has no caption.', ids: ['end.*'] },
   { title: 'the day after', ids: ['after.*'] },
   { title: 'levels 4 and 5: the relay hut', note: 'night. the radio operator. the stories and their questions are written in listen/.', ids: ['relay.*', 'earn.op'] },
-  { title: 'profile', ids: ['profile.*'] },
+  { title: 'profile', ids: ['profile.*', 'records.*', 'reminders.*', 'quicker.*'] },
   { title: 'settings', ids: ['set.*'] },
   { title: 'the three emails', note: 'confirm; the reminder (opt-in, with a changing first line); the twelve-week renewal.', ids: ['email.*'] },
-  { title: 'everywhere', ids: ['app.*'] },
+  { title: 'everywhere', ids: ['app.*', 'save.*'] },
   { title: 'names', ids: ['name.*'] },
 ]
 
