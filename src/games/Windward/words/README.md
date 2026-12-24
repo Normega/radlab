@@ -47,7 +47,7 @@ speaker('l2.open.1')                             // 'bellkeeper': who to draw; n
   - Sizes: `size.slowerEven` ({size, seconds, own}, whole seconds) under `size.cut` when the even kite is longer than the player's own breath.
   - Privacy: `keep.backups`, `keep.owner` with the account offer; `rate.private` where feelings are first asked.
 - **Fixes from a stranger's play, 24 December (PLAYER_FIXES.md).**
-  - Y1: `card.shortRest` on the first-round card and the even and slow cards. `l1.fact` answers a pause or rest under 0.3 s with what to do ("rest a moment before you breathe out"), unless the shape was also missed; then it names the shape.
+  - Y1: `card.shortRest` on the first-round card and the even and slow cards. `l1.fact` answers a pause or rest under 0.1 s (0.3 s until N6) with what to do ("rest a moment before you breathe out"), unless the shape was also missed; then it names the shape.
   - Y2: `press.<control>.tip.hold` (a press too short to be a breath) and `press.<control>.tip.outFirst`.
   - Y3: `recap.shape` ({row, kite: the round's middle kite in ms, size}), said by the kite-maker, in place of the count. `recap.each` under it, always: the typical kite and the six marks can disagree, since each kite is judged on its own. `recap.shape` takes no outcome and must never be given one. `recap.fine` after a round with two or fewer. `recap.rule` is gone.
   - Y4: dizzy screen, first view: `dizzy.1`, `dizzy.now`, `dizzy.emergency`, `dizzy.3`, `dizzy.opens` ({clock, first}), `dizzy.done`. Under `dizzy.more`: `dizzy.drive`, `safe.1`, `safe.2`, `safe.3`, `dizzy.2`, `dizzy.4`, `dizzy.quicker`. `dizzy.sit`, `dizzy.wait` and `dizzy.day` are gone.

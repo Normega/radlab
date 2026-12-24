@@ -118,9 +118,10 @@ test('R71 a kite outside a clean limit gets that limit, with its number, on any 
   assert.equal(fact('longTail', k(0.5, 3.0, 0.5, 9.4)), 'out-breath 9.4 s\ncounted up to 9.0 s')
   assert.equal(fact('square', k(0.5, 3.0, 4.6, 3.0)), 'pause 4.6 s\ncounted up to 4.0 s')
   // Y1: a rest or pause too short says what to do; with the shape's own miss, the shape is named
-  assert.equal(fact('rightWing', k(0.2, 3.0, 2.0, 3.0)), 'rest a moment before you breathe in\nthe short rest is part of the kite')
-  assert.equal(fact('even', k(0.5, 3.0, 0.1, 3.2)), 'rest a moment before you breathe out\nthe short rest is part of the kite')
-  assert.ok(fact('even', k(0.5, 3.0, 0.1, 5.0)).startsWith('in 3.0 s · out 5.0 s'))
+  assert.equal(fact('rightWing', k(0.05, 3.0, 2.0, 3.0)), 'rest a moment before you breathe in\nthe short rest is part of the kite')
+  assert.equal(fact('even', k(0.5, 3.0, 0, 3.2)), 'rest a moment before you breathe out\nthe short rest is part of the kite')
+  assert.ok(fact('even', k(0.1, 3.0, 0.2, 3.2)).startsWith('in 3.0 s · out 3.2 s'))   // an ordinary turn is enough
+  assert.ok(fact('even', k(0.5, 3.0, 0, 5.0)).startsWith('in 3.0 s · out 5.0 s'))
   assert.equal(fact('slow', k(0.5, 1.2, 0.5, 1.4)), 'whole breath 3.6 s\ncounted from 4.0 s')
 })
 
@@ -251,11 +252,11 @@ test('the fixes from a stranger\'s play hold', () => {
     assert.ok(!/\d of \d/.test(text), row)
   }
   // Y1: an even breath with no rest hears about the rest, not only the numbers it met
-  const quick = { rest: 460, in: 4200, pause: 110, out: 4300 }
+  const quick = { rest: 460, in: 4200, pause: 0, out: 4300 }
   assert.equal(say('recap.shape', { row: 'even', kite: quick }),
     'your in-breaths ran about 4.2 seconds, your out-breaths 4.3. the even kite wants them within 0.9, and a rest at the top.')
   for (const row of ['even', 'slow', 'longTail', 'tallTop', 'rightWing', 'leftWing', 'square', 'matched']) {
-    for (const rest of [100, 460]) assert.deepEqual(check(say('recap.shape', { row, kite: { ...quick, rest } }), { place: 'say', id: 'recap.shape' }), [], `${row} ${rest}`)
+    for (const rest of [0, 460]) assert.deepEqual(check(say('recap.shape', { row, kite: { ...quick, rest } }), { place: 'say', id: 'recap.shape' }), [], `${row} ${rest}`)
   }
   // Y4: the first view of the dizzy screen is five lines and a button
   for (const id of ['dizzy.1', 'dizzy.now', 'dizzy.emergency', 'dizzy.3', 'dizzy.opens', 'dizzy.done', 'dizzy.more', 'dizzy.drive']) assert.ok(has(id), id)

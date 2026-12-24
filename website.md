@@ -2906,11 +2906,11 @@ The lab's first full game built inside the app. Each breath makes a paper kite w
 **Hard rules for this game.**
 - **No testers are recruited** until the ethics office has ruled. A clinician reads the who-should-not-play notice, the dizzy screen and the slowest breaths before the public plays.
 - **It sends nothing.** Every fact stays in the browser's own storage. No table, Edge Function, email or account exists for it. The account version is a draft outside this repo and waits for Norm.
-- **Safety limits only get stricter.** Six counted rounds and 12 minutes of planned breathing a day, two quicker rounds, 180 s a round, a 20 s break. "Dizzy or short of air" is on every screen where someone breathes, closes planned rounds for the day and everything for ten minutes. If the browser cannot keep that press, planned rounds do not open.
+- **Safety limits only get stricter, unless Norm says otherwise.** He has once: since 24 December 2026 a pause or rest counts from 0.1 s, not 0.3 s, because an ordinary breath turns in 0.2 to 0.3 s. The 4 s whole breath stays. Six counted rounds and 12 minutes of planned breathing a day, two quicker rounds, 180 s a round, a 20 s break. "Dizzy or short of air" is on every screen where someone breathes, closes planned rounds for the day and everything for ten minutes. If the browser cannot keep that press, planned rounds do not open.
 
 | Folder | What | Guide |
 |---|---|---|
-| `core/` | one round: presses to kites, scoring, caps. All thresholds in `rules.js` (`windward-2`) | `README.md` |
+| `core/` | one round: presses to kites, scoring, caps. All thresholds in `rules.js` (`windward-3`; older rounds are read under their own rules) | `README.md` |
 | `career/` | everything between rounds, worked out from append-only facts: `derive`, `nextStep`, `mayBegin`, views | `README.md` |
 | `controls/` | ways to press. `flow` (two pads, no Begin) is the default, assumed until tried on phones | in `index.js` |
 | `store/` | saving on the device, with room held back for safety facts | in `index.js` |

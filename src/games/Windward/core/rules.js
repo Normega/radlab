@@ -16,9 +16,11 @@ const deepFreeze = (o) => {
 }
 
 export const RULES = deepFreeze({
-  // windward-2 (SAFETY_CHANGES.md): the slow kite has a top. Nothing else a log is scored by
-  // changed, so a log that names windward-1, or no version, is read without the top.
-  version: 'windward-2',
+  // windward-1  also a log that names no version: the slow kite has no top.
+  // windward-2  the slow kite has a top (SAFETY_CHANGES.md).
+  // windward-3  a pause or rest counts from 0.1 s, not 0.3 s (N6, Norm, 24 December 2026).
+  // Nothing else a log is scored by has changed; scoring.js reads each under its own.
+  version: 'windward-3',
 
   input: {
     slipGap: MERGE_GAP_MS,   // a lift shorter than this, on the same side, is a slip
@@ -32,7 +34,8 @@ export const RULES = deepFreeze({
   // is earned outside them. wholeMin is draft 8's floor, and Norm has not ruled on it:
   // 15 to 20 breaths a minute, which is ordinary, falls below it. So own rounds are
   // not judged by it, or by anything (RULES_OPEN_PLAY.md R26, N3).
-  clean: { partMin: 300, breathMin: 1000, breathMax: 9000, stillMax: 4000, wholeMin: 4000 },
+  // partMin lets an ordinary turn of 0.2 to 0.3 s count; partMinWas is for older logs.
+  clean: { partMin: 100, partMinWas: 300, breathMin: 1000, breathMax: 9000, stillMax: 4000, wholeMin: 4000 },
   OWN_MIN_MEDIAN_S: 3.0,   // proposed for own rounds; only reported so far
 
   tol: { floor: 600, share: 0.2, zero: 500 },

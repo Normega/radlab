@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { INK, PENCIL, CREAM, stitches } from '../paper/index.js'
-import { ORDER, boxOf, facets, frameFor, outline, tip } from './geometry.js'
+import { ORDER, boxOf, facets, frameFor, inkIn, outline, tip } from './geometry.js'
 import { colourway, PRINTS, PRINT_SIZE, PRINT_ALPHA } from './colourways.js'
 
 const pts = (list) => list.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
@@ -28,6 +28,7 @@ export default function KiteStill({ parts, plan, colour = 'rose', size = 56, uni
   const hub = [frame.cx, frame.cy]
   const quarters = parts ? facets(parts, frame) : []
   const edge = parts ? outline(parts, frame) : []
+  const ink = parts ? inkIn(parts, frame, 11 * k) : 1
   const low = tip('out', shape.out, frame)
   const tailLen = tail ? Math.max(26, h * 0.55) : 0
   const print = PRINTS[way.print] ?? []
@@ -59,6 +60,7 @@ export default function KiteStill({ parts, plan, colour = 'rose', size = 56, uni
       )}
       {quarters.length > 0 && <g fill={INK} opacity="0.16" transform={`translate(${1.5 * k} ${2.5 * k})`}>{quarters.map((q) => <polygon key={q.a} points={pts(q.pts)} />)}</g>}
       {core && edge.length > 2 && <polygon points={pts(edge)} fill={CREAM} stroke={CREAM} strokeWidth={5 * k} strokeLinejoin="round" />}
+      {ink < 1 && edge.length > 2 && <polygon points={pts(edge)} fill="none" stroke={INK} strokeWidth={1.7 * k} strokeLinejoin="round" />}
       {quarters.map((q) => (
         <g key={q.a}>
           <polygon points={pts(q.pts)} fill={q.deep ? way.deep : way.pale} />
@@ -67,8 +69,8 @@ export default function KiteStill({ parts, plan, colour = 'rose', size = 56, uni
       ))}
       {parts && (
         <g stroke={INK} strokeLinecap="round" strokeLinejoin="round" fill="none">
-          {ORDER.filter((p) => parts[p] > 0).map((p) => { const t = tip(p, parts[p], frame); return <line key={p} x1={hub[0]} y1={hub[1]} x2={t[0]} y2={t[1]} strokeWidth={1.1 * k} /> })}
-          {edge.length > 2 && <polygon points={pts(edge)} strokeWidth={1.7 * k} />}
+          {ORDER.filter((p) => parts[p] > 0).map((p) => { const t = tip(p, parts[p], frame); return <line key={p} x1={hub[0]} y1={hub[1]} x2={t[0]} y2={t[1]} strokeWidth={1.1 * k * ink} /> })}
+          {edge.length > 2 && <polygon points={pts(edge)} strokeWidth={1.7 * k * ink} />}
           {(stitched ?? []).flatMap((p) => stitches(hub, tip(p, parts[p], frame), { gap: 7 * k, len: 6 * k, inset: 4 * k }).map(([x1, y1, x2, y2], i) => <line key={p + i} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={1.4 * k} />))}
         </g>
       )}
