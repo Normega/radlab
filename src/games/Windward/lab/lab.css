@@ -1,0 +1,61 @@
+/* The controls lab: plain on purpose. Tokens and steps from /brand only. */
+.wwl { max-width: 480px; margin: 0 auto; padding: 16px 24px 64px; box-sizing: border-box; font-size: 16px; line-height: 1.5; color: var(--tx); }
+.wwl h1 { font-size: 28px; font-weight: 400; font-family: 'DM Serif Display', serif; line-height: 1.25; margin: 0 0 16px; outline: none; }
+.wwl p { margin: 0 0 16px; }
+.wwl .wwl-note { color: var(--tx2); font-size: 14px; }
+.wwl-exits { display: flex; justify-content: flex-end; gap: 8px; }
+.wwl .wwl-exits { margin-bottom: 24px; }
+.wwl-exits > *, .wwl-actions > button { min-height: 48px; }
+.wwl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 24px 0 16px; }
+.wwl-card { background: var(--bgc); border: 1px solid var(--bd); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.wwl .wwl-card p:last-child { margin: 0; }
+.wwl-list, .wwl-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wwl-choice { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 16px; text-align: left; font: inherit; color: inherit; padding: 8px 16px; background: var(--bgc); border: 1px solid var(--tx2); border-radius: 24px; cursor: pointer; }
+.wwl-choice span { font-size: 14px; color: var(--tx2); text-align: right; }
+.wwl button:focus-visible, .wwl-options label:has(input:focus-visible) { outline: 2px solid var(--pkd); outline-offset: 2px; }
+.wwl-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-variant-numeric: tabular-nums; }
+.wwl-table caption { text-align: left; color: var(--tx2); font-size: 14px; }
+.wwl-table th, .wwl-table td { padding: 8px 4px; border-top: 1px solid var(--bd); text-align: right; font-weight: 400; }
+.wwl-table th:first-child { text-align: left; }
+.wwl-table thead th, .wwl-table .is-sum > * { font-weight: 600; }
+.wwl-options { border: 0; margin: 0 0 24px; padding: 0; display: grid; gap: 8px; }
+.wwl-options legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.wwl-options label { display: flex; align-items: center; gap: 16px; min-height: 48px; box-sizing: border-box; padding: 8px 16px; border: 1px solid var(--tx2); border-radius: 24px; background: var(--bgc); cursor: pointer; }
+.wwl-options label:has(input:checked) { border-color: var(--pkd); background: var(--bgp); box-shadow: inset 0 0 0 1px var(--pkd); }
+.wwl-options .is-skip { color: var(--tx2); background: transparent; }
+.wwl-options input { accent-color: var(--pkd); width: 16px; height: 16px; }
+.wwl-rank li { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 16px; border: 1px solid var(--bd); border-radius: 24px; background: var(--bgc); }
+.wwl-rank span { flex: 1; }
+.wwl-rank button { width: 48px; height: 48px; font-size: 20px; border: 1px solid var(--tx2); border-radius: 24px; background: transparent; color: inherit; cursor: pointer; }
+.wwl-rank button:disabled { opacity: 0.4; cursor: default; }
+.wwl-text { width: 100%; height: 320px; box-sizing: border-box; font: 12px/1.5 'Space Mono', monospace; border: 1px solid var(--tx2); border-radius: 12px; padding: 8px; white-space: pre; }
+
+html.wwl-playing, html.wwl-playing body { overflow: hidden; overscroll-behavior: none; }
+.wwl-play { position: fixed; inset: 0; max-width: 480px; margin: 0 auto; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); color: var(--tx); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.wwl-play h1 { font-size: 14px; font-weight: 600; margin: 0; display: flex; justify-content: space-between; outline: none; }
+.wwl-play h1 span { font-weight: 400; color: var(--tx2); }
+.wwl-kite { flex: 1 1 0; min-height: 96px; width: 100%; }
+.wwl-plan { fill: none; stroke: var(--tx2); stroke-width: 1.5; }
+polygon.wwl-plan { stroke-dasharray: 5 5; }
+.wwl-sail { fill: var(--bgp); stroke: none; opacity: 0.6; }
+.wwl-sail.is-whole { stroke: var(--pkd); stroke-width: 1.5; opacity: 1; }
+.wwl-spars line { stroke: var(--tx); stroke-width: 5; stroke-linecap: round; }
+.wwl-spars .is-now { stroke: var(--pkd); stroke-width: 8; }
+.wwl-bead { fill: var(--pkd); stroke: var(--bgc); stroke-width: 3; }
+.wwl-phase { margin: 0; text-align: center; font-size: 20px; font-weight: 600; }
+.wwl-phase span { font-weight: 400; }
+.wwl-hint { margin: 0; text-align: center; font-size: 16px; line-height: 1.5; min-height: 48px; }
+.wwl-panel { max-width: 440px; margin: auto; box-sizing: border-box; padding: 24px; color: var(--tx); line-height: 1.5; }
+.wwl-panel h2 { font-size: 20px; font-weight: 600; margin: 0 0 16px; }
+.wwl-panel p { margin: 0 0 8px; }
+
+/* A phone on its side: the kite on the left, everything to press on the right. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .wwl-play { max-width: none; display: grid; column-gap: 24px; grid-template: "title exits" auto "kite pads" 1fr "phase pads" auto "hint pads" auto / 1fr 1fr; }
+  .wwl-play h1 { grid-area: title; align-self: center; }
+  .wwl-play .wwl-exits { grid-area: exits; }
+  .wwl-kite { grid-area: kite; height: 100%; min-height: 0; }
+  .wwl-phase { grid-area: phase; }
+  .wwl-hint { grid-area: hint; min-height: 24px; }
+  .wwl-play .wwc { grid-area: pads; align-self: end; }
+}

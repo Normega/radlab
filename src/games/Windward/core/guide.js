@@ -6,8 +6,9 @@
 import { PARTS, planOf, wholeOf } from './rules.js'
 
 // -> { turns: [{ part, at, ms }], ms }   `at` counts from begin
+// Takes a plan's name and a size, or the four numbers themselves.
 export function guideSchedule(row, size) {
-  const plan = planOf(row, size)
+  const plan = typeof row === 'string' ? planOf(row, size) : row
   let at = 0
   const turns = PARTS.map((part) => {
     const turn = { part, at, ms: plan[part] }
