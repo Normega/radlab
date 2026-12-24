@@ -162,7 +162,7 @@ test('E20: the kite that uses up the day is flown and scored, and the round ends
   const round = createRound({ spec, load: day })
   const t = fly(round, 0, [3500, 8500, 3500, 8500])
   const [k] = round.result().kites
-  assert.deepEqual([round.over, round.view(t).endedBy, k.scored, k.success, day.patternedMs], [true, 'time', true, true, 724000])
+  assert.deepEqual([round.over, round.view(t).endedBy, k.scored, k.success, day.patternedMs], [true, 'time', true, false, 724000])   // over 15 s: flown, not a slow kite
   assert.equal(day.blocks(spec), 'time')
   assert.equal(day.blocks({ kind: 'own' }), null)
   assert.throws(() => createRound({ spec, load: day }))
@@ -268,10 +268,144 @@ test('every kind can be flown, and its marks are one of six', () => {
     assert.equal(round.result().earned, KINDS[kind].earns ? true : null, kind)
   }
   assert.deepEqual(slotMarks({ kind: 'rule', row: 'matched' }, []), Array(6).fill(null))
-  assert.equal(RULES.version, 'windward-1')
+  assert.equal(RULES.version, 'windward-2')
 })
 
 test('E6: the size from the first round', () => {
   const wholes = [3900, 5200, 4800, 5000, 4600, 5400].map((w) => kite(500, 1500, 500, w - 2500))
   assert.deepEqual(preselectSize(wholes), { size: 'medium', c0: 5000, kites: 5 })
+})
+
+// ── the safety changes and the rule fixes of 23 December ────────────────────
+
+const at = (parts) => parts                              // rest, in, pause, out
+const cues = (spec, kites, more) => {
+  const round = createRound({ spec, ...more })
+  const t = flyAll(round, kites, 0, (n, now) => round.call(3, now))
+  return round.view(t).cue
+}
+test('S5: two breaths in a row under 3 s bring "slow down", in own rounds too', () => {
+  const fast = at([300, 1100, 300, 1200])                // 2.9 s
+  assert.equal(cues({ kind: 'own' }, [fast]), null)
+  for (const spec of [{ kind: 'own' }, { kind: 'rule', row: 'even' }, { kind: 'plan', row: 'even' }, { kind: 'hidden', row: 'even' }, { kind: 'heart', row: 'even' }, cell(quick)]) {
+    assert.equal(cues(spec, [fast, fast]), 'slowDown', spec.kind)
+  }
+  assert.equal(cues({ kind: 'own' }, [fast, at([300, 1100, 300, 1300])]), null)   // 3.0 s
+  assert.equal(cues({ kind: 'own' }, [fast, even, fast]), null)                    // not in a row
+  assert.equal(cues({ kind: 'plan', row: 'even' }, [at([500, 2500, 500, 2500]), at([500, 2500, 500, 2500])]), 'slower')
+})
+test('S6: a pause or rest under half of a planned 1.5 s or more, twice running, brings the line about air', () => {
+  const square = { kind: 'plan', row: 'square' }
+  assert.equal(cues(square, [at([3000, 3000, 1499, 3000]), at([3000, 3000, 1400, 3000])]), 'air')
+  assert.equal(cues(square, [at([1400, 3000, 3000, 3000]), at([3000, 3000, 1400, 3000])]), 'air')
+  assert.equal(cues(square, [at([3000, 3000, 1500, 3000]), at([3000, 3000, 1500, 3000])]), null)
+  assert.equal(cues(square, [at([3000, 3000, 1400, 3000])]), null)
+  assert.equal(cues({ kind: 'plan', row: 'rightWing' }, [at([500, 2400, 700, 2400]), at([500, 2400, 700, 2400])], { size: 'small' }), 'air')
+  assert.equal(cues({ kind: 'plan', row: 'even' }, [at([200, 5000, 0, 5000]), at([200, 5000, 0, 5000])]), null)   // a planned 0.5 s
+  // The plan of the kite's own slot, when every kite has another.
+  const plans = ['even', 'square', 'square', 'even', 'square', 'even']
+  assert.equal(cues({ kind: 'wind', plans }, [even, at([3000, 3000, 1000, 3000]), at([3000, 3000, 1000, 3000])]), 'air')
+  assert.equal(cues({ kind: 'wind', plans }, [at([500, 5000, 200, 5000]), at([3000, 3000, 1000, 3000])]), null)
+})
+test('S9: the slow kite has a top of 15 s, and says to let go there', () => {
+  const slow = { kind: 'rule', row: 'slow' }
+  const judged = (parts, rules) => judgeRound(slow, [kite(...parts)], {}, rules).kites[0]
+  assert.equal(judged([1000, 6500, 1000, 6500]).success, true)    // 15.0 s
+  assert.equal(judged([1000, 6500, 1000, 6501]).success, false)
+  assert.equal(judged([1000, 6500, 1000, 6501], 'windward-1').success, true)
+  const round = createRound({ spec: slow })
+  round.begin(0); round.press('in', 1000); round.release('in', 8000); round.press('out', 9000)
+  assert.equal(round.view(15000).cue, null)
+  assert.equal(round.view(15001).cue, 'letGo')
+  const other = createRound({ spec: { kind: 'rule', row: 'even' } })
+  other.begin(0); other.press('in', 1000); other.release('in', 8000); other.press('out', 9000)
+  assert.equal(other.view(16000).cue, null)
+})
+test('an old record names no rules, or the old ones, and still earns what it earned', () => {
+  const round = createRound({ spec: { kind: 'rule', row: 'slow' } })
+  flyAll(round, Array(6).fill(at([1000, 7000, 1000, 8000])))
+  const now = round.result()
+  assert.deepEqual([now.rules, now.earned], ['windward-2', false])
+  const { rules: _, ...old } = now
+  assert.equal(replayRound(old).earned, true)
+  assert.equal(replayRound({ ...old, rules: 'windward-1' }).earned, true)
+  assert.equal(replayRound(now).earned, false)
+})
+test('S3: while resting nothing may start, own rounds included', () => {
+  const day = createDay({ dizzy: true, resting: true })
+  assert.equal(day.blocks({ kind: 'own' }), 'resting')
+  assert.throws(() => createRound({ spec: { kind: 'own' }, load: day }))
+  assert.equal(createDay({ dizzy: true }).blocks({ kind: 'own' }), null)
+})
+
+const plan = { kind: 'plan', row: 'even' }
+test('F3: a run is counted, the kites in it once', () => {
+  const day = createDay()
+  const round = createRound({ spec: plan, load: day })
+  assert.deepEqual([round.begun, round.view(0).begun], [false, false])
+  round.run(0)
+  assert.equal(round.begun, true)                        // F4
+  assert.deepEqual(round.time(2000), { total: 2000, outside: 0, pending: 2000 })
+  // The rest began when the breath was out, at 3 s. The engine hears of it at 3.8 s.
+  assert.equal(round.time(3800).pending, 3800)
+  round.begin(3000); round.press('in', 3500)
+  assert.deepEqual(round.time(4000), { total: 4000, outside: 3000, pending: 0 })
+  round.release('in', 8500); round.press('out', 9000); round.release('out', 14000); round.letGo('flown', 14000)
+  assert.deepEqual(round.time(15000), { total: 15000, outside: 3000, pending: 1000 })
+  round.runEnd(18000)                                    // put away after 4 s of rest
+  assert.deepEqual([round.time(99000), day.patternedMs, round.result().patternedMs], [{ total: 18000, outside: 7000, pending: 0 }, 18000, 18000])
+  assert.equal(round.view(20000).used, 1)
+  assert.deepEqual(round.result().kites.map((k) => k.success), [true])
+})
+test('F3: breathing out and never making a kite ends at 180 s, and at the day’s 720', () => {
+  const breathe = (day) => {
+    const round = createRound({ spec: plan, load: day })
+    let t = 0
+    while (!round.over && t < 900000) { round.run(t); round.advance(t + 5000); round.runEnd(t + 9000); t += 11000; round.advance(t) }
+    return round
+  }
+  const day = createDay()
+  const a = breathe(day)
+  assert.deepEqual([a.view(1e6).endedBy, a.kites.length, day.patternedMs], ['cap', 0, 180000])
+  const late = createDay({ patternedMs: 700000 })
+  const b = breathe(late)
+  assert.deepEqual([b.view(1e6).endedBy, late.patternedMs], ['time', 720000])
+  const own = createDay()
+  const c = createRound({ spec: { kind: 'own' }, load: own })
+  c.run(0); c.runEnd(9000)
+  assert.deepEqual([c.begun, own.patternedMs, c.time(9000).total], [true, 0, 0])
+})
+test('F3: a kite open when the day runs out is let close first; the way in was part of the day', () => {
+  const day = createDay({ patternedMs: 715000 })
+  const round = createRound({ spec: plan, load: day })
+  round.run(0)
+  round.begin(3000)
+  round.press('in', 3500); round.release('in', 8500); round.press('out', 9000); round.release('out', 14000)
+  round.advance(15000)
+  assert.deepEqual([round.over, round.view(15000).endedBy, round.kites[0].success, day.patternedMs], [true, 'time', true, 729000])
+})
+test('F3: a hidden kite ends the run, so choosing a call is not breathing time', () => {
+  const round = createRound({ spec: { kind: 'hidden', row: 'even' } })
+  round.run(0); round.begin(3000)
+  round.press('in', 3500); round.release('in', 8500); round.press('out', 9000); round.release('out', 14000); round.letGo('flown', 14000)
+  assert.deepEqual(round.time(30000), { total: 14000, outside: 3000, pending: 0 })
+  round.run(20000)                                       // not before it is called
+  round.call(4, 25000); round.run(26000)
+  assert.equal(round.time(27000).total, 15000)
+})
+test('F3: the second of two rounds has its own 180 s, runs included', () => {
+  const round = createRound({ spec: cell({ rest: 500, in: 4000, pause: 500, out: 6000 }, 'flight', { rounds: 2 }) })
+  round.run(0); round.advance(100000); round.runEnd(100000)
+  flyAll(round, Array(12).fill(at([500, 4000, 500, 6000])), 100000)
+  assert.deepEqual([round.result().endedBy, round.result().patternedMs], ['flown', 232000])
+  const again = createRound({ spec: plan, kites: [], outsideMs: 170000 })
+  again.run(0); again.advance(20000)
+  assert.deepEqual([again.view(20000).endedBy, again.time(20000).total], ['cap', 180000])
+})
+test('F4: a begin with no run is begun when it is accepted', () => {
+  const round = createRound({ spec: plan })
+  round.press('in', 100); round.release('in', 900)
+  assert.equal(round.begun, false)
+  round.begin(1000)
+  assert.equal(round.begun, true)
 })

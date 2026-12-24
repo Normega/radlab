@@ -70,7 +70,7 @@ export function createSky({ wind: dayWind, still, rounds = [], backdrop = true, 
       if (pull.on) { pull.x = Math.max(-1, Math.min(1, (x - box.w / 2) / (box.w / 2))); pull.y = Math.max(-1, Math.min(1, (y - box.h * 0.4) / (box.h * 0.4))) }
     },
     nudge(dx) { if (steer) { pull.on = dx !== 0; pull.x = Math.max(-1, Math.min(1, pull.x + dx * 0.34)) } },
-    draw(ctx, box, t, { from, fromU } = {}) {
+    draw(ctx, box, t, { from, fromU, quick = false } = {}) {
       const lay = layoutOf(box.w, box.h, wind, peg)
       const dt = Math.min(0.1, Math.max(0, t - last)); last = t
       if (backdrop) bg(ctx, box, hour, (c, b) => drawHill(c, b, hour))
@@ -101,7 +101,7 @@ export function createSky({ wind: dayWind, still, rounds = [], backdrop = true, 
         drawFlyer(ctx, f, {
           ...place, wind, t: still ? 3 + f.slot : t, amp: still ? 1 : amp, ink, pegTop: backdrop ? 12 : 0,
           from: rising ? { x: from.x * box.w, y: from.y * box.h } : null, fromU: fromU ?? lay.u,
-          rise: rising ? clamp01((t - f.t0) / LAUNCH_S) : 1,
+          rise: rising ? clamp01((t - f.t0) / LAUNCH_S) : 1, quick,
         })
       }
       if (near.length && backdrop) drawPeg(ctx, place.peg.x, place.peg.y)

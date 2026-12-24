@@ -40,7 +40,7 @@ test('an out-breath joins, and each one after it ends a kite and starts the next
   assert.deepEqual(replayRound(got).kites, got.kites)
 })
 
-test('resting for several breaths uses no slot and no time, and an out-breath comes back', () => {
+test('resting for several breaths uses no slot, counts nothing once put away, and an out-breath comes back', () => {
   const flow = createFlow(createRound({ spec: EVEN, size: 'small' }))
   const p = player(flow)
   p.do([...runIn(1000), ...breath(3000, 500, 3000, 500, 3000)])
@@ -52,7 +52,8 @@ test('resting for several breaths uses no slot and no time, and an out-breath co
   p.do([...runIn(60000), ...breath(62000, 500, 3000, 500, 3000)]); p.go(70000)
   const got = flow.result()
   assert.deepEqual(got.kites.map(four), [[500, 3000, 500, 3000], [500, 3000, 500, 3000]])
-  assert.equal(got.patternedMs, 14000)
+  // two kites, two run-ins, one 4 s wait before it was put away, and 1 s of the next
+  assert.equal(flow.time(70000).total, 14000 + 4000 + 4000 + 1000)
 })
 
 test('an in-breath with no out-breath before it asks for one, and costs nothing', () => {

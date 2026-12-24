@@ -43,15 +43,15 @@ export function createTouches(flow) {
       flow.advance(t)
       if (where === 'bottom') {
         if (flow.mode === 'kite' && outFrom !== null) { flow.release('out', t); outFrom = null; return }
-        if (flow.mode === 'kite') flow.letGo('missed', t)
+        if (flow.mode === 'kite') flow.miss(t)
         flow.joinAt(t)
       } else if (flow.inPending) {
         inMs = t - inFrom
         flow.release('in', t)
       } else if (flow.mode === 'kite' && outFrom !== null && t - outFrom > 1.6 * inMs) {
-        flow.letGo('missed', t)                        // a whole turn went by unmarked
+        flow.miss(t)                                   // a whole turn went by unmarked
         outFrom = null
-      }
+      } else if (flow.mode === 'away') flow.lone(t)
     },
     up(where, t) {
       flow.advance(t)

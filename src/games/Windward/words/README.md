@@ -89,9 +89,8 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `safe.3` | body | sign · kw |  | if you feel short of air or uneasy, stop and breathe normally. |
 | `safe.exits` | body | sign |  | two buttons stay on screen: stop, and dizzy or short of air. |
 | `safe.sound` | label | sign |  | paper, a breeze and bells. sound is your choice. |
-| `safe.soundOn` | button | ui |  | sound on |
-| `safe.soundOff` | button | ui |  | sound off |
-| `safe.go` | button | ui |  | i'm sitting down |
+| `safe.goSound` | button | ui |  | go on with sound |
+| `safe.goQuiet` | button | ui |  | go on without sound |
 
 ### how to press: shared
 
@@ -267,6 +266,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `first.2` | body | sign |  | there is no shape to make. each breath draws one kite. |
 | `first.go` | button | ui |  | start |
 | `first.dizzy` | body | sign |  | that is all for today. the rest of the yard is here another day. |
+| `first.close` | body | sign |  | this page can be closed now. the yard is kept as it is. |
 
 ### on screen in every round
 
@@ -409,7 +409,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `card.ranks` | body | sign · d8 |  | each successful round adds one. ranks: novice 1, apprentice 3, adept 10, expert 25, veteran 50, master 100, grandmaster 1,000. |
 | `card.nextRank` | label | sign · d8 | more, rank | 7 more for adept |
 | `row.own.skill` | label | sign · d8 |  | kites flown breathing as you like |
-| `row.own.card` | body | sign |  | no rule. one round of six, at 3 seconds a breath or more, earns it. |
+| `row.own.card` | body | sign |  | no rule. a round with four finished kites, at 3 seconds a breath or more, earns it. |
 | `row.own.free` | body | sign |  | this one uses none of the six rounds in a day. |
 | `row.even.skill` | label | sign · d8 |  | an in-breath and an out-breath the same length |
 | `row.even.card` | body | sign |  | the same means within 0.6 seconds, or a fifth of the longer one if that is more. |
@@ -456,6 +456,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `recap.early` | body | sign | n | the round ended at kite 3. |
 | `recap.own` | body | sign | median | six kites, your own way. a typical breath took 4.9 seconds. |
 | `recap.ownQuick` | body | sign | median | a typical breath took 2.6 seconds. three seconds a breath earns this kite. |
+| `recap.ownFew` | body | sign | n | 3 kites were finished. four finished kites earn this one. |
 | `recap.typical` | body | sign · kw | rest, in, pause, out | your typical kite: in 4.1 · pause 0.6 · out 4.4 · rest 0.8 s. |
 | `recap.noStamp` | label | sign |  | nothing is earned or counted in this round. |
 | `recap.stamp` | chip | sign | row, n | long tail · earned at kite 5 |
@@ -484,6 +485,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `s1.goOn` | button | ui |  | go on |
 | `s1.finish` | button | ui · d8 |  | finish for today |
 | `s1.guided.1` | caption | km |  | hear that? bells, down from the fence line. |
+| `s1.guided.1quiet` | caption | km |  | see that figure up at the fence? there are bells on that line. |
 | `s1.guided.2` | caption | km |  | the pencil outline is a plan. the bead walks its four sides. |
 | `s1.guided.3` | caption | km |  | lay your kite over it. this round earns nothing. |
 | `s1.guided.title` | title | sign |  | one round with a plan |
@@ -492,6 +494,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `s1.last.title` | title | sign |  | one kite on your own |
 | `s1.close.1` | caption | km | kites | 25 kites went up from this yard today. |
 | `s1.close.2` | caption | km |  | they're on the line now. paper keeps overnight. |
+| `s1.close.kept` | body | sign |  | your kites are kept in this browser only. a phone can clear them. |
 | `s1.close.3` | caption | km |  | that figure up at the fence rings the bells. |
 | `s1.close.done` | button | ui |  | done for today |
 | `s1.close.home` | button | ui |  | stay on the hill |
@@ -582,6 +585,8 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `cap.minutes` | body | sign |  | that is 12 minutes of plan breathing today, the most in one day. the round ends here. |
 | `blocked.six` | body | sign |  | today's six rounds are flown. your own kite is open. it adds to no count. |
 | `blocked.minutes` | body | sign |  | today's 12 minutes of plan breathing are used. your own kite is open. |
+| `blocked.unguarded` | body | sign |  | this browser is not letting windward keep anything, so only your own kite is open. |
+| `blocked.unguarded.help` | body | sign |  | a private window, or a device with no room left, is often the cause. |
 | `blocked.resting` | body | sign | minutes | you pressed “dizzy or short of air”. nothing flies for 7 more min. |
 | `blocked.dizzy` | body | sign |  | you pressed “dizzy or short of air” today. plans and rules open tomorrow. |
 | `blocked.ended` | body | sign |  | the ending closed today's rounds. your own kite and your flights are open. |
@@ -591,18 +596,19 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `blocked.quickerOff` | body | sign |  | quicker breaths are switched off since a dizzy press. your profile holds the switch. |
 | `blocked.flights` | body | sign |  | today's two flights are flown, and the six rounds as well. |
 | `blocked.twoRounds` | body | sign |  | two rounds do not fit in what is left of today. one round does. |
-| `blocked.dailyBegun` | body | sign |  | today's round was begun once, and once is all. a new one is chalked at 4 in the morning. |
+| `blocked.dailyBegun` | body | sign | hour | today's round was begun once, and once is all. a new one is chalked at 4 in the morning. |
 | `blocked.dailyClosed` | body | sign |  | today's wind opens when level 2's four knotted kites are earned. |
 | `blocked.half` | body | sign |  | the other half of the nine would pass today's six. it waits for another day. |
 | `blocked.level` | body | sign | level, rows | level 2 opens when these are earned: tall top, square sail. |
 | `blocked.row` | body | sign | row, rows | changing wind opens when these are earned: long tail, square sail. |
 | `blocked.break` | label | sign | seconds | begin opens in 14 s |
-| `blocked.tomorrow` | label | sign |  | the day turns at 4 in the morning. |
+| `blocked.tomorrow` | label | sign | hour | the day turns at 7 in the morning. |
 
 ### leaving and returning
 
 | id | place | by | data | text |
 |---|---|---|---|---|
+| `away.clock` | body | sign |  | this device's clock has changed. what was flown under the old time counts as today's. |
 | `away.elsewhere` | body | sign |  | windward is flying in another tab. this one goes on when that round is over. |
 | `away.back` | body | sign |  | you were away, so that kite was let go and left out. |
 | `away.late` | body | sign | n | that round closed while you were away. its 3 kites are kept. |
@@ -615,6 +621,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `l1.close.1` | caption | km | row | square sail makes six knotted kites off this bench. |
 | `l1.close.2` | caption | km |  | here's a spool, wound for your size. it's yours. |
 | `l1.close.3` | caption | km |  | see the fence line? the bells you heard start there. |
+| `l1.close.3quiet` | caption | km |  | see the fence line? the bells hang there. a plan comes with them. |
 | `offer.open` | caption | sign · d8 | level | level 3 is open. stay here, or go on? |
 | `offer.go` | button | ui · d8 | level | open level 3 |
 | `offer.stay` | button | ui · d8 | level | stay in level 2 |
@@ -670,7 +677,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `wind.plans` | body | sign | plans | today: square sail, left wing, even, left wing, long tail and tall top. |
 | `wind.once` | label | sign |  | begun once a day. it uses one of the six. |
 | `wind.fc` | caption | fc | seed (5) | i chalked today up at four. i'd guessed square sail first. |
-| `wind.flown` | label | sign |  | flown for today. the next is chalked at 4 in the morning. |
+| `wind.flown` | label | sign | hour | flown for today. the next is chalked at 4 in the morning. |
 | `wind.heart.title` | title | sign |  | by heart of the day |
 | `wind.heart.card` | body | sign | row | today: long tail. the bead goes round once, then six kites without it. |
 | `wind.kite` | chip | sign | n, row | kite 2: left wing |
@@ -699,6 +706,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `nine.numbers` | label | sign · kw | plan | in 3.2 · pause 0.5 · out 4.8 · rest 0.5 |
 | `nine.place` | chip | sign | n | 4 of 9 |
 | `nine.quicker.numbers` | body | sign | plan, own | this one takes 5.0 seconds a breath. your own took 7.6. |
+| `nine.slower.numbers` | body | sign | plan, own | this one takes 9.5 seconds a breath. your own took 7.6. |
 | `nine.quicker.1` | body | sign · d8 |  | this one is a little quicker than your own breath. |
 | `nine.quicker.2` | body | sign · d8 |  | keep the breaths small. |
 | `nine.quicker.cue` | cue | sign · d8 |  | small breaths. it's the timing. |
@@ -732,6 +740,8 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 |---|---|---|---|---|
 | `pick.1` | body | sign · d8 |  | these are your own ratings. |
 | `pick.calm` | body | sign · d8 |  | which would you call your calm breath? any of them, or none. |
+| `pick.shape` | title | sign |  | first, the shape |
+| `pick.pace` | title | sign | shape | long tail: now the pace |
 | `pick.lively` | body | sign |  | and which your lively breath? any of them, or none. |
 | `pick.chance` | body | sign |  | one round each. a small difference may be chance. |
 | `pick.3` | body | sign · d8 |  | it may be a different one on another day. |
@@ -862,9 +872,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `relay.meet.3` | caption | op · plan |  | that's somebody else's day coming through. let it pass. |
 | `relay.begin` | button | ui |  | begin |
 | `relay.card4` | body | sign |  | six kites behind the sheet, as in level 3, while a voice talks. the plan is the only thing to follow. |
-| `relay.voice.choose` | caption | op |  | two voices on this set. pick the one you'd sooner listen to. |
-| `relay.voice.hear1` | button | ui |  | hear voice one |
-| `relay.voice.hear2` | button | ui |  | hear voice two |
+| `relay.voice.choose` | caption | op |  | two voices on this set. press one to hear it, and keep whichever. |
 | `relay.voice.one` | button | ui |  | voice one |
 | `relay.voice.two` | button | ui |  | voice two |
 | `relay.voice.note` | label | sign |  | the voice is changed in your profile, any time. |
@@ -1040,6 +1048,8 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `app.wait` | label | sign |  | one moment. |
 | `app.broken` | body | sign |  | this page did not load. your kites are still on this device. |
 | `app.reload` | button | ui |  | load the page |
+| `save.low` | body | sign |  | this device has little room left. everything so far is saved. “copy my records” in your profile keeps a copy. |
+| `save.lost` | body | sign |  | on an earlier visit some kites could not be saved. what was saved is here. |
 | `save.full` | body | sign |  | this browser's storage is full. new kites last until the page closes. |
 | `save.blocked` | body | sign |  | this browser is not saving. your kites last until the page closes. |
 | `save.conflict` | body | sign |  | two records had the same label. the one already here was kept, the other left out. your profile has “copy my records”. |

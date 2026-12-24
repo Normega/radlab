@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { fileURLToPath } from 'node:url'
 import puppeteer from 'puppeteer-core'
 import { fact as make } from '../career/facts.js'
 import { flyCareer } from '../core/breather.js'
@@ -14,7 +15,8 @@ const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application
 const HERE = 'http://localhost:5406/index.js'
 const server = createServer(async (req, res) => {
   const name = /^\/(\w+\.js)$/.exec(req.url)?.[1]
-  const text = name && await readFile(new URL(name, import.meta.url)).catch(() => null)
+  const from = name === 'fflate.js' ? fileURLToPath(import.meta.resolve('fflate/browser')) : name && new URL(name, import.meta.url)
+  const text = (from && await readFile(from, 'utf8').catch(() => null))?.replace("from 'fflate'", "from './fflate.js'")
   res.writeHead(text ? 200 : 404, { 'Content-Type': 'text/javascript' }).end(text || '')
 })
 await new Promise((ready, fail) => server.once('error', fail).listen(5406, 'localhost', ready))
@@ -55,30 +57,42 @@ try {
   await until(one, 0)
   console.log('ok  clear empties the other tab')
 
-  // Whole rounds of real facts, with and without the log of every press.
+  // Whole rounds of real facts, until one cannot be saved. The page opens again every 400,
+  // as it would day by day, and that is when older ones are packed.
   const choose = () => ({ spec: { kind: 'plan', row: 'even' }, size: 'full', control: 'two' })
-  const flown = flyCareer(7, { loads: 6, choose }).filter((r) => r.log)
-  for (const logs of [true, false]) {
-    const rounds = flown.map((r) => [
-      { type: 'begun', round: '0'.repeat(36), key: '2.even', spec: r.spec, size: r.size, control: r.control },
-      ...r.kites.map((kite, slot) => { const { type, kite: k } = make.kite({}, { kite }); return { type, round: '0'.repeat(36), slot, kite: k } }),
-      { type: 'ended', round: '0'.repeat(36), how: 'flown', ...(logs && { log: r.log }) },
-    ])
-    const full = await back.evaluate((rounds) => {
-      store.clear()
-      let saved = 0
-      while (rounds[saved % rounds.length].every((f) => store.add(fact(f)).ok)) saved++
-      const kept = store.facts().length - store.status().unsaved
-      const last = performance.now()
-      store.retry(); store.facts()
-      const slowest = performance.now() - last
-      const t = performance.now()
-      const again = w.createStore()
-      return { saved, kept, slowest, opened: performance.now() - t, status: store.status(), reopened: again.facts().length }
-    }, rounds)
-    assert.deepEqual([full.status.safe, full.status.why, full.status.unsaved, full.reopened], [false, 'full', 1, full.kept])
-    console.log(`ok  full, logs ${logs ? 'kept' : 'left out'}: ${full.saved} whole rounds (${full.kept} facts) fit, the next is in memory and flagged. With all of them there, on this computer: one save ${full.slowest.toFixed(0)} ms, opening ${full.opened.toFixed(0)} ms`)
-  }
+  const rounds = flyCareer(7, { loads: 12, choose }).filter((r) => r.log).map((r) => [
+    { type: 'begun', key: '2.even', spec: r.spec, size: r.size, control: r.control },
+    ...r.kites.map((kite, slot) => { const { type, kite: k } = make.kite({}, { kite }); return { type, slot, kite: k } }),
+    { type: 'ended', how: 'flown' },
+    { type: 'rating', line: 'calm', when: 'after', value: 61 },
+  ])
+  const full = await back.evaluate(async (rounds) => {
+    let s = store
+    let saved = 0
+    let low = null
+    let at = Date.now()
+    for (;;) {
+      const round = w.newId()
+      const ok = rounds[saved % rounds.length].every((f) => s.add(fact({ ...f, round, at: at += 11000 })).ok)
+      if (low === null && s.status().why) low = saved
+      if (!ok) break
+      saved++
+      if (saved % 400 === 0) { s.close(); s = w.createStore() }
+    }
+    const slow = (work) => { const t = performance.now(); const got = work(); return [Math.round(performance.now() - t), got] }
+    const dizzy = s.add(fact({ type: 'dizzy', at: at += 1000 })).ok
+    const seen = s.status()
+    const [opening, again] = slow(() => w.createStore())
+    const [one] = slow(() => { again.add(fact({ type: 'dizzy', at: at += 1000 })); again.facts() })
+    const [shown] = slow(() => window.dispatchEvent(new Event('pageshow')))
+    return { saved, low, seen, dizzy, opening, one, shown, facts: again.facts().length, inMemory: s.facts().length, status: again.status(),
+      kept: again.facts().some((f) => f.type === 'dizzy') }
+  }, rounds)
+  assert.deepEqual([full.seen.why, full.seen.safe, full.dizzy, full.kept, full.status.why, full.status.unguarded], ['full', false, true, true, 'lost', false])
+  assert.equal(full.facts, full.inMemory - full.seen.unsaved)                // the first store hears the last press too
+  assert.ok(full.low >= 5000, `${full.low} rounds before the first warning`)
+  console.log(`ok  full: ${full.low} rounds before the first warning, ${full.saved} before one was not whole (${full.facts} facts). A dizzy press was still saved, and the next visit says what was lost.`)
+  console.log(`    With all of them there, on this computer: opening ${full.opening} ms, one save ${full.one} ms, coming back to the page ${full.shown} ms`)
   await back.evaluate(() => store.clear())
 
   const window2 = await browser.createBrowserContext()

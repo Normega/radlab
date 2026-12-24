@@ -28,7 +28,7 @@ export function openDay(now = () => new Date(), store = globalThis.localStorage)
     get patternedMs() { return day.patternedMs },
     get rounds() { return day.rounds },
     get date() { return today },
-    // The 20 s of normal breathing after a planned round, kept over a reload.
+    // The 20 s of normal breathing after a round, kept over a reload.
     restLeft: (ms) => Math.min(RULES.BREAK_S * 1000, Math.max(0, day.restUntil - ms)),
     save(change) { day = { ...day, ...change }; write(store, KEY, JSON.stringify(day)) },
     markDizzy() { dizzy = true; write(store, DIZZY_KEY, today) },

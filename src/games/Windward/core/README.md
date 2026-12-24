@@ -13,6 +13,8 @@ round.begin(t); round.press(pad, t); round.release(pad, t, { how })   // pad: 'i
 round.note(what, t, { pad })                      // kept in the log, changes nothing
 round.letGo(why, t)                               // stop button, hidden page: the kite goes, the round waits
 round.setSize('medium', t); round.end('dizzy', t) // or end('stop', t)
+round.run(t); round.runEnd(t)                     // breathing that is not a kite yet: the way in, a rest put away
+round.time(t)                                     // patterned ms: { total, outside, pending }
 round.call(value, t)                              // hidden kinds: 1 to 6, after each kite
 round.answer(slot, right, t, { choice })          // listening rounds, at the end. slot, or 'round' for a story
 round.advance(t)                                  // each frame while round.kiteOpen
@@ -40,7 +42,7 @@ round.result()                                    // when it is over. Plain data
 
 `view(t)` gives `state` (wait, kite, call, ask, over), `phase`, `parts` so far, `bead`, `cue`, `last` kite, `used` of six
 slots, `marks`, `earned`, `cannotEarn`, `endedBy`, and `beginIs`: what begin would do now (begin, over, null). Cues are names (`breatheOut`, `breatheIn`, `letGo`,
-`beginFirst`, `slower`, `kiteLetGo`); the words belong to the page.
+`beginFirst`, `slowDown`, `slower`, `air`, `kiteLetGo`); the words belong to the page.
 
 Also in the view: `slot`, `row` and `plan` of the kite in hand or next; `show` (`{ kite, ghost }`: what may be drawn);
 `watch` (from memory: run the bead through the plan whenever this changes); `toCall`, `toAnswer`; `slots`, one of `yes`,
@@ -71,6 +73,12 @@ A kite is `{ begin, end, rest, in, pause, out, ended, scored, flags, success, fa
   the last call, and for the answers. After dizzy neither is asked for, and after a cap no answer is.
 - `createDay({ patternedMs, dizzy })` is the game's allowance: one local day's. The kite that uses up its 12 minutes is
   flown and scored, and the round ends (`time`). `createLoad` is the controls test's, and cuts the kite.
-- `createRound({ kites })` goes on with a round cut off by a closed page.
+- `createRound({ kites, outsideMs })` goes on with a round cut off by a closed page.
+- Patterned time is the run and the kites in it, never twice. A `begin` with no run counts its kite alone. A run uses no slot;
+  with no kite open the limits end the round at their exact time. `round.begun` is true from the first run or kite.
+- `createDay({ resting: true })` refuses every round, own rounds too: the ten minutes after a dizzy press.
+- `slowDown`: two whole breaths in a row under 3 s, in any round. `air`: two kites whose pause or rest is under half of a planned
+  1.5 s or more. A slow kite over 15 s does not count, and `letGo` shows as it passes.
+- A result names its `rules`. One that names none is read by the first ones, `windward-1`.
 - `endedBy`: `flown`, `stop`, `dizzy`, `cap` (180 s), `time`, `quick` (three cells in a row under 3.5 s).
 - Days, caps across rounds, what is earned over a career: `../career`.

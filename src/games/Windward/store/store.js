@@ -6,6 +6,10 @@
 import { deviceAdapter } from './device.js'
 import { freeze, inOrder, problemIn, sameFact, unwrap, wrap } from './record.js'
 
+// What the daily limits are worked out from. When the device is full these may use the
+// room held back: 'always' down to the last of it, 'while' only the first half.
+const VITAL = { dizzy: 'always', begun: 'always', ended: 'always', time: 'always', clock: 'always', kite: 'while', size: 'while' }
+
 const FILE = { app: 'windward', kind: 'kites', v: 1 }
 
 // crypto.randomUUID is missing on a phone that opens the dev server over plain http.
@@ -20,17 +24,27 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
   let adapter = first ?? deviceAdapter({ newId: makeId })
   const listeners = new Set()
   const held = new Map()        // id -> { fact, d, n, raw, saved }
-  let unreadable = new Map()    // id -> { raw, why }
+  const loose = new Set()       // ids in held that are not saved
+  let unreadable = new Map()    // id -> { raw, why, count }
   let refused = 0
   let conflicts = 0
   let missing = 0
   let why = null
   let epoch = null
+  let top = 0                   // the last place given to a fact of this device
+  let lost = 0                  // facts that another visit, or another tab, says it could not save
+  const me = makeId()           // this visit, for its own note about that
+  let seenAt = {}               // id of an unreadable record -> when this device first met it
   let list = null
   let state = null
   let unwatch = () => {}
 
-  const unsaved = () => [...held.values()].filter((e) => !e.saved)
+  const put = (id, entry) => {
+    held.set(id, entry)
+    if (entry.saved) loose.delete(id); else loose.add(id)
+    if (entry.d === adapter.device()) top = Math.max(top, entry.n)
+  }
+  const empty = () => { held.clear(); loose.clear(); unreadable = new Map(); refused = conflicts = missing = 0; top = 0 }
 
   function changed() {
     list = null
@@ -40,22 +54,22 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
   }
 
   // Take in one record found in the adapter. True if it was news.
-  function takeIn(id, raw) {
+  function takeIn(id, raw, known) {
     const mine = held.get(id)
-    if (mine?.raw === raw) { const news = !mine.saved; mine.saved = true; return news }
-    const found = unwrap(raw, reading)
+    if (mine?.raw === raw) { const news = !mine.saved; put(id, { ...mine, saved: true }); return news }
+    const found = unwrap(raw, reading, known)
     if (!found.fact || found.fact.id !== id) {
       if (unreadable.get(id)?.raw === raw) return false
-      unreadable.set(id, { raw, why: found.why ?? 'damaged' })
+      unreadable.set(id, { raw, why: found.why ?? 'damaged', count: found.count ?? 1 })
       return true
     }
     unreadable.delete(id)
     if (mine) {
-      if (sameFact(mine.fact, found.fact)) held.set(id, { ...found, fact: mine.fact, saved: true })
+      if (sameFact(mine.fact, found.fact)) put(id, { ...found, fact: mine.fact, saved: true })
       else if (!mine.clash) { mine.clash = true; conflicts++ }
       return true
     }
-    held.set(id, { ...found, saved: true })
+    put(id, { ...found, saved: true })
     return true
   }
 
@@ -63,29 +77,41 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
   function look() {
     let news = false
     const latest = adapter.epoch()
-    if (latest !== epoch) { held.clear(); unreadable = new Map(); missing = 0; epoch = latest; news = true }
+    if (latest !== epoch) { empty(); epoch = latest; news = true }
     const records = adapter.read()
-    for (const { id, raw } of records) news = takeIn(id, raw) || news
+    for (const { id, raw, r } of records) news = takeIn(id, raw, r) || news
     // Gone, and nobody pressed clear: the browser's own settings, most likely. Writing
     // them back would undo what the person asked the browser for, so only say so.
     const there = new Set(records.map((r) => r.id))
-    const gone = [...held].filter(([id, e]) => e.saved && !there.has(id)).length
+    const gone = [...held].filter(([id, e]) => e.saved && !there.has(id) && !adapter.isSafe?.(id)).length
     if (gone !== missing) { missing = gone; news = true }
+    if (news) noteUnread()
+    const others = lostElsewhere()
+    if (others !== lost) { lost = others; news = true }
     return news
+  }
+
+  // A record that cannot be read has no date of its own, and career/ needs one: what might
+  // have been a dizzy press closes the day it was met, not every day.
+  function noteUnread() {
+    const was = adapter.note('unread') ?? {}
+    seenAt = Object.fromEntries([...unreadable.keys()].map((id) => [id, was[id] ?? seenAt[id] ?? now()]))
+    if (!sameFact(was, seenAt)) adapter.setNote('unread', unreadable.size ? seenAt : null)
   }
 
   function write(entry, how) {
     const { id } = entry.fact
-    let failed = adapter.write(id, entry.raw, how)
+    const terms = { ...how, vital: VITAL[entry.fact.type] }
+    let failed = adapter.write(id, entry.raw, terms)
     if (failed?.held !== undefined) {
       takeIn(id, failed.held)
       if (held.get(id).saved) return null                      // another tab saved the same fact
       if (unreadable.get(id)?.why === 'damaged') {
-        failed = adapter.setAside(id) ?? adapter.write(id, entry.raw, how)
-        if (!failed) unreadable.delete(id)
+        failed = adapter.setAside(id) ?? adapter.write(id, entry.raw, terms)
+        if (!failed) { unreadable.delete(id); noteUnread() }
       } else return { why: 'conflict' }
     }
-    if (!failed) entry.saved = true
+    if (!failed) put(id, { ...entry, saved: true })
     return failed
   }
 
@@ -93,19 +119,27 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
   // an account adapter can send what the device has no room for.
   function saveRest(how) {
     why = null
-    for (const entry of unsaved().sort(inOrder)) {
+    for (const entry of [...loose].map((id) => held.get(id)).sort(inOrder)) {
       why = write(entry, how)?.why ?? why
     }
     if (!held.size) why = adapter.check()
+    noteLost()
   }
 
-  const nextPlace = () => [...held.values()].reduce((top, e) => (e.d === adapter.device() ? Math.max(top, e.n) : top), 0) + 1
+  // Facts only in memory are gone at the next visit, so leave word of how many. It is
+  // written at once, because a page that dies gives no warning.
+  // Each visit has its own note, and takes it back if it can save them after all.
+  function noteLost() {
+    const n = loose.size || null
+    if (adapter.note(`lost/${me}`) !== n) adapter.setNote(`lost/${me}`, n)
+  }
+  const lostElsewhere = () => [...adapter.notes('lost/')].reduce((n, [who, k]) => (who === me ? n : n + (Number(k) || 0)), 0)
 
   // Puts a sound record in memory, and says what became of it.
   function hold(found) {
     const before = held.get(found.fact.id)
     if (before) return sameFact(before.fact, found.fact) ? 'already' : 'conflict'
-    held.set(found.fact.id, { ...found, saved: false })
+    put(found.fact.id, { ...found, saved: false })
     return 'added'
   }
 
@@ -113,22 +147,34 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
     unwatch()
     adapter = next
     epoch = adapter.epoch()
+    adapter.tidy()
     look()
     why = adapter.check()
     unwatch = adapter.watch({
       record(id, raw) {
         if (!takeIn(id, raw)) return
-        if (!unsaved().length) why = null
+        noteUnread()
+        saveRest()                                       // there may be room again
         changed()
       },
       look() { if (look()) changed() },
       changed,
     })
   }
-  start(adapter)
-
   // The best clock there is. Give this to career/, and stamp new facts with it.
   const now = () => adapter.now?.() ?? clock()
+  start(adapter)
+
+  function status() {
+    if (state) return state
+    const count = (w) => [...unreadable.values()].reduce((n, u) => (u.why === w ? n + u.count : n), 0)
+    const worst = why ?? (lost ? 'lost' : adapter.low() ? 'low' : null)
+    return (state = Object.freeze({
+      safe: !loose.size && !worst && !refused && !conflicts && !missing,
+      place: adapter.place, why: worst, unsaved: loose.size, waiting: adapter.waiting?.() ?? 0, lost, unguarded: adapter.spent(),
+      damaged: count('damaged'), newer: count('newer'), refused, conflicts, missing,
+    }))
+  }
 
   return {
     now,
@@ -149,7 +195,7 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
       }
       if (adapter.epoch() !== epoch) look()
       const d = adapter.device()
-      const n = nextPlace()
+      const n = top + 1
       const copy = JSON.parse(JSON.stringify(fact))
       const became = hold({ fact: freeze(copy), d, n, raw: wrap(copy, d, n) })
       if (became === 'conflict') { conflicts++; changed(); return { ok: false, why: 'conflict' } }
@@ -159,27 +205,45 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
       return { ok: saved, why: saved ? null : why, ...(became === 'already' && { already: true }) }
     },
 
-    // Try again to save what is still only in memory.
-    retry() { saveRest(); changed(); return unsaved().length === 0 },
+    // The player has read what status() said and pressed close: try again to save what is
+    // only in memory, and stop telling of an earlier visit. True if all is well now.
+    retry() {
+      for (const who of adapter.notes('lost/').keys()) if (who !== me) adapter.setNote(`lost/${who}`, null)
+      lost = 0
+      saveRest()
+      changed()
+      return status().safe
+    },
+
+    // One small note outside the facts, written over each time: the kite in the air, so
+    // that a page that dies mid-kite can still count it (career's factsFromAir). null takes
+    // it away. Read it only in the tab that may fly, or another tab's kite would look lost.
+    air: () => adapter.note('air'),
+    setAir: (value) => adapter.setNote('air', value) === null,
+
+    // The records facts() leaves out: [{ id, why, count, fact, seenAt }]. fact is what could
+    // still be made out, unchecked, or null. count is more than 1 for a whole block. seenAt:
+    // when this device first met it. For derive(facts, { unread }).
+    unread: () => [...unreadable].map(([id, { raw, why: reason, count }]) => {
+      let made = null
+      try { made = JSON.parse(raw).f ?? null } catch { /* nothing to make out */ }
+      return { id, why: reason, count, fact: freeze(made), seenAt: seenAt[id] }
+    }),
 
     // What the screens may tell the player. `safe` is the one to watch.
     //   place      'device' or 'account'
-    //   why        null, 'full', 'blocked' or 'conflict'
+    //   why        null, or the worst of these:
+    //              'full', 'blocked', 'conflict'   some facts could not be saved
+    //              'lost'   another visit could not save `lost` facts. If it has closed they are gone
+    //              'low'    all is saved so far, but the device is nearly full
     //   unsaved    facts that will be gone when this page closes
+    //   unguarded  true: not even a dizzy press or a begun round would survive a reload, so
+    //              the daily limits cannot be kept. No planned round should begin
     //   waiting    facts saved here that have not reached the account yet
     //   damaged, newer   records left where they are, but not in facts()
     //   refused, conflicts   facts turned away since the page opened
     //   missing    facts in this page that the browser no longer has
-    status() {
-      if (state) return state
-      const n = unsaved().length
-      const count = (w) => [...unreadable.values()].filter((u) => u.why === w).length
-      return (state = Object.freeze({
-        safe: n === 0 && !why && !refused && !conflicts && !missing,
-        place: adapter.place, why, unsaved: n, waiting: adapter.waiting?.() ?? 0,
-        damaged: count('damaged'), newer: count('newer'), refused, conflicts, missing,
-      }))
-    },
+    status,
 
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
 
@@ -203,15 +267,14 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
       }
       saveRest()
       changed()
-      return { ok: unsaved().length === 0, why, ...report }
+      return { ok: !loose.size, why, ...report }
     },
 
     // Removes everything here, in every tab. Only when the player asks.
     clear() {
       const failed = adapter.clear(makeId())
-      held.clear()
-      unreadable = new Map()
-      refused = conflicts = missing = 0
+      empty()
+      lost = 0
       epoch = adapter.epoch()
       why = failed?.why ?? null
       look()
@@ -224,15 +287,18 @@ export function createStore({ adapter: first, clock = Date.now, reading, makeId 
     // the caller to clear once the new one has them. Without it, facts that were never
     // saved are left behind, so check status() first.
     switchTo(next, { bring = false } = {}) {
-      const taken = bring ? [...held.values()].sort(inOrder) : []
-      held.clear()
-      unreadable = new Map()
-      refused = conflicts = missing = 0
+      // Only what is still here. Another tab may have moved these kites into someone's
+      // account already, and this page would still be showing them.
+      const there = new Set(bring ? adapter.read().map((r) => r.id) : [])
+      const taken = bring ? [...held.values()].filter((e) => !e.saved || there.has(e.fact.id)).sort(inOrder) : []
+      if (bring) adapter.setNote(`lost/${me}`, null)
+      empty()
+      lost = 0
       start(next)
       for (const entry of taken) if (hold(entry) === 'conflict') conflicts++
       saveRest({ brought: true })
       changed()
-      return { brought: taken.length, unsaved: unsaved().length }
+      return { brought: taken.length, unsaved: loose.size }
     },
 
     close() { unwatch(); listeners.clear() },

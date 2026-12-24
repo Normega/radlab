@@ -28,6 +28,7 @@ Each one is a canvas that fills its parent, so the parent needs a size and `posi
 - **Pass a new array** to `KiteAfter` when a kite is added. A kite already in the array when the part mounts is drawn aloft and does not launch again.
 - **`making`** is true while a kite is open. The sky then moves at about a third of its usual sway.
 - **`from`** is where the live kite sits, as shares of the box. `fromU` is its size in pixels per second of breath, if it differs from the default.
+- **`quick`** (`KiteAfter`) makes the rise ease out only: the kite is half way to its place 0.6 s after it leaves, and still takes 2.8 s in all. Use it when the kite leaves from in front of the sheet the next one is made on.
 - **`hour`** is one of `morning`, `noon`, `overcast`, `dusk`, `night`. The kites are the same at every hour. At night the strings and tail lines are cream.
 - **`peg`** is where the kites tie on, as shares of the box: `{ x, y, side, room }`. `side` is 1 to lean right and -1 to lean left; left out, they lean to the side with more room. `room` is the share of the width they may use on that side when something stands in it. Without a peg the kites tie at 0.3 or 0.7 across and the wind picks the side.
 - **`pegs`** (`HomeSky`) are up to five more points, for the one kite from each earlier round.

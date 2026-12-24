@@ -21,6 +21,8 @@ async function open(browser, { width = 390, height = 844, touch = true } = {}) {
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('request', (r) => { if (!r.url().startsWith(BASE) && !/^(data|blob):/.test(r.url())) away.push(r.url()) })
+  // Someone else saving a file must not reload the page in the middle of a round.
+  await page.evaluateOnNewDocument(() => { window.WebSocket = class extends EventTarget { send() {} close() {} } })
   await page.goto(`${BASE}/dev/windward-lab`)
   await page.waitForSelector('[data-screen]')
   const cdp = await page.createCDPSession()
@@ -35,7 +37,9 @@ async function open(browser, { width = 390, height = 844, touch = true } = {}) {
     down: async (sel, id = 1) => { points.set(id, { ...(typeof sel === 'string' ? await spot(sel) : sel), id }); await send('touchStart') },
     move: async (to, id = 1) => { points.set(id, { ...to, id }); await send('touchMove') },
     up: async (id = 1) => { points.delete(id); await send('touchEnd') },
+    // Waits for the button: a start is not ready until the break is over.
     click: async (text) => {
+      await page.waitForFunction((t) => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === t && !b.disabled), { timeout: 25000 }, text)
       const found = await page.evaluateHandle((t) => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === t && b.getClientRects().length).at(-1), text)
       assert.ok(found.asElement(), `a button that says "${text}"`)
       if (touch) await found.asElement().tap(); else await found.asElement().click()
@@ -273,6 +277,34 @@ const parts = {
     assert.ok(!/start|try another/.test(await ui.said()))
     await ui.click('clear the results'); await ui.page.reload(); await ui.at('closed')
     await ui.shot('closed-360')
+    return [ui, text]
+  },
+  // Only ever breathing out: told how to press, then paused. And a thumb that stays on "in".
+  stuck: async (browser) => {
+    const ui = await open(browser, { width: 360, height: 640 })
+    await choose(ui, 'flow')
+    await ui.click('fly your own kites')
+    const out = async (ms) => { await ui.down('[data-pad="out"]'); await sleep(ms); await ui.up() }
+    for (let n = 0; n < 3; n++) { await out(900); await sleep(900) }
+    assert.match(await ui.said(), /a kite needs both pads/)
+    await ui.shot('stuck-360-how')
+    for (let n = 0; n < 4; n++) { await out(900); await sleep(900) }
+    assert.match(await ui.page.$eval('dialog', (d) => d.innerText), /stopped[\s\S]*a kite needs both pads/)
+    await ui.shot('stuck-360-paused')
+    await ui.click('go on')
+    const hold = (pad, id, type) => ui.page.evaluate((sel, pointerId, name) => document.querySelector(sel).dispatchEvent(new PointerEvent(name, { pointerId, pointerType: 'touch', bubbles: true })), `[data-pad="${pad}"]`, id, type)
+    await hold('out', 60, 'pointerdown'); await sleep(1500); await hold('out', 60, 'pointerup')
+    for (let n = 0; n < 6; n++) {
+      await sleep(400); await hold('in', 61, 'pointerdown'); await sleep(1500)
+      await hold('out', 62, 'pointerdown'); await sleep(1700); await hold('out', 62, 'pointerup')
+      await sleep(150); await hold('in', 61, 'pointerup')
+    }
+    await ui.at('parts')
+    await ui.click('go to the questions'); await sleep(200)
+    await ui.page.evaluate(() => document.querySelectorAll('.is-skip').forEach((l) => l.click()))
+    await ui.click('next'); await ui.click('finish')
+    const text = await ui.text()
+    assert.equal([...text.matchAll(/^ +[1-6] +0\.[4-7] +1\.[4-8] +0\.0 +1\.[6-9]$/gm)].length, 6, text)
     return [ui, text]
   },
   sizes: async (browser) => {

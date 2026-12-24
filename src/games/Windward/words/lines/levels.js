@@ -66,7 +66,7 @@ export default [
 
   // level 1: the skill as the list words it, then the card's own line
   ['row.own.skill', 'label', 'sign', 'kites flown breathing as you like', { src: 'd8' }],
-  ['row.own.card', 'body', 'sign', 'no rule. one round of six, at 3 seconds a breath or more, earns it.'],
+  ['row.own.card', 'body', 'sign', 'no rule. a round with four finished kites, at 3 seconds a breath or more, earns it.'],
   ['row.own.free', 'body', 'sign', 'this one uses none of the six rounds in a day.'],
   ['row.even.skill', 'label', 'sign', 'an in-breath and an out-breath the same length', { src: 'd8' }],
   ['row.even.card', 'body', 'sign', 'the same means within 0.6 seconds, or a fifth of the longer one if that is more.'],
@@ -131,6 +131,7 @@ export default [
   ['l1.close.1', 'caption', 'km', (d) => `${ROW[d.row]} makes six knotted kites off this bench.`, { eg: { row: 'square' } }],
   ['l1.close.2', 'caption', 'km', "here's a spool, wound for your size. it's yours."],
   ['l1.close.3', 'caption', 'km', 'see the fence line? the bells you heard start there.'],
+  ['l1.close.3quiet', 'caption', 'km', 'see the fence line? the bells hang there. a plan comes with them.'],
 
   // --- level 2: the fence line, noon
   ['l2.open.1', 'caption', 'bk', 'your last round: about {seconds} seconds a kite. your own clock.', { eg: { seconds: 9 } }],

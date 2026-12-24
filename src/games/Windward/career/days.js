@@ -44,18 +44,40 @@ export function calendar(day) {
 export const isoOf = (day) => new Date(day * DAY).toISOString().slice(0, 10)
 export const dayOfIso = (iso) => Date.parse(`${iso}T00:00:00Z`) / DAY
 
-// A new day starts only when the date has moved on both here and where the last round was
-// flown, so changing the zone alone never starts one.
-export function createDays() {
-  let last = null                                      // { day, tz } of the last round begun
+// R12 as F1 rules it. A day keeps the zone it was opened in, by the first round or dizzy press in it.
+// A new one opens only when the date has moved on there and here, and four hours after the
+// last planned round closed or dizzy was pressed. So neither a change of zone nor playing on
+// through 04:00 opens one early.
+// held: where another left off, { day, zone, since, guard }.
+export function createDays(held = { day: null, zone: null, since: null, guard: null }) {
+  let { day: last, zone, since, guard } = held
   const dayAt = (at, tz) => {
     const here = dateOf(at, tz)
-    return last && (here <= last.day || dateOf(at, last.tz) <= last.day) ? last.day : here
+    if (last === null) return here
+    const moved = here > last && (tz === zone || dateOf(at, zone) > last)
+    return moved && (guard === null || at - guard >= LIMITS.DAY_GAP_S * 1000) ? here : last
   }
+  const begun = (at, tz) => {
+    const day = dayAt(at, tz)
+    if (day !== last) { last = day; zone = tz; since = at }
+    return day
+  }
+  // planned: anything of a planned round, or a dizzy press. It opens its day too, or the hours
+  // it holds the day for would be held for the day before.
   return {
-    dayAt,
-    begun(at, tz) { const day = dayAt(at, tz); last = { day, tz }; return day },
+    dayAt, begun,
+    planned(at, tz) { const day = begun(at, tz); guard = Math.max(guard ?? at, at); return day },
+    get held() { return { day: last, zone, since, guard } },
   }
+}
+
+// When the day after `day` opens for someone in this zone: { at, hour }. hour is local, on
+// the clock's 24, and rounded up, so that nobody is told an hour too soon.
+export function nextDayAt({ day, zone, guard, now, tz }) {
+  let at = Math.max(Math.ceil(now / QUARTER) * QUARTER, now)
+  for (let n = 0; n < 400 && !(dateOf(at, tz) > day && dateOf(at, zone ?? tz) > day); n++) at += QUARTER
+  if (guard !== null) at = Math.max(at, guard + LIMITS.DAY_GAP_S * 1000)
+  return { at, hour: hourOf(at + 3600000 - 1, tz) }
 }
 
 export const partOfDay = (hour) => (hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening')
