@@ -36,6 +36,16 @@ speaker('l2.open.1')                             // 'bellkeeper': who to draw; n
 - **How to press.** Six groups, one per control id in `controls/index.js` (`begin`, `flow`, `thumb`, `touches`, `belly`) and `taps` for the four-tap control in `controls/marks.js`. `howSteps(control)` gives the number of `how.n` cards. `padWords(control)` returns the object the control's `Pads` take as `words`.
 - **Levels 4 and 5** use the ids RULES_LISTEN.md section 9 suggests, under `relay.`. No teacher line mentions the dial: the rules say it is never suggested by a teacher.
 - **Kites, not rounds.** Two lines count kites and say so: `s1.close.1` takes `{ kites }` = kites flown today; `end.4` takes `{ kites }` = earned kites on the line. Every other count is in rounds (R67).
+- **Safety changes of 23 December (SAFETY_CHANGES.md).**
+  - First notice: `safe.title`, `safe.who`, `safe.where`, `safe.seat`, `safe.read`, then the three safety lines as before. `safe.who` is place `notice` (170 characters). First card of a later day: `safe.daily`.
+  - Dizzy screen, in order: `dizzy.1`, `safe.1`, `safe.2`, `safe.3`, `dizzy.emergency`, `dizzy.sit`, `dizzy.2`, `dizzy.3`, `dizzy.wait`, `dizzy.day`, `dizzy.4`. During the ten minutes: `blocked.resting` ({minutes}). First session ended by a dizzy press: `first.dizzy`.
+  - Fast breathing: `cue.slowDown` (Norm's words) after two kites in a row under 3.0 s; `recap.ownQuick` ({median}) in place of `recap.own` when an own round's median is under 3.0 s.
+  - Stop panel: `stop.air` above `stop.smaller`. `stop.kite`, `stop.endNote`, `stop.endNoteOwn` and `play.free` are gone. `card.begun` goes on the card before a round.
+  - Slow kite: `row.slow.top` on its card. `l1.fact` gives "slow kite: up to 15.0 s" for a whole breath over 15 s.
+  - Paces: `nine.quicker.1` only when quicker by 30% or less, otherwise `nine.quicker.numbers` ({plan, own} in ms). `name.pace.middle` when the limits moved the middle pace.
+  - Picks: `pick.chance`; home: `home.picked` under each picked kite. Calls: `call.free` on every level 3 card; `l3.close.1` and `end.2` take no data.
+  - Sizes: `size.slowerEven` ({size, seconds, own}, whole seconds) under `size.cut` when the even kite is longer than the player's own breath.
+  - Privacy: `keep.backups`, `keep.owner` with the account offer; `rate.private` where feelings are first asked.
 - **Nothing about absence.** There is no line for a returning player, a gap or a missed day, on purpose.
 - **Held for ethics.** `profile.research` and `profile.research.note` are not shown until the ethics ruling.
 
@@ -69,6 +79,10 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | id | place | by | data | text |
 |---|---|---|---|---|
 | `safe.title` | title | sign |  | before you fly |
+| `safe.who` | notice | sign |  | this is for adults. ask your doctor first if you are pregnant, or have a heart, lung or blood pressure condition, epilepsy, panic attacks or a history of fainting. |
+| `safe.where` | body | sign |  | never while driving, standing, or in or near water. |
+| `safe.read` | button | ui |  | i have read this |
+| `safe.daily` | label | sign |  | sitting down, not driving, not in water. |
 | `safe.seat` | body | sign · kw |  | sit down for this one, somewhere steady. |
 | `safe.1` | body | sign · kw |  | if you feel dizzy, light-headed or tingly, stop and breathe normally. |
 | `safe.2` | body | sign · kw |  | these are common signs of breathing more air than your body needs. |
@@ -99,7 +113,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `press.begin.how.2` | body | sign |  | your breath is out now. the short rest before you breathe in is part of the kite. |
 | `press.begin.how.3` | body | sign |  | hold “breathe in” while you breathe in. let go at the top. |
 | `press.begin.how.4` | body | sign |  | pause until you want to breathe out. |
-| `press.begin.how.5` | body | sign |  | hold “breathe out” while you breathe out. let go when it is all out. that is one kite. |
+| `press.begin.how.5` | body | sign |  | hold “breathe out” while you breathe out. let go as the out-breath ends. that is one kite. |
 | `press.begin.begin` | button | ui |  | breath out · begin |
 | `press.begin.begin.when` | label | ui |  | press as an out-breath ends |
 | `press.begin.over` | button | ui |  | begin over |
@@ -108,7 +122,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `press.begin.hint.rest` | cue | sign |  | breath out. hold “breathe in” as you breathe in. |
 | `press.begin.hint.in` | cue | sign |  | let go at the top. |
 | `press.begin.hint.pause` | cue | sign |  | hold “breathe out” as you breathe out. |
-| `press.begin.hint.out` | cue | sign |  | let go when it is all out. |
+| `press.begin.hint.out` | cue | sign |  | let go as your out-breath ends. |
 | `press.begin.bead` | body | sign |  | the bead sets off when you press begin, and does not wait. |
 | `press.begin.watch.done` | cue | sign |  | now without the bead. begin as an out-breath ends. |
 | `press.begin.first` | cue | sign |  | begin first, as an out-breath ends. |
@@ -131,7 +145,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `press.flow.hint.rest` | cue | sign |  | breath out. hold “breathe in” as you breathe in. |
 | `press.flow.hint.in` | cue | sign |  | let go at the top. |
 | `press.flow.hint.pause` | cue | sign |  | hold “breathe out” as you breathe out. |
-| `press.flow.hint.out` | cue | sign |  | let go when it is all out. |
+| `press.flow.hint.out` | cue | sign |  | let go as your out-breath ends. |
 | `press.flow.bead` | body | sign |  | the bead sets off where your out-breath ends, and does not wait. |
 | `press.flow.watch.done` | cue | sign |  | now without the bead. an out-breath starts it. |
 | `press.flow.let` | cue | sign |  | breathe as you like. an out-breath starts it. |
@@ -155,7 +169,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `press.thumb.hint.rest` | cue | sign |  | breath out. slide up as you breathe in. |
 | `press.thumb.hint.in` | cue | sign |  | stop where the breath stops. |
 | `press.thumb.hint.pause` | cue | sign |  | slide down as you breathe out. |
-| `press.thumb.hint.out` | cue | sign |  | stop where it is all out. |
+| `press.thumb.hint.out` | cue | sign |  | stop as your out-breath ends. |
 | `press.thumb.bead` | body | sign |  | the bead sets off where your out-breath ends, and does not wait. |
 | `press.thumb.watch.done` | cue | sign |  | now without the bead. a slide down starts it. |
 | `press.thumb.let` | cue | sign |  | breathe as you like. a slide down starts it. |
@@ -171,7 +185,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `press.touches.how.2` | body | sign |  | just as an out-breath ends, touch “bottom”. the kite starts there, with the rest. |
 | `press.touches.how.3` | body | sign |  | lift as you start to breathe in. at the top, touch “top” and stay for the pause. |
 | `press.touches.how.4` | body | sign |  | lift as you start to breathe out. |
-| `press.touches.how.5` | body | sign |  | touch “bottom” when it is all out. that kite is made and the next starts. |
+| `press.touches.how.5` | body | sign |  | touch “bottom” as the out-breath ends. that kite is made and the next starts. |
 | `press.touches.top` | pad | ui |  | top |
 | `press.touches.bottom` | pad | ui |  | bottom |
 | `press.touches.top.aria` | aria | ui |  | top of your breath: touch while you pause |
@@ -181,7 +195,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `press.touches.hint.rest` | cue | sign |  | breath out. lift as you breathe in. |
 | `press.touches.hint.in` | cue | sign |  | touch “top” when you reach it. |
 | `press.touches.hint.pause` | cue | sign |  | pause. lift as you breathe out. |
-| `press.touches.hint.out` | cue | sign |  | touch “bottom” when it is all out. |
+| `press.touches.hint.out` | cue | sign |  | touch “bottom” as your out-breath ends. |
 | `press.touches.bead` | body | sign |  | the bead sets off at your first touch of “bottom”, and does not wait. |
 | `press.touches.watch.done` | cue | sign |  | now without the bead. touch “bottom” to start. |
 | `press.touches.let` | cue | sign |  | breathe as you like. “bottom” is the way in. |
@@ -197,13 +211,13 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `press.taps.how.2` | body | sign |  | just as an out-breath ends, tap. the kite starts there, with the rest. |
 | `press.taps.how.3` | body | sign |  | tap as you start to breathe in. tap when you reach the top. |
 | `press.taps.how.4` | body | sign |  | tap as you start to breathe out. |
-| `press.taps.how.5` | body | sign |  | tap when it is all out. that kite is made and the next starts. |
+| `press.taps.how.5` | body | sign |  | tap as the out-breath ends. that kite is made and the next starts. |
 | `press.taps.tap` | pad | ui |  | tap |
 | `press.taps.hint.wait` | cue | sign |  | tap as an out-breath ends. |
 | `press.taps.hint.rest` | cue | sign |  | breath out. tap as you start to breathe in. |
 | `press.taps.hint.in` | cue | sign |  | tap at the top. |
 | `press.taps.hint.pause` | cue | sign |  | tap as you start to breathe out. |
-| `press.taps.hint.out` | cue | sign |  | tap when it is all out. |
+| `press.taps.hint.out` | cue | sign |  | tap as your out-breath ends. |
 | `press.taps.bead` | body | sign |  | the bead sets off at your first tap, and does not wait. |
 | `press.taps.watch.done` | cue | sign |  | now without the bead. tap as an out-breath ends. |
 | `press.taps.let` | cue | sign |  | breathe as you like. tap as an out-breath ends. |
@@ -252,7 +266,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `first.1` | body | sign |  | six kites, breathing as you like. |
 | `first.2` | body | sign |  | there is no shape to make. each breath draws one kite. |
 | `first.go` | button | ui |  | start |
-| `first.dizzy` | body | sign |  | the yard is still here. your own breath is enough for today. |
+| `first.dizzy` | body | sign |  | that is all for today. the rest of the yard is here another day. |
 
 ### on screen in every round
 
@@ -277,7 +291,6 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `play.flight.streamer` | caption | km | seed (3) | that one's a streamer. it was let go before the last spar. |
 | `play.sky.lean` | cue | sign |  | a finger on the sky leans the kites. |
 | `play.sky.lean.aria` | aria | ui |  | the sky. the left and right arrow keys lean the kites. |
-| `play.free` | chip | sign |  | free flying from here |
 | `play.stage.aria` | aria | ui · kw | n, kite | kite 3: in 4.1, pause 0.6, out 4.4, rest 0.8 seconds |
 | `mark.legend` | body | sign |  | a filled kite met the rule or plan. an outline was flown. a dash was let go. |
 | `mark.dot` | aria | ui | n | kite 5: not yet flown |
@@ -288,6 +301,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `cue.breatheOut` | cue | sign · kw |  | breathe out whenever you're ready. |
 | `cue.breatheIn` | cue | sign · kw |  | breathe in whenever you're ready. |
 | `cue.letGo` | cue | sign · kw |  | let go whenever you're ready. |
+| `cue.slowDown` | cue | sign · norm |  | slow down a bit! |
 | `cue.slower` | cue | sign · kw |  | slower is fine. smaller is fine too. |
 | `cue.slowerSmall` | cue | sign · kw |  | slower is fine. stop any time. |
 | `cue.air` | cue | sign |  | short of air? a smaller kite fits. |
@@ -306,12 +320,10 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 |---|---|---|---|---|
 | `stop.1` | title | sign · kw |  | stopped. breathe however it comes. |
 | `stop.2` | body | sign · kw |  | nothing here needs a bigger breath. |
-| `stop.kite` | body | sign |  | that kite is left out. it used one of the six places in this round. |
+| `stop.air` | body | sign |  | short of air? a smaller kite, or your own pace. |
 | `stop.goOn` | button | ui |  | go on |
 | `stop.smaller` | button | ui · kw |  | smaller kite |
 | `stop.end` | button | ui |  | end this round |
-| `stop.endNote` | label | sign |  | an ended round still uses one of today's six. |
-| `stop.endNoteOwn` | label | sign |  | ending this one uses nothing. |
 
 ### dizzy or short of air
 
@@ -321,7 +333,10 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `dizzy.2` | body | sign · kw |  | if you felt short of air, your own pace is enough. |
 | `dizzy.3` | body | sign · kw |  | if it hasn't passed in 10 minutes, ask someone for help. |
 | `dizzy.4` | body | sign · kw |  | that's enough plans for today. the kites will keep. |
-| `dizzy.day` | body | sign |  | rounds with a plan or a rule open tomorrow. your own kite stays open. |
+| `dizzy.emergency` | body | sign |  | chest pain, fainting, or trouble speaking or moving: call emergency services now. |
+| `dizzy.sit` | body | sign |  | lie or sit down. do not drive until it passes. |
+| `dizzy.wait` | body | sign |  | nothing flies for ten minutes. after that, your own kite is open. |
+| `dizzy.day` | body | sign |  | rounds with a plan or a rule open tomorrow. |
 | `dizzy.quicker` | body | sign |  | quicker breaths are now switched off. your profile can switch them on, from tomorrow. |
 | `dizzy.done` | button | ui · kw |  | done for today |
 
@@ -343,6 +358,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 |---|---|---|---|---|
 | `size.label` | label | ui · kw |  | kite size |
 | `size.cut` | body | sign | size, seconds | medium size: an even kite lasts 9 seconds. |
+| `size.slowerEven` | body | sign | size, seconds, own | an even kite at medium takes 9 seconds. your own breath took 5. slower than yours, and any size is fine. |
 | `size.fallback` | caption | km |  | i'll start you on medium. i can recut any time. |
 | `size.same` | caption | km · plan |  | a smaller kite is the same kite. |
 | `size.option` | button | ui | size, seconds | full · 11 s a breath |
@@ -379,6 +395,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `card.back` | button | ui · d8 |  | back to the list |
 | `card.rule` | label | sign · d8 |  | four of five in one round |
 | `card.six` | body | sign |  | a round is six kites. it uses one of the six rounds in a day. |
+| `card.begun` | body | sign |  | a round counts as one of the six once it is begun, finished or not. |
 | `card.numbers` | label | sign · kw | plan | in 4 · pause 0.5 · out 6 · rest 0.5 |
 | `card.whole` | label | sign | plan | 11 seconds a breath |
 | `card.small` | body | sign · kw |  | small breaths are fine. it's the timing. |
@@ -397,6 +414,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `row.even.card` | body | sign |  | the same means within 0.6 seconds, or a fifth of the longer one if that is more. |
 | `row.slow.skill` | label | sign · d8 | seconds | one whole breath lasting 8 seconds or more |
 | `row.slow.card` | body | sign |  | any shape. the rest and the pause count toward the whole. |
+| `row.slow.top` | body | sign |  | a whole breath over 15 seconds is not counted. longer adds nothing. |
 | `row.longTail.skill` | label | sign · d8 |  | an out-breath longer than the in-breath |
 | `row.longTail.card` | body | sign |  | longer means 1.5 times as long, and at least 1 second more. |
 | `row.tallTop.skill` | label | sign · d8 |  | an in-breath longer than the out-breath |
@@ -436,6 +454,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `recap.left` | body | sign | n | 1 let go and left out. |
 | `recap.early` | body | sign | n | the round ended at kite 3. |
 | `recap.own` | body | sign | median | six kites, your own way. a typical breath took 4.9 seconds. |
+| `recap.ownQuick` | body | sign | median | a typical breath took 2.6 seconds. three seconds a breath earns this kite. |
 | `recap.typical` | body | sign · kw | rest, in, pause, out | your typical kite: in 4.1 · pause 0.6 · out 4.4 · rest 0.8 s. |
 | `recap.noStamp` | label | sign |  | nothing is earned or counted in this round. |
 | `recap.stamp` | chip | sign | row, n | long tail · earned at kite 5 |
@@ -483,6 +502,8 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `keep.ask` | title | sign · plan |  | keep your kites? |
 | `keep.why` | body | sign |  | an account keeps them, on this device and any other. |
 | `keep.guest` | body | sign |  | without one they live in this browser only. an iphone clears them after seven days without a visit. |
+| `keep.backups` | body | sign |  | if you delete your account, backup copies clear in time, not at once. |
+| `keep.owner` | body | sign |  | nobody reads your records as routine. the site's owner could look by hand. |
 | `keep.yes` | button | ui |  | keep them |
 | `keep.no` | button | ui |  | not now |
 | `keep.later` | label | sign |  | the offer stays in your profile. |
@@ -532,6 +553,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `home.fly` | button | ui · plan |  | fly today's kites |
 | `home.calm` | button | ui · d8 |  | your calm kite |
 | `home.lively` | button | ui · d8 |  | your lively kite |
+| `home.picked` | label | sign |  | picked by you |
 | `home.door` | label | ui |  | the shed door |
 | `home.board` | label | ui |  | the forecaster's board |
 | `home.wall` | label | ui |  | the wind chart |
@@ -559,6 +581,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `cap.minutes` | body | sign |  | that is 12 minutes of plan breathing today, the most in one day. the round ends here. |
 | `blocked.six` | body | sign |  | today's six rounds are flown. your own kite is open. it adds to no count. |
 | `blocked.minutes` | body | sign |  | today's 12 minutes of plan breathing are used. your own kite is open. |
+| `blocked.resting` | body | sign | minutes | you pressed “dizzy or short of air”. nothing flies for 7 more min. |
 | `blocked.dizzy` | body | sign |  | you pressed “dizzy or short of air” today. plans and rules open tomorrow. |
 | `blocked.ended` | body | sign |  | the ending closed today's rounds. your own kite and your flights are open. |
 | `blocked.guided` | body | sign |  | the round with a plan is flown once, on the first day. level 2 has the bead. |
@@ -641,7 +664,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | id | place | by | data | text |
 |---|---|---|---|---|
 | `wind.title` | title | sign · plan |  | today's wind |
-| `wind.card` | body | sign |  | six kites, a plan for each. the same six for everyone today. |
+| `wind.card` | body | sign |  | six kites, a plan for each. drawn from the date, out of the plans you have earned. |
 | `wind.plans` | body | sign | plans | today: square sail, left wing, even, left wing, long tail and tall top. |
 | `wind.once` | label | sign |  | begun once a day. it uses one of the six. |
 | `wind.fc` | caption | fc | seed (5) | i chalked today up at four. i'd guessed square sail first. |
@@ -673,6 +696,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `nine.cell` | title | sign · d8 | shape, pace | long tail · slower |
 | `nine.numbers` | label | sign · kw | plan | in 3.2 · pause 0.5 · out 4.8 · rest 0.5 |
 | `nine.place` | chip | sign | n | 4 of 9 |
+| `nine.quicker.numbers` | body | sign | plan, own | this one takes 5.0 seconds a breath. your own took 7.6. |
 | `nine.quicker.1` | body | sign · d8 |  | this one is a little quicker than your own breath. |
 | `nine.quicker.2` | body | sign · d8 |  | keep the breaths small. |
 | `nine.quicker.cue` | cue | sign · d8 |  | small breaths. it's the timing. |
@@ -692,6 +716,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `rate.relaxed` | label | ui · norm |  | relaxed |
 | `rate.drowsy` | label | ui · norm |  | drowsy |
 | `rate.alert` | label | ui · norm |  | alert |
+| `rate.private` | label | sign |  | kept in this browser only. |
 | `rate.how` | label | sign |  | tap anywhere on the line. |
 | `rate.skip` | button | ui · d8 |  | prefer not to answer |
 | `rate.line.aria` | aria | ui | low, high | a line from tense to relaxed. tap it, or use the arrow keys, to place your mark. |
@@ -706,6 +731,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `pick.1` | body | sign · d8 |  | these are your own ratings. |
 | `pick.calm` | body | sign · d8 |  | which would you call your calm breath? any of them, or none. |
 | `pick.lively` | body | sign |  | and which your lively breath? any of them, or none. |
+| `pick.chance` | body | sign |  | one round each. a small difference may be chance. |
 | `pick.3` | body | sign · d8 |  | it may be a different one on another day. |
 | `pick.none` | button | ui · d8 |  | none of these |
 | `pick.fc` | caption | fc · plan |  | these are your own readings. i only keep the book. |
@@ -777,7 +803,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `call.under` | label | ui | r | you said 5 |
 | `l3.say` | caption | fc | seed (6) | say the number first. then we lift the sheet. |
 | `earn.fc` | caption | fc | row, seed (3) | even kite, from under the sheet. i've entered it in ink. |
-| `l3.close.1` | caption | fc | m, n | 4 of your last 6 calls matched what the sheet was hiding. |
+| `l3.close.1` | caption | fc |  | you called every kite before the sheet came off. i only lift it. |
 | `l3.close.2` | caption | fc |  | this page of the log is yours. your calls, beside my forecasts. |
 | `l3.close.3` | caption | fc |  | the ridge is above us. i never know what the wind does there. |
 
@@ -806,7 +832,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | id | place | by | data | text |
 |---|---|---|---|---|
 | `end.1` | caption | bk |  | that's the bell down. it only ever rang the plan. |
-| `end.2` | caption | fc | m, n | the sheet comes off. 4 of 6 calls matched, and none were mine. |
+| `end.2` | caption | fc |  | the sheet comes off. every call in the book is yours. |
 | `end.3` | caption | km · plan |  | you don't need the wall for this one. |
 | `end.4` | caption | km | kites | 18 kites on the line. every one was cut to your breath. |
 | `end.day` | body | sign |  | that closes today's rounds. your own kite and your flights stay open. |
@@ -1051,6 +1077,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `name.pace.quicker` | label | ui · d8 |  | quicker |
 | `name.pace.yours` | label | ui · d8 |  | your pace |
 | `name.pace.slower` | label | ui · d8 |  | slower |
+| `name.pace.middle` | chip | ui |  | middle |
 | `name.rank.novice` | label | ui · norm |  | novice |
 | `name.rank.apprentice` | label | ui · norm |  | apprentice |
 | `name.rank.adept` | label | ui · norm |  | adept |

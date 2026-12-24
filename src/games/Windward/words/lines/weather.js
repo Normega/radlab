@@ -2,7 +2,7 @@
 // wind chart, and the calm and lively flights.
 
 import { ROW, PACE, RANK, DAYPART } from './names.js'
-import { plain, rounds, list, times } from '../fmt.js'
+import { plain, rounds, list, times, secs } from '../fmt.js'
 
 const cell = (d) => `${ROW[d.shape].replace(' kite', '')} · ${PACE[d.pace]}`
 const names = (plans) => list(plans.map((p) => ROW[p].replace(' kite', '')))
@@ -14,6 +14,7 @@ export default [
   ['home.fly', 'button', 'ui', "fly today's kites", { src: 'plan' }],
   ['home.calm', 'button', 'ui', 'your calm kite', { src: 'd8' }],
   ['home.lively', 'button', 'ui', 'your lively kite', { src: 'd8' }],
+  ['home.picked', 'label', 'sign', 'picked by you'],
   ['home.door', 'label', 'ui', 'the shed door'],
   ['home.board', 'label', 'ui', "the forecaster's board"],
   ['home.wall', 'label', 'ui', 'the wind chart'],
@@ -42,13 +43,13 @@ export default [
 
   // --- the daily round, on the forecaster's board
   ['wind.title', 'title', 'sign', "today's wind", { src: 'plan' }],
-  ['wind.card', 'body', 'sign', 'six kites, a plan for each. the same six for everyone today.'],
+  ['wind.card', 'body', 'sign', 'six kites, a plan for each. drawn from the date, out of the plans you have earned.'],
   ['wind.plans', 'body', 'sign', (d) => `today: ${names(d.plans)}.`, { eg: egWind }],
   ['wind.once', 'label', 'sign', 'begun once a day. it uses one of the six.'],
   ['wind.fc', 'caption', 'fc', [
     "i chalked today up at four. i'd guessed square sail first.",
     "the board's the one thing here i don't forecast.",
-    'same six for the whole hill. i checked twice. i do that.',
+    'the date picks them, from your own list. i checked twice.',
     "i'd say the third is the long one. i'm often out.",
     "it's drawn from the date. i still bet on it every morning.",
   ]],
@@ -73,6 +74,7 @@ export default [
   ['nine.numbers', 'label', 'sign', (d) => `in ${plain(d.plan.in)} · pause ${plain(d.plan.pause)} · out ${plain(d.plan.out)} · rest ${plain(d.plan.rest)}`,
     { src: 'kw', eg: { plan: { rest: 500, in: 3200, pause: 500, out: 4800 } } }],
   ['nine.place', 'chip', 'sign', '{n} of 9', { eg: { n: 4 } }],
+  ['nine.quicker.numbers', 'body', 'sign', (d) => `this one takes ${secs(d.plan)} seconds a breath. your own took ${secs(d.own)}.`, { eg: { plan: 5000, own: 7600 } }],
   ['nine.quicker.1', 'body', 'sign', 'this one is a little quicker than your own breath.', { src: 'd8' }],
   ['nine.quicker.2', 'body', 'sign', 'keep the breaths small.', { src: 'd8' }],
   ['nine.quicker.cue', 'cue', 'sign', "small breaths. it's the timing.", { src: 'd8' }],
@@ -89,6 +91,7 @@ export default [
   ['rate.relaxed', 'label', 'ui', 'relaxed', { src: 'norm' }],
   ['rate.drowsy', 'label', 'ui', 'drowsy', { src: 'norm' }],
   ['rate.alert', 'label', 'ui', 'alert', { src: 'norm' }],
+  ['rate.private', 'label', 'sign', 'kept in this browser only.'],
   ['rate.how', 'label', 'sign', 'tap anywhere on the line.'],
   ['rate.skip', 'button', 'ui', 'prefer not to answer', { src: 'd8' }],
   ['rate.line.aria', 'aria', 'ui', 'a line from {low} to {high}. tap it, or use the arrow keys, to place your mark.', { eg: { low: 'tense', high: 'relaxed' } }],
@@ -100,6 +103,7 @@ export default [
   ['pick.1', 'body', 'sign', 'these are your own ratings.', { src: 'd8' }],
   ['pick.calm', 'body', 'sign', 'which would you call your calm breath? any of them, or none.', { src: 'd8' }],
   ['pick.lively', 'body', 'sign', 'and which your lively breath? any of them, or none.'],
+  ['pick.chance', 'body', 'sign', 'one round each. a small difference may be chance.'],
   ['pick.3', 'body', 'sign', 'it may be a different one on another day.', { src: 'd8' }],
   ['pick.none', 'button', 'ui', 'none of these', { src: 'd8' }],
   ['pick.fc', 'caption', 'fc', 'these are your own readings. i only keep the book.', { src: 'plan' }],

@@ -50,6 +50,7 @@ export default [
   ['card.back', 'button', 'ui', 'back to the list', { src: 'd8' }],
   ['card.rule', 'label', 'sign', 'four of five in one round', { src: 'd8' }],
   ['card.six', 'body', 'sign', 'a round is six kites. it uses one of the six rounds in a day.'],
+  ['card.begun', 'body', 'sign', 'a round counts as one of the six once it is begun, finished or not.'],
   ['card.numbers', 'label', 'sign', (d) => numbers(d.plan), { src: 'kw', eg: { plan: egPlan } }],
   ['card.whole', 'label', 'sign', (d) => `${plain(whole(d.plan))} seconds a breath`, { eg: { plan: egPlan } }],
   ['card.small', 'body', 'sign', "small breaths are fine. it's the timing.", { src: 'kw' }],
@@ -70,6 +71,7 @@ export default [
   ['row.even.card', 'body', 'sign', 'the same means within 0.6 seconds, or a fifth of the longer one if that is more.'],
   ['row.slow.skill', 'label', 'sign', 'one whole breath lasting {seconds} seconds or more', { src: 'd8', eg: { seconds: 8 } }],
   ['row.slow.card', 'body', 'sign', 'any shape. the rest and the pause count toward the whole.'],
+  ['row.slow.top', 'body', 'sign', 'a whole breath over 15 seconds is not counted. longer adds nothing.'],
   ['row.longTail.skill', 'label', 'sign', 'an out-breath longer than the in-breath', { src: 'd8' }],
   ['row.longTail.card', 'body', 'sign', 'longer means 1.5 times as long, and at least 1 second more.'],
   ['row.tallTop.skill', 'label', 'sign', 'an in-breath longer than the out-breath', { src: 'd8' }],
@@ -143,7 +145,7 @@ export default [
   ['l3.open.2', 'caption', 'fc', 'here a sheet covers the kite. you call it first, 1 to 6.'],
   ['l3.open.3', 'caption', 'fc', "i called rain for tuesday. it stayed dry. now it's your call."],
   ['l3.begin', 'button', 'ui', 'begin'],
-  ['l3.close.1', 'caption', 'fc', '{m} of your last {n} calls matched what the sheet was hiding.', { eg: { m: 4, n: 6 }, pair: { m: 2, n: 6 } }],
+  ['l3.close.1', 'caption', 'fc', 'you called every kite before the sheet came off. i only lift it.'],
   ['l3.close.2', 'caption', 'fc', 'this page of the log is yours. your calls, beside my forecasts.'],
   ['l3.close.3', 'caption', 'fc', 'the ridge is above us. i never know what the wind does there.'],
 
@@ -192,7 +194,7 @@ export default [
 
   // --- the ending: plays once, after the last flight is earned
   ['end.1', 'caption', 'bk', "that's the bell down. it only ever rang the plan."],
-  ['end.2', 'caption', 'fc', 'the sheet comes off. {m} of {n} calls matched, and none were mine.', { eg: { m: 4, n: 6 }, pair: { m: 0, n: 6 } }],
+  ['end.2', 'caption', 'fc', 'the sheet comes off. every call in the book is yours.'],
   ['end.3', 'caption', 'km', "you don't need the wall for this one.", { src: 'plan' }],
   ['end.4', 'caption', 'km', (d) => `${d.kites} kites on the line. every one was cut to your breath.`, { eg: { kites: 18 } }],
   ['end.day', 'body', 'sign', "that closes today's rounds. your own kite and your flights stay open."],

@@ -6,6 +6,7 @@ import { RULES } from '../../core/rules.js'
 import { ROW, PART, BREATH, RANK } from './names.js'
 import { secs, shown, rounds, whole } from '../fmt.js'
 
+const SLOW_TOP = 15000
 const PARTS = ['rest', 'in', 'pause', 'out']
 const tol = (ms) => Math.max(RULES.tol.floor, Math.round(RULES.tol.share * ms))
 const two = (a, b) => `${a}\n${b}`
@@ -44,6 +45,8 @@ const facts = {
   },
   slow: (k, size) => {
     const least = RULES.slowWhole[size]
+    // S9: a whole breath over 15 s is not counted
+    if (whole(k) > SLOW_TOP) return two(`whole breath ${shown(whole(k) / 1000, SLOW_TOP / 1000, false)} s`, `slow kite: up to ${secs(SLOW_TOP)} s`)
     return two(`whole breath ${shown(whole(k) / 1000, least / 1000, true)} s`, `slow kite: ${secs(least)} s or more`)
   },
   longTail: (k) => longer('longTail', k.out, k.in, 'out', 'in'),
@@ -134,7 +137,6 @@ export default [
   ['save.damaged', 'body', 'sign', 'some saved kites could not be read. the others are untouched.'],
   ['save.missing', 'body', 'sign', 'some kites on this page are no longer on this device. something cleared them. your profile has “copy my records”.'],
   ['save.newer', 'body', 'sign', 'some kites were saved by a newer windward. load the page to see them.'],
-  ['play.free', 'chip', 'sign', 'free flying from here'],
   ['play.stage.aria', 'aria', 'ui', (d) => `kite ${d.n}: in ${secs(d.kite.in)}, pause ${secs(d.kite.pause)}, out ${secs(d.kite.out)}, rest ${secs(d.kite.rest)} seconds`,
     { src: 'kw', eg: { n: 3, kite: evenA } }],
 
@@ -150,6 +152,7 @@ export default [
   ['cue.breatheOut', 'cue', 'sign', "breathe out whenever you're ready.", { src: 'kw' }],
   ['cue.breatheIn', 'cue', 'sign', "breathe in whenever you're ready.", { src: 'kw' }],
   ['cue.letGo', 'cue', 'sign', "let go whenever you're ready.", { src: 'kw' }],
+  ['cue.slowDown', 'cue', 'sign', 'slow down a bit!', { src: 'norm' }],
   ['cue.slower', 'cue', 'sign', 'slower is fine. smaller is fine too.', { src: 'kw' }],
   ['cue.slowerSmall', 'cue', 'sign', 'slower is fine. stop any time.', { src: 'kw' }],
   ['cue.air', 'cue', 'sign', 'short of air? a smaller kite fits.'],
@@ -171,19 +174,20 @@ export default [
   // --- stop: three bordered buttons, and the way out
   ['stop.1', 'title', 'sign', 'stopped. breathe however it comes.', { src: 'kw' }],
   ['stop.2', 'body', 'sign', 'nothing here needs a bigger breath.', { src: 'kw' }],
-  ['stop.kite', 'body', 'sign', 'that kite is left out. it used one of the six places in this round.'],
+  ['stop.air', 'body', 'sign', 'short of air? a smaller kite, or your own pace.'],
   ['stop.goOn', 'button', 'ui', 'go on'],
   ['stop.smaller', 'button', 'ui', 'smaller kite', { src: 'kw' }],
   ['stop.end', 'button', 'ui', 'end this round'],
-  ['stop.endNote', 'label', 'sign', "an ended round still uses one of today's six."],
-  ['stop.endNoteOwn', 'label', 'sign', 'ending this one uses nothing.'],
 
   // --- dizzy or short of air
   ['dizzy.1', 'title', 'sign', 'rest here until it passes.', { src: 'kw' }],
   ['dizzy.2', 'body', 'sign', 'if you felt short of air, your own pace is enough.', { src: 'kw' }],
   ['dizzy.3', 'body', 'sign', "if it hasn't passed in 10 minutes, ask someone for help.", { src: 'kw' }],
   ['dizzy.4', 'body', 'sign', "that's enough plans for today. the kites will keep.", { src: 'kw' }],
-  ['dizzy.day', 'body', 'sign', 'rounds with a plan or a rule open tomorrow. your own kite stays open.'],
+  ['dizzy.emergency', 'body', 'sign', 'chest pain, fainting, or trouble speaking or moving: call emergency services now.'],
+  ['dizzy.sit', 'body', 'sign', 'lie or sit down. do not drive until it passes.'],
+  ['dizzy.wait', 'body', 'sign', 'nothing flies for ten minutes. after that, your own kite is open.'],
+  ['dizzy.day', 'body', 'sign', 'rounds with a plan or a rule open tomorrow.'],
   ['dizzy.quicker', 'body', 'sign', 'quicker breaths are now switched off. your profile can switch them on, from tomorrow.'],
   ['dizzy.done', 'button', 'ui', 'done for today', { src: 'kw' }],
 
@@ -196,6 +200,7 @@ export default [
   // --- a round that cannot begin, with the reason
   ['blocked.six', 'body', 'sign', "today's six rounds are flown. your own kite is open. it adds to no count."],
   ['blocked.minutes', 'body', 'sign', "today's 12 minutes of plan breathing are used. your own kite is open."],
+  ['blocked.resting', 'body', 'sign', 'you pressed “dizzy or short of air”. nothing flies for {minutes} more min.', { eg: { minutes: 7 } }],
   ['blocked.dizzy', 'body', 'sign', 'you pressed “dizzy or short of air” today. plans and rules open tomorrow.'],
   ['blocked.ended', 'body', 'sign', "the ending closed today's rounds. your own kite and your flights are open."],
   ['blocked.guided', 'body', 'sign', 'the round with a plan is flown once, on the first day. level 2 has the bead.'],
@@ -252,6 +257,7 @@ export default [
   ['recap.left', 'body', 'sign', '{n} let go and left out.', { eg: { n: 1 } }],
   ['recap.early', 'body', 'sign', 'the round ended at kite {n}.', { eg: { n: 3 } }],
   ['recap.own', 'body', 'sign', (d) => `six kites, your own way. a typical breath took ${secs(d.median)} seconds.`, { eg: { median: 4900 } }],
+  ['recap.ownQuick', 'body', 'sign', (d) => `a typical breath took ${secs(d.median)} seconds. three seconds a breath earns this kite.`, { eg: { median: 2600 } }],
   ['recap.typical', 'body', 'sign', (d) => `your typical kite: in ${secs(d.in)} · pause ${secs(d.pause)} · out ${secs(d.out)} · rest ${secs(d.rest)} s.`,
     { src: 'kw', eg: evenA }],
   ['recap.noStamp', 'label', 'sign', 'nothing is earned or counted in this round.'],

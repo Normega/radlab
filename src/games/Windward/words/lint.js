@@ -13,6 +13,7 @@ export const LIMITS = {
   caption: { chars: 76, words: 13 },     // a teacher speaking
   fact: { chars: 40, lines: 2 },         // per line
   body: { chars: 130, words: 22 },
+  notice: { chars: 170, words: 30 },      // the who and where lines of the first notice
   lead: { chars: 110, words: 20 },
   aria: { chars: 130, words: 26 },
   subject: { chars: 50, words: 8 },

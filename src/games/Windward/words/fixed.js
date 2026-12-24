@@ -81,6 +81,7 @@ export const FIXED = {
   "cue.breatheOut": "breathe out whenever you're ready.",
   "cue.breatheIn": "breathe in whenever you're ready.",
   "cue.letGo": "let go whenever you're ready.",
+  "cue.slowDown": "slow down a bit!",
   "cue.slower": "slower is fine. smaller is fine too.",
   "cue.slowerSmall": "slower is fine. stop any time.",
   "cue.airSmall": "short of air? stop and breathe normally.",

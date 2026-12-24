@@ -140,7 +140,7 @@ test('a line has one form, whether the kite met the rule or not', () => {
   ]
   for (const [row, met, not] of pairs) assert.equal(mask(fact(row, met)), mask(fact(row, not)), row)
   const paired = all.filter(({ entry }) => entry.pair)
-  assert.ok(paired.length >= 12)
+  assert.ok(paired.length >= 10)
   for (const { id, entry } of paired) {
     for (let seed = 0; seed < variants(id); seed++) {
       const strip = (t) => mask(t).replace(/\b(rest|in-breath|pause|out-breath|in|out)\b/g, '_')
@@ -209,4 +209,29 @@ test('the teachers keep to their lanes', () => {
   assert.doesNotMatch(said('op'), /\b(spar|glue|forecast|you said)\b/)
   // nobody says goodbye
   assert.doesNotMatch(['km', 'bk', 'fc', 'op'].map(said).join(' '), /\b(goodbye|farewell|see you|until next time)\b/)
+})
+
+test('the safety changes of 23 december hold', () => {
+  // S1, S2: the complete lines, with no number to call
+  for (const w of ['adults', 'doctor', 'pregnant', 'heart', 'lung', 'blood pressure', 'epilepsy', 'panic attacks', 'fainting']) assert.ok(say('safe.who').includes(w), w)
+  for (const w of ['driving', 'standing', 'water']) assert.ok(say('safe.where').includes(w), w)
+  for (const w of ['chest pain', 'fainting', 'speaking', 'moving', 'call emergency services now']) assert.ok(say('dizzy.emergency').includes(w), w)
+  assert.ok(!/\d/.test(say('dizzy.emergency')))
+  assert.ok(say('dizzy.sit').includes('do not drive'))
+  // S5: Norm's words
+  assert.equal(say('cue.slowDown'), 'slow down a bit!')
+  assert.equal(line('cue.slowDown').src, 'norm')
+  // S8, S11, S15, S16
+  for (const id of ids()) {
+    const e = line(id)
+    for (let seed = 0; seed < variants(id); seed++) {
+      const text = say(id, { ...e.eg, seed })
+      if (!e.src) assert.ok(!text.includes('all out'), id)
+      if (id.startsWith('stop.')) assert.ok(!/six|uses/.test(text), id)
+    }
+  }
+  for (const id of ['play.free', 'stop.kite', 'stop.endNote', 'stop.endNoteOwn']) assert.ok(!has(id), id)
+  for (const id of ['l3.close.1', 'end.2']) assert.ok(!/\d|matched/.test(say(id)), id)
+  // S9: the slow kite has a top
+  assert.ok(say('l1.fact', { row: 'slow', size: 'medium', kite: { rest: 2000, in: 6000, pause: 2000, out: 6000 } }).includes('up to 15.0 s'))
 })
