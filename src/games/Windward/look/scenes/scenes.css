@@ -1,0 +1,72 @@
+/* The places. Everything sits under .ww, like the rest of the look. */
+
+.ww .ww-scene { position: relative; width: 100%; height: 100%; overflow: hidden; isolation: isolate; }
+.ww .ww-scene-art, .ww .ww-scene-life { position: absolute; inset: 0; pointer-events: none; }
+.ww .ww-scene-art { z-index: -2; }
+.ww .ww-scene-life { z-index: -1; }
+.ww .ww-scene-picture { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ww .ww-scene-picture.is-new { animation: ww-arrive 332ms steps(4, jump-none) both; }
+@keyframes ww-arrive { from { opacity: 0; } to { opacity: 1; } }
+
+/* small life: whole steps, never above twelve a second */
+.ww .ww-life { position: absolute; display: block; }
+.ww .ww-life-window { overflow: hidden; }
+.ww .ww-life-cloud { animation: ww-drift 90s steps(60) infinite alternate; }
+.ww .ww-life-ferry { animation: ww-drift 150s steps(90) infinite alternate; }
+@keyframes ww-drift { from { transform: translateX(0); } to { transform: translateX(var(--far, 30px)); } }
+.ww .ww-life-grass { transform-origin: 40% 100%; animation: ww-gust 17s infinite steps(1); }
+/* Nothing here may move at the pace of a breath. Gusts are quick, uneven and mostly absent. */
+@keyframes ww-gust {
+  0%, 3.4%, 6%, 41%, 44.6%, 71%, 72.4%, 100% { transform: skewX(0deg); }
+  0.8%, 2.4%, 41.6%, 43.6%, 71.5% { transform: skewX(-4deg); }
+  1.4%, 1.9%, 4.6%, 42.2%, 43% { transform: skewX(-8deg); }
+}
+.ww .ww-life-tongue { transform-origin: 50% 12%; animation: ww-shiver 19s infinite steps(1); }
+@keyframes ww-shiver {
+  0%, 1.8%, 3.6%, 57%, 58.8%, 100% { transform: rotate(0deg); }
+  0.6%, 2.6%, 57.6% { transform: rotate(4deg); }
+  1.2%, 3.1%, 58.2% { transform: rotate(-3deg); }
+}
+.ww .ww-life-tongue.is-rung { animation: ww-ring 664ms both; }
+@keyframes ww-ring {
+  0%, 100% { transform: rotate(0deg); animation-timing-function: steps(2); }
+  25% { transform: rotate(17deg); animation-timing-function: steps(2); }
+  50% { transform: rotate(-15deg); animation-timing-function: steps(2); }
+  75% { transform: rotate(8deg); animation-timing-function: steps(2); }
+}
+.ww .ww-life-rung { position: absolute; fill: none; stroke: var(--ww-ink); stroke-width: 1.3; stroke-linecap: round; opacity: 0; overflow: visible; animation: ww-rung 664ms steps(1) forwards; }
+@keyframes ww-rung { 0% { opacity: 0.85; } 70%, 100% { opacity: 0; } }
+.ww .ww-life-cups { animation: ww-spin 0.75s steps(6) infinite; }
+@keyframes ww-spin { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+.ww .ww-life-lamp { animation: ww-blink 13s steps(1) infinite; }
+@keyframes ww-blink { 0%, 2.2%, 4%, 38%, 39.6%, 81%, 100% { opacity: 1; } 1.4%, 3.1%, 38.8%, 80.2% { opacity: 0.25; } }
+
+/* pressable parts of home: the drawing is the button, and its label is a slip of paper with the ink frame */
+.ww .ww-spot {
+  appearance: none; position: absolute; margin: 0; padding: 0; border: 0; background: none; color: var(--ww-ink);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; --ww-focus: #93285c;
+}
+.ww .ww-spot:focus-visible { outline: 3px solid var(--ww-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ww-cream), 0 0 0 7px var(--ww-cream); z-index: 2; }
+.ww .ww-spot-tag {
+  position: absolute; width: max-content; max-width: min(98px, var(--room, 98px)); padding: 4px 8px 5px;
+  font: 700 14px/1.12 var(--ww-sans); text-align: center;
+  background-color: var(--ww-cream); background-image: var(--ww-grain, none); background-size: var(--ww-grain-size);
+  border: 1.5px solid var(--ww-ink); border-radius: 2px;
+  box-shadow: inset 0 0 0 1.5px var(--ww-cream), inset 0 0 0 2.25px rgba(38, 42, 61, 0.6), 1px 2px 0 rgba(38, 42, 61, 0.3);
+}
+.ww .ww-spot-tag--center { transform: translateX(-50%); }
+.ww .ww-spot-tag--right { transform: translateX(-100%); }
+.ww .ww-spot-tag--right.is-above { transform: translate(-100%, -100%); }
+.ww .ww-spot[data-spot='door'] .ww-spot-tag { max-width: 116px; font-size: 16px; padding: 7px 10px 8px; border-width: 2px; box-shadow: inset 0 0 0 2px var(--ww-cream), inset 0 0 0 3px var(--ww-ink), 2px 3px 0 rgba(38, 42, 61, 0.3); }
+.ww .ww-spot[data-state='locked'] .ww-spot-tag, .ww .ww-spot[data-state='closed'] .ww-spot-tag { font-weight: 400; color: var(--ww-pencil); border: 1.5px dashed var(--ww-pencil); box-shadow: none; }
+.ww .ww-spot[data-state='done'] .ww-spot-tag { font-weight: 400; }
+.ww .ww-spot:hover .ww-spot-tag { background-color: #fffaf0; }
+.ww .ww-spot:active .ww-spot-tag { margin: 2px 0 0 1px; box-shadow: inset 0 0 0 1.5px var(--ww-cream), inset 0 0 0 2.25px rgba(38, 42, 61, 0.6); }
+@media (min-width: 700px) and (min-height: 560px) {
+  .ww .ww-spot-tag { font-size: 16px; max-width: min(150px, var(--room, 150px)); padding: 6px 11px 7px; }
+  .ww .ww-spot[data-spot='door'] .ww-spot-tag { font-size: 18px; max-width: 190px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ww .ww-scene-picture.is-new, .ww .ww-life, .ww .ww-life-tongue.is-rung { animation: none; }
+}

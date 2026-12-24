@@ -603,6 +603,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 
 | id | place | by | data | text |
 |---|---|---|---|---|
+| `away.elsewhere` | body | sign |  | windward is flying in another tab. this one goes on when that round is over. |
 | `away.back` | body | sign |  | you were away, so that kite was let go and left out. |
 | `away.late` | body | sign | n | that round closed while you were away. its 3 kites are kept. |
 | `away.script` | body | sign | n | the first round starts over. the 2 kites you flew are kept. |

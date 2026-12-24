@@ -89,6 +89,7 @@ const MicBreathLab     = lazy(() => import('./games/shared/breath/MicBreathLab')
 const WindwardControls = lazy(() => import('./games/Windward/controlsTest/ControlsTest'))
 const WindwardLab = lazy(() => import('./games/Windward/lab/Lab'))
 const WindwardLook = lazy(() => import('./games/Windward/look/Look'))
+const WindwardScenes = lazy(() => import('./games/Windward/look/scenes/Scenes'))
 const WindwardCast = lazy(() => import('./games/Windward/look/cast/Cast'))
 const WindwardBench = lazy(() => import('./games/Windward/play/bench/Bench'))
 const WindwardKites = lazy(() => import('./games/Windward/play/Kites'))
@@ -760,6 +761,7 @@ export default function App() {
           {/* Windward workshop pages. Unlisted, no sign-in; nothing leaves the device */}
           <Route path="/dev/windward-lab" element={<WindwardLab />} />
           <Route path="/dev/windward-look" element={<WindwardLook />} />
+          <Route path="C:/Program Files/Git/dev/windward-scenes" element={<WindwardScenes />} />
           <Route path="C:/Program Files/Git/dev/windward-cast" element={<WindwardCast />} />
           <Route path="C:/Program Files/Git/dev/windward-bench" element={<WindwardBench />} />
           <Route path="C:/Program Files/Git/dev/windward-kites" element={<WindwardKites />} />
