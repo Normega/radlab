@@ -50,14 +50,38 @@ function isReadable(f) {
 }
 
 // ── a clock that was wrong (F2) ─────────────────────────────────────────────
-// A fact more than a day ahead was written under a wrong clock. The first one written once
-// the clock was right carries `past`, the last of those times, and `from`, the first when it
-// is known. Until the real clock gets there, they are read as if written at that moment.
-// Until such a marker exists, that moment is now.
-const isMarker = (f, now) => Number.isFinite(f.past) && f.past > f.at + WRONG && now < f.past
-const covers = (m, f) => f.at > m.at + WRONG && f.at <= m.past && f.at >= (m.from ?? 0) && !(f.past > f.at)
-// The first marker for a wrong time speaks for it; later ones say the same with less.
-const withMarker = (markers, m) => (markers.some((x) => x.past >= m.past) ? markers : [...markers, m])
+// A fact more than a day ahead was written under a wrong clock. A `clock` fact settles it: it
+// names the stretches of time in which such facts were found, and they are read as if written
+// at that moment, until the real clock has passed the last of them. Until there is a clock
+// fact for it, that moment is now.
+//
+// One clock fact settles every fact ahead when it was made. So nothing here may ask how far
+// apart the two are: a clock fact can itself be stamped nearly a day ahead, after the newest
+// fact that is not.
+const SPAN_GAP = 600000                                // ms with nothing written that part two stretches
+function spansOf(times) {
+  const spans = []
+  for (const at of [...times].sort((a, b) => a - b)) {
+    const last = spans.at(-1)
+    if (last && at - last[1] <= SPAN_GAP) last[1] = at
+    else spans.push([at, at])
+  }
+  return spans
+}
+const isSpan = (x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1]) && x[0] <= x[1]
+const settles = (f) => (f.type !== 'clock' ? [] : Array.isArray(f.spans) ? f.spans.filter(isSpan) : Number.isFinite(f.past) ? [[f.from ?? f.at + WRONG, f.past]] : [])
+const endOf = (f) => settles(f).reduce((end, [, to]) => Math.max(end, to), -Infinity)
+const covers = (m, f) => f.at > m.f.at && m.spans.some(([from, to]) => f.at >= from && f.at <= to)
+
+// Add a clock fact to the markers in force, unless it is over or says nothing the others do
+// not. One that falls in a stretch another has settled still counts, and speaks from there.
+function withMarker(markers, f, now) {
+  if (!(now < endOf(f))) return markers
+  const spans = settles(f)
+  const said = spans.every(([from, to]) => markers.some((m) => m.spans.some((x) => x[0] <= from && x[1] >= to)))
+  const over = markers.find((m) => covers(m, f))
+  return said ? markers : [...markers, { f, spans, root: over ? over.root ?? over : null }]
+}
 
 // ── the facts in order ──────────────────────────────────────────────────────
 
@@ -70,16 +94,17 @@ function inOrder(sorted, now, base) {
   for (const f of sorted) {
     if (f.at > now + WRONG) { far.push(f); continue }
     usual.push(f)
-    if (isMarker(f, now)) markers = withMarker(markers, f)
+    if (f.type === 'clock') markers = withMarker(markers, f, now)
   }
   const under = new Map()                              // marker -> the facts it speaks for
   const ahead = []
   const put = (f) => {
-    const m = markers.length ? markers.find((x) => covers(x, f)) : null
-    if (!m) return false
+    const by = markers.length ? markers.find((x) => covers(x, f)) : null
+    if (!by) return false
+    const m = by.root ?? by
     if (base.markers.includes(m)) return null
-    if (!under.has(m)) under.set(m, [])
-    under.get(m).push(f)
+    if (!under.has(m.f)) under.set(m.f, [])
+    under.get(m.f).push(f)
     return true
   }
   const items = []
@@ -424,6 +449,11 @@ function count(w, r) {
   if (r.key === 'heart.lastFlight') w.endedDay ??= r.earnedDay
 }
 
+function clockFor(times) {
+  const spans = spansOf(times)
+  return { from: spans[0][0], past: spans.at(-1)[1], spans }
+}
+
 // ── the state ───────────────────────────────────────────────────────────────
 
 function finish(w, { ahead, gathered, latest, limits, now, tz, unread, guarded }) {
@@ -518,7 +548,7 @@ function finish(w, { ahead, gathered, latest, limits, now, tz, unread, guarded }
     restUntil: resting ? now + resting : 0,
     breakUntil: last?.over && last.closedAt <= now ? last.closedAt + limits.BREAK_S * 1000 : 0,
     // Not null: write fact.clock(stamp(), state.clock) once, before anything else (F2).
-    clock: ahead.length ? { from: Math.min(...ahead.map((i) => i.f.at)), past: Math.max(...ahead.map((i) => i.f.at)) } : null,
+    clock: ahead.length ? clockFor(ahead.map((i) => i.f.at)) : null,
   }
 }
 
@@ -586,7 +616,7 @@ function cutOf(items, ahead) {
 function advance(c, { items, markers }, n, facts, dropped, limits, now) {
   const moved = items.slice(0, n)
   const w = copyOf(c.w)
-  w.markers = markers.filter((m) => c.w.markers.includes(m) || moved.some((i) => i.f === m))
+  w.markers = markers.filter((m) => c.w.markers.includes(m) || moved.some((i) => i.f === m.f))
   fold(w, moved, gather(moved), limits)
   settle(w, Math.max(w.settled, w.rounds.length - 1))
   const loose = new Set([...c.loose, ...dropped])
@@ -599,7 +629,7 @@ function advance(c, { items, markers }, n, facts, dropped, limits, now) {
   const { list } = c
   let i = list.length
   for (; i < facts.length && (loose.has(facts[i]) || !isFact(facts[i])); i++) { loose.delete(facts[i]); list.push(facts[i]) }
-  const past = moved.filter(({ f }) => Number.isFinite(f.past) && f.past > f.at + WRONG).map(({ f }) => f.past)
+  const past = moved.map(({ f }) => endOf(f)).filter(Number.isFinite)
   return {
     ...c, w, loose, list,
     last: moved.findLast((x) => !x.odd)?.f ?? c.last,

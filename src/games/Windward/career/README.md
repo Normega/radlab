@@ -94,10 +94,11 @@ at your pace). `finishStep(state)` is what "finish for today" does. `loadFor(sta
 `rating { round, line, when, value | null }` · `time { round, ms }` · `ended { round, how, followed? }` · `dizzy { round | null }` ·
 `script { step }` · `fly {}` · `skip { what }` · `size { size, from }` · `offer { level, answer }` · `open { level }` ·
 `pass { list }` · `aside { cell }` · `pick { which, cell | null }` · `quickerOn {}` · `seen { what }` ·
-`setting { name, value }` · `account {}` · `clock { past }`
+`setting { name, value }` · `account {}` · `clock { from, past, spans }`
 
 - Write `begun` **when the first way in or begin is taken**, not when the card opens: it spends one of the six.
-- A stamp made after a clock was wrong carries `past`. Leave it on.
+- One `clock` fact, made from `state.clock` as it is, settles every fact that is ahead by then. `state.clock` is null after it,
+  until a restore or another wrong clock brings more; then it differs from the one before, though not always in `past`.
 - A new type of fact that is not about safety carries `safe: true`; an older version of the game closes the day for one that
   does not.
 - Write every kite as it closes, unscored ones too. A page that dies then loses nothing, and the 12 minutes hold.

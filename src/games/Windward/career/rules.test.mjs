@@ -499,11 +499,8 @@ test('F2: a stamp does not follow a clock that was wrong', () => {
   const now = Date.parse(NOON)
   const at = (latest) => createStamp({ now: () => now, tz: () => 'UTC', newId: () => 'a', latest: () => latest })().at
   assert.deepEqual([at(now + 3600000), at(now + 400 * 86400000)], [now + 3600001, now])
-  // The first fact stamped after it puts things right by itself.
-  const book = wrongClock({ dizzy: true })
-  const stamp = createStamp({ now: () => book.now, tz: () => 'UTC', newId: () => 'fly1', latest: () => Math.max(...book.facts.map((f) => f.at)) })
-  book.facts.push(fact.fly(stamp()))
-  assert.deepEqual([book.state().clock, book.state().day.dizzy, book.wait(86400).state().day.dizzy], [null, true, false])
+  // Nor may it land where it would itself look like one.
+  assert.deepEqual([at(now + 86400000), at(now + 86400000 - 1)], [now, now + 86400000])
 })
 
 test('F3: breathing outside a kite counts for the day, and goes with a round that is taken up again', () => {

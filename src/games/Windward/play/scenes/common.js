@@ -9,6 +9,8 @@ export const clamp01 = (x) => Math.max(0, Math.min(1, x))
 export const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
 export const lerp = (a, b, t) => a + (b - a) * t
 export const LAUNCH_S = 2.8
+// A rise that starts at once: half way to its place in the first 0.6 s of 2.8.
+export const easeOut = (x) => 1 - Math.pow(1 - x, 3)
 
 // peg: where the kites tie on, as shares of the box: { x, y, side, room }. Given one, the
 // kites lean to the side with more room; without one the wind picks the side.
@@ -51,10 +53,10 @@ export function drawLive(ctx, lay, live, still, ink = inkFor()) {
 }
 
 // One kite of a flock. `rise` 0 to 1 is how far it has got from `from` to its place.
-export function drawFlyer(ctx, f, { peg, reach, us, from, fromU, wind, t, amp = 1, rise = 1, tail = true, line = true, ink = inkFor(), pegTop = 12 }) {
+export function drawFlyer(ctx, f, { peg, reach, us, from, fromU, wind, t, amp = 1, rise = 1, quick = false, tail = true, line = true, ink = inkFor(), pegTop = 12 }) {
   const pose = flightPose(f.traits, wind, t, { slot: f.slot, amp, pullX: f.px, pullY: f.py })
   const tx = peg.x + reach * pose.len * Math.sin(pose.a), ty = peg.y - reach * pose.len * Math.cos(pose.a)
-  const p = ease(rise)
+  const p = quick ? easeOut(rise) : ease(rise)
   const x = from ? lerp(from.x, tx, p) : tx, y = from ? lerp(from.y, ty, p) : ty
   const u = from ? lerp(fromU ?? us, us, p) : us
   const rot = pose.rot * p

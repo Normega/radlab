@@ -6,7 +6,8 @@ import { createPlayer, PLAYERS, usual } from './player.js'
 import { createBook } from './testkit.js'
 import { derive, deriveAfresh } from './derive.js'
 import { roundFor, nextStep } from './next.js'
-import { fact } from './facts.js'
+import { homeView } from './views.js'
+import { fact, createStamp } from './facts.js'
 
 const plain = (x) => JSON.stringify(x, (k, v) => (v instanceof Map ? [...v].sort((a, b) => a[0] - b[0]) : v))
 // The whole state is long. Every step compares all of it but the old rounds and days, and
@@ -193,4 +194,101 @@ test('F10: an old record that cannot be read does not close today', () => {
   const dizzy = (seenAt) => agree(book.facts, { now: book.now, tz: 'UTC', unread: [{ fact: null, seenAt }] }).day.dizzy
   assert.deepEqual([dizzy(old), dizzy(before), dizzy(book.now)], [false, true, true])
   assert.equal(roundFor(book.state(), '2.even').key, '2.even')
+})
+
+// ── one clock fact settles it (F2) ──────────────────────────────────────────
+
+const DAY = 86400000
+test('one clock fact settles everything that is ahead, whatever the times and the order, and after every restore', () => {
+  const pool = createPlayer(12, PLAYERS.keen)
+  for (let d = 0; d < 3; d++) pool.playDay()
+  const seen = { none: 0, one: 0, edge: 0, clocks: 0, inside: 0 }
+  for (let seed = 1; seed <= 400; seed++) {
+    const roll = dice(seed * 7919)
+    let now = Date.UTC(2027, 5, 1) + Math.floor(roll() * DAY) + (roll() < 0.3 ? 0.5 : 0)
+    let facts = []
+    let state = null
+    let ids = 0
+    // Times that sit on the edges on purpose: exactly a day ahead, a millisecond either side,
+    // and ones used before.
+    const used = []
+    const time = () => {
+      const kind = roll()
+      const at = kind < 0.2 && used.length ? used[Math.floor(roll() * used.length)]
+        : kind < 0.45 ? Math.round(now) + DAY + Math.floor(roll() * 5) - 2
+          : kind < 0.6 ? Math.round(now) + Math.floor(roll() * 2 * DAY)
+            : kind < 0.8 ? Math.round(now) + Math.floor(roll() * 500 * DAY)
+              : Math.round(now) - Math.floor(roll() * 300 * DAY)
+      used.push(at)
+      return at
+    }
+    const one = () => {
+      const at = time()
+      const base = { id: `${seed}:${ids++}`, at, tz: ['UTC', 'Asia/Tokyo'][ids % 2] }
+      const what = roll()
+      if (what < 0.15) {                               // a clock fact of another device's, new or old in form
+        seen.clocks++
+        const past = time()
+        return { ...base, type: 'clock', past, ...(roll() < 0.7 && { from: Math.min(past, time()) }), ...(roll() < 0.4 && { spans: [[past - 1000, past]] }) }
+      }
+      const copy = pool.facts[Math.floor(roll() * pool.facts.length)]
+      return { ...copy, ...base, ...(copy.round && { round: `${seed}${copy.round}` }) }
+    }
+    // Whole rounds as well, moved together, as a restore brings them.
+    const bunch = () => {
+      const shift = time() - pool.facts[0].at
+      const from = Math.floor(roll() * pool.facts.length / 2)
+      const tag = `${seed}b${ids++}`
+      return pool.facts.slice(from, from + 40).map((f) => ({ ...f, id: `${tag}${f.id}`, at: f.at + shift, ...(f.round && { round: tag + f.round }) }))
+    }
+    const look = () => {
+      const options = { now, tz: 'UTC' }
+      const quick = derive(facts, options)
+      const slow = deriveAfresh(facts, options)
+      assert.equal(near(quick), near(slow), `${seed}`)
+      return quick
+    }
+    const stamp = createStamp({ now: () => now, tz: () => 'UTC', newId: () => `${seed}c${ids++}`, latest: () => state?.latest ?? 0 })
+    for (let restore = 0; restore < 4; restore++) {
+      const more = roll() < 0.3 ? bunch() : Array.from({ length: 1 + Math.floor(roll() * 8) }, one)
+      facts = [...facts, ...more]
+      if (roll() < 0.5) facts = facts.map((f) => [roll(), f]).sort((a, b) => a[0] - b[0]).map(([, f]) => f)
+      state = look()
+      if (state.clock) {
+        if (Math.min(...facts.filter((f) => f.at > now + DAY).map((f) => f.at)) <= now + DAY + 3) seen.edge++
+        const mine = fact.clock(stamp(), state.clock)
+        if (facts.some((f) => f.type === 'clock' && f.past >= mine.at && (f.from ?? 0) <= mine.at)) seen.inside++
+        facts = [...facts, mine]
+        state = look()
+        assert.equal(state.clock, null, `${seed} restore ${restore}`)
+        seen.one++
+      } else seen.none++
+      homeView(state)
+      // And it stays settled, with nothing more written, as time goes on.
+      for (const wait of [1, 3600000, DAY, 40 * DAY, 600 * DAY]) assert.equal(deriveAfresh(facts, { now: now + wait, tz: 'UTC' }).clock, null, `${seed} ${restore} later ${wait}`)
+      now += Math.floor(roll() * 3 * DAY)
+    }
+  }
+  for (const [what, n] of Object.entries(seen)) assert.ok(n >= 40, `${what}: ${n}`)
+})
+test('a phone that has written the same clock fact a thousand times is settled too', () => {
+  const book = createBook().upTo('level2')
+  const now = book.now
+  const ahead = [30, 31, 700].map((hours, i) => ({ id: `z${i}`, at: now + hours * 3600000, tz: 'UTC', type: 'fly' }))
+  const old = Array.from({ length: 1000 }, (_, i) => ({ id: `y${i}`, at: now + 1 + i, tz: 'UTC', type: 'clock', from: ahead[0].at, past: ahead[0].at }))
+  const facts = [...book.facts, ...old, ...ahead]
+  const s = agree(facts, { now: now + 5000, tz: 'UTC' })
+  assert.deepEqual([s.clock.from, s.clock.past], [ahead[1].at, ahead[2].at])
+  assert.equal(agree([...facts, fact.clock({ id: 'last', at: now + 5000, tz: 'UTC' }, s.clock)], { now: now + 5000, tz: 'UTC' }).clock, null)
+})
+test('what a right clock writes between the settled stretches keeps its own date', () => {
+  const book = createBook().upTo('level2')
+  const now = book.now
+  for (const days of [3, 9, 400]) book.facts.push({ id: `w${days}`, at: now + days * DAY, tz: 'UTC', type: 'fly' })
+  book.add('clock', book.state().clock)
+  for (const day of [5, 6]) {
+    book.at(new Date(now + day * DAY).toISOString()).round('2.even', 'SS')
+    const s = agree(book.facts, { now: book.now, tz: 'UTC' })
+    assert.deepEqual([s.clock, s.day.sixUsed, nextStep(s).type, book.now - s.rounds.at(-1).at < 60000], [null, 1, 'resume', true])
+  }
 })

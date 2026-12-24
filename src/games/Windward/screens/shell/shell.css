@@ -1,0 +1,15 @@
+/* The page every screen sits on. The colours, type and controls are look/ui/ww.css. */
+.wwg-page { position: relative; min-height: 100dvh; overflow-x: clip; isolation: isolate; }
+/* lvh: a phone's address bar sliding away does not repaint the hill */
+.wwg-scene { position: fixed; inset: 0; height: 100lvh; z-index: -1; pointer-events: none; }
+.wwg-scene canvas { display: block; width: 100%; height: 100%; }
+.wwg-content {
+  min-height: 100dvh; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 16px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+.wwg-page h1:focus, .wwg-page h2:focus { outline: none; }
+.wwg-stack { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
+.wwg-middle { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+/* above the page and part of it, so that it never lies over stop or dizzy */
+.wwg-note { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; color: var(--ww-ink); background-color: var(--ww-cream); border-bottom: 2px solid var(--ww-ink); }
+html.wwr-flying .wwg-note { display: none; }

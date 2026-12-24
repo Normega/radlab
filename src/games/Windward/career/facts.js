@@ -14,15 +14,14 @@ import { LIMITS } from './limits.js'
 // A stamp gives a new fact its id, time and zone. now, tz and newId are functions, because
 // nothing in here reads a clock. latest: the newest fact's `at`, so that a clock set back a
 // little cannot put a new fact before the old ones. One more than a day ahead was written
-// under a wrong clock (F2): it is not followed, and the stamp says so with `past`.
+// under a wrong clock (F2) and is not followed, nor is any that would push the stamp that far.
 export function createStamp({ now, tz, newId, latest = () => 0 }) {
   let last = 0
   return () => {
-    const at = Math.round(now())
-    const near = (t) => (t > at + LIMITS.WRONG_CLOCK_S * 1000 ? 0 : t + 1)
-    last = Math.max(at, near(latest()), near(last))
-    const wrong = near(latest()) === 0
-    return { id: newId(), at: last, tz: tz(), ...(wrong && { past: latest() }) }
+    const at = now()                                   // as it is: rounded, it could pass the limit by a hair
+    const near = (t) => (t + 1 > at + LIMITS.WRONG_CLOCK_S * 1000 ? 0 : t + 1)
+    last = Math.max(Math.round(at), near(latest()), near(last))
+    return { id: newId(), at: last, tz: tz() }
   }
 }
 
@@ -66,9 +65,9 @@ export const fact = Object.freeze({
   seen: make('seen', ({ what }) => ({ what })),
   setting: make('setting', ({ name, value }) => ({ name, value })), // voice, captions, dial, reminder
   account: make('account', () => ({})),
-  // F2: write it when state.clock says so. Any fact stamped after a wrong clock does the same;
-  // this one makes sure there is one.
-  clock: make('clock', ({ from, past }) => ({ from, past })),
+  // F2: write it when state.clock is not null. One settles every fact that is ahead by then.
+  // spans: the stretches of time they were written in, [[from, to], ...].
+  clock: make('clock', ({ from, past, spans }) => ({ from, past, spans })),
 })
 
 // F7. The note a page keeps while someone is breathing, outside the facts:
