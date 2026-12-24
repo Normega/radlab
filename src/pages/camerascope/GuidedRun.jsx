@@ -14,7 +14,7 @@ import { STEPS, GET_READY_S, blockFor } from '../../games/shared/breath/cameraSc
 
 const MIN_KEEP_S = 20           // a step stopped sooner than this is dropped
 
-export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEvent, onDone }) {
+export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEvent, onDone, endRef }) {
   const [index, setIndex] = useState(0)
   const [view, setView] = useState({ stage: 'ready', left: GET_READY_S, prompt: null, size: 0, phase: null })
   const cb = useRef({ onBlock, onStep, onEvent, onDone })
@@ -44,7 +44,8 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
       if (begun && seconds >= MIN_KEEP_S) cb.current.onBlock(t >= t1 ? block : blockFor(s, t0, t))
       cb.current.onEvent('step_end', { step: s.id }, t)
       if (last || index === STEPS.length - 1) {
-        tone(audio, 784); speak(voice, 'Finished. Thank you.')
+        for (let i = 0; i < 4; i++) setTimeout(() => tone(audio, 784, 0.5, 0.6), i * 900)     // heard from outside the room
+        setTimeout(() => speak(voice, 'Finished. You can come back.'), 3800)
         cb.current.onDone(!last)
       } else setIndex(index + 1)
     }
@@ -78,8 +79,9 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
       skip: () => end(performance.now(), false),
       finish: () => end(performance.now(), true),
     }
+    endRef.current = actRef.current.finish
     return () => { over = true; clearInterval(id) }
-  }, [index, audio, voice])
+  }, [index, audio, voice, endRef])
 
   const go = view.stage === 'go'
   return (
@@ -87,7 +89,7 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
       <div style={S.top}>
         <span style={S.count}>Step {index + 1} of {STEPS.length}</span>
         <span style={S.chips}>
-          <Chip tone={health.camera ? 'success' : 'error'}>{health.camera ? 'Camera on' : 'Camera lost'}</Chip>
+          <Chip tone={health.camera ? 'success' : 'error'}>{health.camera ? 'Camera on' : health.turned ? 'Turn the phone back' : 'Camera lost'}</Chip>
           {health.tag != null && <Chip tone={health.tag ? 'success' : 'warning'}>{health.tag ? 'Tag heard' : 'Tag quiet'}</Chip>}
         </span>
       </div>
@@ -108,7 +110,7 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
       </div>
       <div style={S.actions}>
         <Button variant="secondary" onClick={() => actRef.current.skip()}>Skip step</Button>
-        <Button variant="danger" onClick={() => actRef.current.finish()}>Finish early</Button>
+        <Button variant="danger" onClick={() => { if (window.confirm('End the test now? Finished steps are kept.')) actRef.current.finish() }}>Finish early</Button>
       </div>
     </div>
   )
@@ -116,30 +118,35 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
 
 const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`
 
-function tone(ctx, freq) {
+function tone(ctx, freq, gainTo = 0.25, seconds = 0.25) {
   if (!ctx) return
   try {
+    if (ctx.state !== 'running') ctx.resume?.()              // a call or a notification can suspend it
     const osc = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime
     osc.frequency.value = freq
     gain.gain.setValueAtTime(0.0001, t)
-    gain.gain.exponentialRampToValueAtTime(0.18, t + 0.02)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25)
+    gain.gain.exponentialRampToValueAtTime(gainTo, t + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds)
     osc.connect(gain); gain.connect(ctx.destination)
-    osc.start(); osc.stop(t + 0.26)
+    osc.start(); osc.stop(t + seconds + 0.01)
   } catch { /* no sound is fine */ }
 }
 
+let speakId = 0
 function speak(on, text) {
   if (!on || typeof window === 'undefined' || !window.speechSynthesis) return
   try {
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text))
+    const synth = window.speechSynthesis, u = new SpeechSynthesisUtterance(text)
+    u.lang = navigator.language?.startsWith('en') ? navigator.language : 'en-US'      // Android can stay silent without one
+    clearTimeout(speakId)
+    // Chrome can drop a prompt that is queued in the same moment as a cancel.
+    if (synth.speaking || synth.pending) { synth.cancel(); speakId = setTimeout(() => synth.speak(u), 120) } else synth.speak(u)
   } catch { /* the words are on screen too */ }
 }
 
 const SANS = '"DM Sans", system-ui, sans-serif', SERIF = '"DM Serif Display", Georgia, serif'
 const S = {
-  overlay: { position: 'fixed', inset: 0, zIndex: 30, background: 'var(--bg)', display: 'flex', flexDirection: 'column', padding: 16, gap: 16, fontFamily: SANS, overflowY: 'auto' },
+  overlay: { position: 'fixed', inset: 0, zIndex: 30, background: 'var(--bg)', display: 'flex', flexDirection: 'column', padding: 16, gap: 16, fontFamily: SANS, overflowY: 'auto', overscrollBehavior: 'contain' },
   top: { display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-start', minHeight: 120, paddingRight: 104 },
   count: { fontSize: 16, fontWeight: 600, color: 'var(--tx2)' },
   chips: { display: 'flex', gap: 8, flexWrap: 'wrap' },

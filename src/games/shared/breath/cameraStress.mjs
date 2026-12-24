@@ -2,7 +2,7 @@
 //   node src/games/shared/breath/cameraStress.mjs [seconds=110] [seed=77] [filter]
 //
 // Each case films a simulated person breathing irregularly while something else
-// goes wrong, and counts single breaths found by the live tracker. The second
+// goes wrong (camera noise smeared as phones leave it), and counts single breaths found by the live tracker. The second
 // column is the first attempt (BreathScope, March 2026): average brightness of
 // a fixed box, two moving averages, peaks at least 2 s apart. It is given the
 // constant time shift that suits it best. The simulation was written alongside
@@ -29,6 +29,9 @@ const CASES = {
   'Light changing 8%': { pose: t => ({ gain: 1 + 0.08 * wave(t, 0.13) }) },
   'Someone walking behind': { pose: t => ({ visitor: ((t / 9) % 1) * 1.4 - 0.2 }) },
   'Sway, shake and light': { pose: t => ({ side: 4 * wave(t, 0.11), shakeX: wave(t, 0.23), shakeY: 1.2 * wave(t, 0.17), gain: 1 + 0.05 * wave(t, 0.13) }) },
+  'Blank wall': { blankWall: true },
+  'Dim: grainy, 12 frames/s': { noise: 3.5, fps: 12, px: 1.5 },
+  'Uneven frames': { uneven: true, px: 1.5 },
   'Empty chair': { pose: () => ({ empty: true }) },
 }
 
@@ -84,10 +87,13 @@ const total = { n: 0, hit: 0, extra: 0, oldHit: 0, oldExtra: 0 }
 console.log(`${'Case'.padEnd(26)}${'breaths'.padStart(8)}${'found'.padStart(8)}${'false'.padStart(7)}   | March: found, false`)
 for (const [name, c] of Object.entries(CASES)) {
   if (only && !name.toLowerCase().includes(only.toLowerCase())) continue
-  const person = createSimPerson({ w: W, h: H, plain: c.plain, seed: seed % 97 }), cam = createCameraProcessor({ w: W, h: H })
+  const person = createSimPerson({ w: W, h: H, plain: c.plain, blankWall: c.blankWall, noise: c.noise, smoothNoise: true, seed: seed % 97 }), cam = createCameraProcessor({ w: W, h: H })
   const live = createLiveBreath(), old = firstAttempt(), bpm = c.bpm || 12, b = breather(bpm, c.holds || [])
-  for (let i = 0; i < seconds * FPS; i++) {
-    const t = i / FPS, g = person.frame({ up: (c.px || 3) * b.at(t), ...c.pose?.(t) })
+  const fps = c.fps || FPS
+  let jitter = seed
+  const gap = () => { if (!c.uneven) return 1 / fps; jitter = (jitter * 16807) % 2147483647; const r = jitter / 2147483647; return r < 0.05 ? 0.4 : 0.033 + 0.1 * r }
+  for (let t = 0; t < seconds; t += gap()) {
+    const g = person.frame({ up: (c.px || 3) * b.at(t), ...c.pose?.(t) })
     const s = cam.pushFrame(t * 1000, g)
     if (s?.ready) live.push(s.t, s.v, s.held)
     old.push(t * 1000, g)

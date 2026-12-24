@@ -14,6 +14,7 @@ const HINTS = {
   still: 'No breathing movement: a hold, a pause, or nobody there.',
 }
 const WINDOW_MS = 24000
+const DRAW_MS = 30
 
 export default function LiveView({ liveRef, camRef, tagRef, hasTag, cameraOk, onClose }) {
   const [now, setNow] = useState({ state: 'learning', reason: '', count: 0, rate: NaN, ratio: NaN, evenness: NaN, unknown: 0, match: null })
@@ -44,7 +45,7 @@ export default function LiveView({ liveRef, camRef, tagRef, hasTag, cameraOk, on
   return (
     <div style={S.overlay} role="dialog" aria-label="Live breath tracking">
       <div style={S.top}>
-        <div style={S.pill}><Button variant="onPink" size="sm" onClick={onClose}>Close</Button></div>
+        <div style={S.pill}><Button variant="onPink" onClick={onClose}>Close</Button></div>
         <div style={S.countBox}>
           <span style={S.count}>{now.count}</span>
           <span style={S.small}>{now.count === 1 ? 'breath' : 'breaths'}</span>
@@ -57,7 +58,7 @@ export default function LiveView({ liveRef, camRef, tagRef, hasTag, cameraOk, on
         </div>
         <Ribbon liveRef={liveRef} matchRef={matchRef} />
         <dl style={S.stats}>
-          <Stat name="Breaths a minute" value={num(now.rate, 1)} />
+          <Stat name="A minute" value={num(now.rate, 1)} />
           <Stat name="Out to in" value={Number.isFinite(now.ratio) ? `${now.ratio.toFixed(1)} : 1` : '–'} />
           <Stat name="Evenness" value={Number.isFinite(now.evenness) ? `${Math.round(100 * now.evenness)}%` : '–'} />
           <Stat name="Not sure" value={`${Math.round(100 * now.unknown)}%`} />
@@ -68,7 +69,7 @@ export default function LiveView({ liveRef, camRef, tagRef, hasTag, cameraOk, on
               : !now.match ? 'Comparing with the tag needs about 30 seconds.'
                 : `Tag match ${Math.round(100 * now.match.r)}%, camera ${Math.abs(Math.round(now.match.lagMs))} ms ${now.match.lagMs >= 0 ? 'later' : 'earlier'}.`}
           </span>
-          <Button variant="onPink" size="sm" onClick={() => setFrom(performance.now())}>Restart count</Button>
+          <Button variant="onPink" onClick={() => setFrom(performance.now())}>Restart count</Button>
         </div>
       </div>
     </div>
@@ -86,8 +87,11 @@ function Ribbon({ liveRef, matchRef }) {
   const ref = useRef(null)
   useEffect(() => {
     let raf = 0, c = null, mid = null, half = null
-    const draw = () => {
+    let drawn = 0
+    const draw = (at) => {
       raf = requestAnimationFrame(draw)
+      if (at - drawn < DRAW_MS) return                       // 30 a second is plenty, and keeps the phone cool
+      drawn = at
       const cv = ref.current, L = liveRef.current
       if (!cv || !L) return
       const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight
@@ -144,7 +148,7 @@ function Ribbon({ liveRef, matchRef }) {
       ctx.beginPath(); ctx.arc(x(t[n] - 190), y(v[n]), 7, 0, 2 * Math.PI); ctx.fill()
       ctx.strokeStyle = c.white; ctx.lineWidth = 2; ctx.stroke()
 
-      ctx.font = '600 12px "DM Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = c.white
+      ctx.font = '600 14px "DM Sans", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = c.white
       for (const b of L.breaths) {
         const at = x((b.on + b.end) / 2)
         if (at < 16 || end - b.end > WINDOW_MS) continue
@@ -159,16 +163,16 @@ function Ribbon({ liveRef, matchRef }) {
 
 const SANS = '"DM Sans", system-ui, sans-serif', SCRIM = 'color-mix(in srgb, var(--tx) 78%, transparent)'
 const S = {
-  overlay: { position: 'fixed', inset: 0, zIndex: 32, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', color: 'var(--bgc)', fontFamily: SANS },
+  overlay: { position: 'fixed', inset: 0, zIndex: 32, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', color: 'var(--bgc)', fontFamily: SANS, overflowY: 'auto', overscrollBehavior: 'contain' },
   top: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: 16 },
   pill: { borderRadius: 24, background: 'var(--bgc)' },
   countBox: { display: 'flex', flexDirection: 'column', alignItems: 'center', background: SCRIM, borderRadius: 12, padding: '8px 16px', minWidth: 64 },
   count: { fontSize: 36, fontWeight: 600, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' },
-  small: { fontSize: 12, lineHeight: 1.4 },
+  small: { fontSize: 14, lineHeight: 1.3 },
   panel: { background: 'var(--tx)', minHeight: '44dvh', boxSizing: 'border-box', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 },
   words: { display: 'flex', flexDirection: 'column', minHeight: 64 },
   state: { fontFamily: '"DM Serif Display", Georgia, serif', fontSize: 28, lineHeight: 1.2 },
-  hint: { fontSize: 14, lineHeight: 1.4 },
+  hint: { fontSize: 16, lineHeight: 1.4 },
   ribbon: { width: '100%', height: 144, flex: '1 1 144px', display: 'block' },
   stats: { display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, margin: 0 },
   stat: { display: 'flex', flexDirection: 'column', justifyContent: 'space-between' },

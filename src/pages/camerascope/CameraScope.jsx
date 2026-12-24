@@ -10,7 +10,7 @@
 // Tracking: src/games/shared/breath/cameraBreath.js. Breath detection and
 // scoring: breathEvents.js. Steps, file and simulation: cameraScopeSession.js.
 // Tag: useE8sAdvertisements.js, as in Tag Scope. ?sim=1 runs without hardware.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import PageShell from '../../components/ui/PageShell'
 import Button from '../../components/ui/Button'
@@ -40,6 +40,8 @@ const DISTANCES = ['50 cm', '70 cm', '1 m', 'more than 1 m']
 const emptyTag = () => ({ t: [], x: [], y: [], z: [], counts: [] })
 const addTag = (to, t, d) => { to.t.push(t); to.x.push(d.x); to.y.push(d.y); to.z.push(d.z); to.counts.push(d.counts) }
 
+const leaveScreen = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }
+
 export default function CameraScope() {
   const isSim = new URLSearchParams(useLocation().search).get('sim') === '1'
   const [phase, setPhase] = useState('setup')            // setup | live | run | results
@@ -62,21 +64,27 @@ export default function CameraScope() {
   const tagLog = useRef(emptyTag())                       // the last minute of tag readings
   const tagProc = useRef(firstTagProc)
   const recv = useRef(firstRecv)
-  const seen = useRef({ cam: 0, tag: 0, key: null, battery: null })
+  const seen = useRef({ cam: 0, tag: 0, key: null, battery: null, turned: 0 })
   const rec = useRef(null)                                // the open recording, or null
   const simRef = useRef(null)
   const simCanvas = useRef(null)
   const videoRef = useRef(null)
+  const endRef = useRef(null)                             // ends the running test, set by GuidedRun
 
   // ── Incoming frames and tag packets ───────────────────────────────────────
   const onFrame = useCallback((t, gray, w, h) => {
-    seen.current.cam = performance.now()
     const p = camProc.current
     if (!p || p.tracker.w !== w || p.tracker.h !== h) {
-      if (p && rec.current) rec.current.events.push({ t, kind: 'camera_changed', w, h })
-      camProc.current = createCameraProcessor({ w, h })
+      if (p && rec.current) {                              // the phone was turned mid-test: keep what there is, wait for it to be turned back
+        if (!rec.current.turned) rec.current.events.push({ t, kind: 'camera_changed', w, h })
+        rec.current.turned = true
+        seen.current.turned = performance.now()
+        return
+      }
+      camProc.current = createCameraProcessor({ w, h, record: !!rec.current })
       breath.current = createLiveBreath()
     }
+    seen.current.cam = performance.now()
     const s = camProc.current.pushFrame(t, gray)
     if (s?.ready) breath.current.push(s.t, s.v, s.held)
   }, [])
@@ -98,6 +106,7 @@ export default function CameraScope() {
   }, [])
 
   const cam = useCameraFrames({ onFrame, videoRef })
+  const camInfo = cam.info
   const tag = useE8sAdvertisements({ onPacket })
   const camOn = isSim ? simOn : cam.state === 'ON'
   const tagOn = isSim ? simOn : tag.state === 'LISTENING' || tag.state === 'STALLED'
@@ -105,7 +114,7 @@ export default function CameraScope() {
   // ── Simulated person and tag ──────────────────────────────────────────────
   useEffect(() => {
     if (!simOn) return
-    const person = createSimPerson({ w: SIM_W, h: SIM_H })
+    const person = createSimPerson({ w: SIM_W, h: SIM_H, smoothNoise: true })
     const sim = createSimSession({ depthPx: 2.5 })
     simRef.current = sim
     const id = setInterval(() => {
@@ -128,19 +137,25 @@ export default function CameraScope() {
   useEffect(() => {
     const id = setInterval(() => {
       const now = performance.now()
+      const r = rec.current
+      if (r && now - (r.perfAt || 0) > 10000) {              // how the phone is coping, for the file
+        r.perfAt = now
+        r.perf.push({ t: Math.round(now - r.startT), fps: Math.round(10 * (camProc.current?.stats().fps ?? 0)) / 10, ms: camInfo().costMs })
+      }
       setLive({
+        turned: now - seen.current.turned < 1500, cost: camInfo().costMs,
         cam: camProc.current?.stats() ?? null, tag: recv.current.snapshot(now),
         camT: seen.current.cam, tagT: seen.current.tag, now, battery: seen.current.battery,
       })
     }, STATS_MS)
     return () => clearInterval(id)
-  }, [])
+  }, [camInfo])
   const camLive = camOn && live.now - live.camT < 1500
   const tagLive = tagOn && live.now - live.tagT < 3000
 
-  // Screen on during the run, whether or not a tag is keeping it awake.
+  // Screen on whenever the camera is, whether or not a tag is keeping it awake.
   useEffect(() => {
-    if (phase !== 'run' && phase !== 'live') return
+    if (!camOn) return
     let lock = null, off = false
     const get = async () => {
       if (document.visibilityState !== 'visible') return
@@ -149,7 +164,47 @@ export default function CameraScope() {
     get()
     document.addEventListener('visibilitychange', get)
     return () => { off = true; document.removeEventListener('visibilitychange', get); lock?.release?.().catch(() => {}) }
+  }, [camOn])
+
+  // The live view and the test fill the screen and hold the phone's orientation:
+  // a phone tilted on its stand would otherwise turn the picture mid-test.
+  const fillScreen = async () => {
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      await window.screen.orientation.lock(window.innerHeight >= window.innerWidth ? 'portrait' : 'landscape')
+    } catch { /* it works in the ordinary window too */ }
+  }
+  useEffect(() => {
+    if (phase !== 'live') return
+    const was = { full: false }
+    const f = () => { if (document.fullscreenElement) was.full = true; else if (was.full) setPhase('setup') }     // back gesture closes the live view
+    f()
+    document.addEventListener('fullscreenchange', f)
+    return () => document.removeEventListener('fullscreenchange', f)
   }, [phase])
+
+  // The back gesture closes the live view, and asks before it ends a test. Without
+  // an entry of its own in the history it would leave the page and lose the run.
+  const overlay = phase === 'live' || phase === 'run'
+  useEffect(() => {
+    if (!overlay) return
+    let popped = false
+    window.history.pushState({ ...window.history.state, cameraScope: phase }, '')
+    const back = () => {
+      if (phase === 'live') { popped = true; leaveScreen(); setPhase('setup'); return }
+      if (window.confirm('End the test now? Finished steps are kept.')) { popped = true; endRef.current?.() }
+      else window.history.pushState({ ...window.history.state, cameraScope: phase }, '')
+    }
+    window.addEventListener('popstate', back)
+    return () => { window.removeEventListener('popstate', back); if (!popped) window.history.back() }
+  }, [overlay, phase])
+
+  // Leaving the page mid-test stops the camera and the tag: put it on record.
+  useEffect(() => {
+    const h = () => rec.current?.events.push({ t: performance.now(), kind: document.visibilityState === 'visible' ? 'page_shown' : 'page_hidden' })
+    document.addEventListener('visibilitychange', h)
+    return () => document.removeEventListener('visibilitychange', h)
+  }, [])
 
   // An unsaved result asks before the page closes.
   const unsaved = phase === 'run' || (phase === 'results' && result?.file && !saved)
@@ -162,6 +217,7 @@ export default function CameraScope() {
 
   // ── The guided run ────────────────────────────────────────────────────────
   const begin = () => {
+    if (!seesBreath && !window.confirm('The camera has not found your breathing yet. Check that your shoulders are in the outline. Start anyway?')) return
     if (!tagOn && !window.confirm('The tag is not connected, so there will be nothing to compare the camera with. Start anyway?')) return
     let ctx = null
     try {
@@ -172,11 +228,12 @@ export default function CameraScope() {
     setAudio(ctx)
     const t = performance.now()
     if (camProc.current) {
-      camProc.current = createCameraProcessor({ w: camProc.current.tracker.w, h: camProc.current.tracker.h })
+      camProc.current = createCameraProcessor({ w: camProc.current.tracker.w, h: camProc.current.tracker.h, record: true })
       breath.current = createLiveBreath()
     }
-    rec.current = { startT: t, wallMs: performance.timeOrigin + t, tag: emptyTag(), blocks: [], events: [], hadTag: tagOn }
+    rec.current = { startT: t, wallMs: performance.timeOrigin + t, tag: emptyTag(), blocks: [], events: [], perf: [] }
     setResult(null); setSaved(false); setPhase('run')
+    fillScreen()
   }
   const onStep = (block) => { simRef.current?.setBlock(block); simRef.current?.setPosture(0) }
   const onBlock = (block) => { rec.current?.blocks.push(block) }
@@ -187,6 +244,7 @@ export default function CameraScope() {
   const onDone = (completed) => {
     const r = rec.current
     rec.current = null
+    leaveScreen()
     const proc = camProc.current
     let score = null, problem = null
     const tagData = r.tag.t.length > 30 ? r.tag : null
@@ -207,7 +265,7 @@ export default function CameraScope() {
       const slim = score && { ...score, blocks: score.blocks.map(({ trace: _trace, ...b }) => b) }
       const text = buildSessionFile({
         startT: r.startT, wallMs: r.wallMs, grid: proc.grid, tag: tagData, blocks: r.blocks, events: r.events, summary: slim, live: breath.current?.breaths ?? [],
-        camInfo: { ...(isSim ? { simulated: true } : cam.info()), cols: proc.tracker.cols, rows: proc.tracker.rows, tile: proc.tracker.tile, stats: proc.stats().fps },
+        camInfo: { ...(isSim ? { simulated: true } : cam.info()), cols: proc.tracker.cols, rows: proc.tracker.rows, tile: proc.tracker.tile, perf: r.perf },
         meta: { page_version: PAGE_VERSION, placement, distance, note: note.trim() || null, completed, simulated: isSim, facing, user_agent: navigator.userAgent },
       })
       file = new File([text], `camera_scope_${fileStamp(r.wallMs)}.json`, { type: 'application/json' })
@@ -227,8 +285,9 @@ export default function CameraScope() {
     setSaved(true)
   }
   // Android shares .txt but not .json; the contents are the same.
-  const asText = result?.file && new File([result.file], result.file.name.replace('.json', '.txt'), { type: 'text/plain' })
-  const canShare = !!(asText && navigator.canShare?.({ files: [asText] }))
+  const file = result?.file
+  const asText = useMemo(() => file && new File([file], file.name.replace('.json', '.txt'), { type: 'text/plain' }), [file])
+  const canShare = useMemo(() => !!(asText && navigator.canShare?.({ files: [asText] })), [asText])
   const share = async () => {
     try { await navigator.share({ files: [asText], title: 'Camera Scope self-test' }); setSaved(true) } catch (err) {
       if (err?.name !== 'AbortError') console.error('Share:', err)
@@ -242,7 +301,7 @@ export default function CameraScope() {
   const aspect = isSim ? SIM_W / SIM_H : cam.size ? cam.size.width / cam.size.height : 0.75
   const focus = `50% ${watching ? 100 * LIVE_FOCUS_Y : 50}%`
   const mirror = !isSim && facing === 'user'
-  const camReady = camLive && live.cam?.fps >= 8
+  const camReady = camLive && live.cam?.fps >= 5, seesBreath = camReady && live.cam.used > 0
   const issues = tag.support.issues
 
   return (
@@ -262,7 +321,7 @@ export default function CameraScope() {
               </div>
               {cam.error && <p style={S.err} role="alert">{cam.error}</p>}
               <ul style={S.ul}>
-                <li>Put the phone on a stand, 50 to 70 cm away. It must not be held.</li>
+                <li>Put the phone upright on a stand, 50 to 70 cm away. It must not be held.</li>
                 <li>Fit your head and both shoulders inside the outline.</li>
                 <li>Face the light, and wear a top with some pattern or folds.</li>
               </ul>
@@ -278,9 +337,9 @@ export default function CameraScope() {
               </div>
               {camOn && (
                 <>
-                  <Button onClick={() => setPhase('live')} disabled={!camReady}>Open live tracker</Button>
+                  <Button onClick={() => { setPhase('live'); fillScreen() }} disabled={!camReady}>Open live tracker</Button>
                   <LiveTrace read={() => camProc.current?.history(20000)} color="--pkd" min={0.8} label="Live movement seen by the camera" />
-                  <p style={S.hint}>{cameraWords(live.cam)}</p>
+                  <p style={S.hint}>{cameraWords(live.cam)}{live.cost ? ` ${Math.round(live.cost)} ms of work per frame.` : ''}</p>
                 </>
               )}
             </div>
@@ -306,6 +365,7 @@ export default function CameraScope() {
                     <Button variant="secondary" onClick={() => tag.connect({ showAll: true })} disabled={!tag.support.ok || tag.state === 'PICKING'}>Show all devices</Button>
                     {tag.support.canReconnect && <Button variant="quiet" onClick={tag.reconnectLast} disabled={!tag.support.ok}>Use last tag</Button>}
                   </div>
+                  <p style={S.hint}>The tag has no name. Pick “Unknown or unsupported device” ending 53:3F. If the list is empty, turn on Bluetooth and Location, or try Show all devices.</p>
                 </>
               )}
               {isSim && !simOn && <p style={S.p}>The simulated tag starts with the simulated person.</p>}
@@ -340,8 +400,9 @@ export default function CameraScope() {
               <label style={S.check}>
                 <input type="checkbox" checked={voice} onChange={e => setVoice(e.target.checked)} style={S.box24} /> Spoken prompts
               </label>
+              <p style={S.p}>First turn on Do Not Disturb, turn up the media volume, and charge the phone or plug it in.</p>
               <div style={S.row}>
-                <Chip tone={camReady ? 'success' : 'neutral'}>{camReady ? 'Camera ready' : 'Camera not ready'}</Chip>
+                <Chip tone={seesBreath ? 'success' : 'neutral'}>{seesBreath ? 'Camera sees breathing' : camReady ? 'Looking for breathing' : 'Camera not ready'}</Chip>
                 <Chip tone={tagLive ? 'success' : 'neutral'}>{tagLive ? 'Tag ready' : 'No tag yet'}</Chip>
               </div>
               <Button onClick={begin} disabled={!camReady}>Start the guided test</Button>
@@ -360,11 +421,11 @@ export default function CameraScope() {
       </div>
 
       {watching && (
-        <LiveView liveRef={breath} camRef={camProc} tagRef={tagLog} hasTag={tagLive} cameraOk={camLive} onClose={() => setPhase('setup')} />
+        <LiveView liveRef={breath} camRef={camProc} tagRef={tagLog} hasTag={tagLive} cameraOk={camLive} onClose={() => { leaveScreen(); setPhase('setup') }} />
       )}
       {running && (
-        <GuidedRun audio={audio} voice={voice} health={{ camera: camLive, tag: tagOn ? tagLive : null }}
-          onBlock={onBlock} onStep={onStep} onEvent={onEvent} onDone={onDone} />
+        <GuidedRun audio={audio} voice={voice} health={{ camera: camLive, turned: live.turned, tag: tagOn ? tagLive : null }}
+          onBlock={onBlock} onStep={onStep} onEvent={onEvent} onDone={onDone} endRef={endRef} />
       )}
     </PageShell>
   )

@@ -88,7 +88,7 @@ for (const bpm of [5, 12, 25]) {
 console.log('\n5. A whole guided session, simulated person and tag')
 {
   const w = 200, h = 320, fps = 10
-  const person = createSimPerson({ w, h }), sim = createSimSession({ depthPx: 2 }), pr = createCameraProcessor({ w, h })
+  const person = createSimPerson({ w, h }), sim = createSimSession({ depthPx: 2 }), pr = createCameraProcessor({ w, h, record: true })
   const blocks = [], tag = { t: [], x: [], y: [], z: [], counts: [] }
   let t = 1000
   const tick = () => {

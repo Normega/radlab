@@ -50,6 +50,27 @@ console.log('\n3. Other movement is told apart from breathing')
   }
 }
 
+console.log('\n3a. As a phone camera delivers it')
+{
+  const b = breath(1.5), dim = { smoothNoise: true, noise: 3 }
+  const cases = [
+    ['smeared noise, patterned wall', createSimPerson({ w, h, ...dim })],
+    ['smeared noise, blank wall', createSimPerson({ w, h, ...dim, blankWall: true })],
+    ['blank wall and plain shirt', createSimPerson({ w, h, smoothNoise: true, blankWall: true, plain: true })],
+  ]
+  for (const [name, who] of cases) {
+    const r = run(s => ({ up: b(s) }), 45, who)
+    ok(r.r > 0.95, `${name}: r = ${r.r.toFixed(3)}`)
+  }
+  const wall = createSimPerson({ w, h, ...dim, blankWall: true }), tr = createTileTracker({ w, h })
+  for (let i = 0; i < 40; i++) tr.push(wall.frame())
+  const room = createCameraProcessor({ w, h }).border.filter(k => tr.last.ok[k]).length
+  ok(room === 0, 'no tile of a blank wall is trusted')
+  const pr = createCameraProcessor({ w, h })
+  for (let i = 0; i < 15 * 20; i++) pr.pushFrame(i * 1000 / 15, person.frame())
+  ok(Math.abs(pr.grid.t.length - 200) <= 3, `15 frames a second are stored at 10 a second (${pr.grid.t.length} in 20 s)`)
+}
+
 console.log('\n3b. Nothing there, nothing claimed')
 {
   ok(run(() => ({ up: 0, empty: true }), 40).n === 0, 'an empty chair gives no trace')

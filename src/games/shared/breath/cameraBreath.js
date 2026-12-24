@@ -17,8 +17,9 @@
 // Tests: node src/games/shared/breath/cameraBreath.test.mjs
 
 export const CAMERA_ALGO_VERSION = 'cam-2.0'
-export const TILE_PX = 40            // on a frame whose short side is SHORT_SIDE_PX
-export const SHORT_SIDE_PX = 360
+export const TILE_PX = 40            // on a frame whose long side is LONG_SIDE_PX
+export const LONG_SIDE_PX = 640
+export const MISFIT = 0.6            // frame-to-frame difference allowed, as a share of the tile's pattern
 export const GRID_HZ = 10            // rate at which tile movements are stored
 export const MIN_TEXTURE = 0.6       // RMS gradient (grey levels/px, camera noise removed) a tile needs
 
@@ -30,9 +31,9 @@ export function toGray(rgba, out) {
   return out
 }
 
-// Working size for a camera frame: short side SHORT_SIDE_PX, both sides whole tiles.
-export function workingSize(videoW, videoH, { shortSide = SHORT_SIDE_PX, tile = TILE_PX } = {}) {
-  const k = shortSide / Math.min(videoW, videoH)
+// Working size for a camera frame: long side LONG_SIDE_PX, both sides whole tiles.
+export function workingSize(videoW, videoH, { longSide = LONG_SIDE_PX, tile = TILE_PX } = {}) {
+  const k = longSide / Math.max(videoW, videoH)
   const round = (v) => Math.max(tile * 2, Math.round(v * k / tile) * tile)
   return { w: round(videoW), h: round(videoH) }
 }
@@ -61,7 +62,7 @@ export function createTileTracker({ w, h, tile = TILE_PX, maxShift = 10, maxStep
   const contrast = new Float32Array(n)
   const baseY = new Float32Array(n), baseX = new Float32Array(n)
   const dy = new Float32Array(n), dx = new Float32Array(n)     // shift from the reference, down and right
-  const age = new Int32Array(n)
+  const age = new Int32Array(n), fails = new Uint8Array(n)
   const up = new Float32Array(n), side = new Float32Array(n)
   const ok = new Uint8Array(n), usable = new Uint8Array(n)
   const texture = new Float32Array(n), sideways = new Uint8Array(n)   // sideways: has texture across as well as up
@@ -69,7 +70,8 @@ export function createTileTracker({ w, h, tile = TILE_PX, maxShift = 10, maxStep
 
   function rekey(k, gray) {
     const c = k % cols, r = (k - c) / cols, x0 = c * tile, y0 = r * tile
-    let sy = 0, sx = 0, sk = 0, yy = 0, xx = 0, kk = 0, yx = 0, yk = 0, xk = 0, cy = 0, cx = 0
+    let sy = 0, sx = 0, sk = 0, yy = 0, xx = 0, kk = 0, yx = 0, yk = 0, xk = 0, cy = 0, cx = 0, py = 0, pX = 0
+    const half = (tile - 1) / 2
     for (let y = y0; y < y0 + tile; y++) {
       const row = y * w, a = (y > 0 ? y - 1 : y) * w, b = (y < h - 1 ? y + 1 : y) * w
       for (let x = x0; x < x0 + tile; x++) {
@@ -79,6 +81,7 @@ export function createTileTracker({ w, h, tile = TILE_PX, maxShift = 10, maxStep
         ref[row + x] = v; GY[row + x] = gy; GX[row + x] = gx
         sy += gy; sx += gx; sk += v
         yy += gy * gy; xx += gx * gx; kk += v * v; yx += gy * gx; yk += gy * v; xk += gx * v
+        py += (y - y0 - half) * v; pX += (x - x0 - half) * v
         // neighbours share real texture but not camera noise
         if (x > x0) cy += gy * GY[row + x - 1]
         if (y > y0) cx += gx * GX[row - w + x]
@@ -89,7 +92,8 @@ export function createTileTracker({ w, h, tile = TILE_PX, maxShift = 10, maxStep
     mean[3 * k] = my; mean[3 * k + 1] = mx; mean[3 * k + 2] = mk
     cy = Math.max(0, cy / px - my * my); cx = Math.max(0, cx / px - mx * mx)
     texture[k] = Math.sqrt(cy)
-    contrast[k] = Math.sqrt(Math.max(0, kk) / px)
+    // pattern left once even shading is taken out: a blank wall has none
+    contrast[k] = Math.sqrt(Math.max(0, kk - (py * py + pX * pX) / (px * (tile * tile - 1) / 12)) / px)
     usable[k] = texture[k] >= MIN_TEXTURE ? 1 : 0
     const A = yy * 1.001 + 1e-3, D = xx + 0.08 * yy + 1e-3, F = kk * 1.02 + 1e-3
     // symmetric 3x3 inverse of [[A, yx, yk], [yx, D, xk], [yk, xk, F]]
@@ -164,9 +168,10 @@ export function createTileTracker({ w, h, tile = TILE_PX, maxShift = 10, maxStep
           if (Math.abs(Y - fromY) > maxStep || Math.abs(X - fromX) > maxStep) { good = false; break }
           if (last < 0.02) break
         }
-        if (!good || last > 0.8 || resid > Math.max(4, 0.6 * contrast[k])) {     // lost: start again, no movement credited
-          lost++
+        if (!good || last > 0.8 || resid > MISFIT * contrast[k]) {     // lost: start again, no movement credited
+          fails[k] = age[k] <= 2 ? fails[k] + 1 : 1
           rekey(k, gray); ok[k] = 0
+          if (fails[k] >= 3) { usable[k] = 0; fails[k] = 2 } else lost++   // never matches: camera noise, not a pattern
           continue
         }
         dy[k] = Y; dx[k] = X
@@ -196,18 +201,54 @@ const mid = (v) => {
   const m = v.length >> 1
   return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2
 }
-export function shakeOf(values, ok, border) {
-  const v = []
-  for (const k of border) if (ok[k]) v.push(values[k])
-  return v.length < 4 ? 0 : mid(v)
+// One shared movement from several tiles: the middle of their positions, each
+// measured from where it joined. Tiles can come and go without a step, nothing
+// builds up over time, and a tile that wanders off from the rest is sent to the
+// back of the queue. With too few tiles, or no agreement, the last value holds.
+function createShared(n, atLeast, unit = 1) {
+  const off = new Float64Array(n), joined = new Uint8Array(n)
+  let total = 0, seen = false
+  return {
+    push(values, use) {
+      const v = []
+      for (let k = 0; k < n; k++) if (use[k] && joined[k]) v.push(values[k] * unit - off[k])
+      if (v.length >= atLeast) {
+        const m = mid(v), spread = mid(v.map(x => Math.abs(x - m)))
+        if (spread < 0.3) { total = m; seen = true }
+      }
+      for (let k = 0; k < n; k++) {
+        if (!use[k]) { joined[k] = 0; continue }
+        const x = values[k] * unit
+        if (!joined[k] || Math.abs(x - off[k] - total) > 0.8) { off[k] = x - total; joined[k] = 1 }
+      }
+      return total
+    },
+    get seen() { return seen },
+  }
 }
-// How far the person has swayed sideways: the middle value of the tiles that
-// can see it (a face, a patterned shirt), less the phone's own movement.
-export function swayOf(r, isBorder, border) {
-  const v = [], room = []
-  for (let k = 0; k < r.ok.length; k++) if (r.ok[k] && r.sideways[k] && !isBorder[k]) v.push(r.side[k])
-  for (const k of border) if (r.ok[k] && r.sideways[k]) room.push(r.side[k])
-  return v.length < 2 ? NaN : mid(v) - (room.length >= 3 ? mid(room) : 0)
+// push(values, ok) → how far the room has moved so far (up, in the units given)
+export function createShake(border, unit = 1) {
+  let shared = null, use = null
+  return {
+    push(values, ok) {
+      if (!shared) { shared = createShared(ok.length, Math.max(4, Math.ceil(border.length / 4)), unit); use = new Uint8Array(ok.length) }
+      for (const k of border) use[k] = ok[k]
+      return shared.push(values, use) / unit
+    },
+  }
+}
+// How far the person has swayed sideways (px): from the tiles that can see it (a
+// face, a patterned shirt), less the phone's own movement. NaN until any can.
+export function createSway(isBorder) {
+  const n = isBorder.length, body = createShared(n, 2), room = createShared(n, 4)
+  const b = new Uint8Array(n), r = new Uint8Array(n)
+  return {
+    push({ side, ok, sideways }) {
+      for (let k = 0; k < n; k++) { const g = ok[k] && sideways[k] ? 1 : 0; b[k] = isBorder[k] ? 0 : g; r[k] = isBorder[k] ? g : 0 }
+      const x = body.push(side, b) - room.push(side, r)
+      return body.seen ? x : NaN
+    },
+  }
 }
 
 // ── Small filters ───────────────────────────────────────────────────────────
@@ -395,12 +436,13 @@ export function correlation(a, b) {
 // walking behind does not pull the trace.
 //   push({ values (up), ok, sway }, model) → { v, held }
 //   held = share of the weight that was tracked
-export function createCombiner(border = []) {
-  let prev = null, prevShake = 0, prevSway = NaN, v = 0
+export function createCombiner(border = [], unit = 1) {
+  const room = createShake(border, unit)
+  let prev = null, was = null, prevShake = 0, prevSway = NaN, v = 0
   const resid = []
   return {
-    push({ values, ok, sway = NaN }, { w, g, beta }, unit = 1) {
-      const shake = shakeOf(values, ok, border)
+    push({ values, ok, sway = NaN }, { w, g, beta }) {
+      const shake = room.push(values, ok)
       let held = 0
       if (prev) {
         const dSh = shake - prevShake
@@ -409,24 +451,24 @@ export function createCombiner(border = []) {
         const fit = (scale, about) => {
           let a = 0, b = 0
           for (let k = 0; k < w.length; k++) {
-            if (!w[k] || !ok[k]) continue
+            if (!w[k] || !ok[k] || !was[k]) continue
             const d = change(k), h = scale ? Math.min(1, scale / (Math.abs(d - g[k] * about) + 1e-9)) : 1
             a += h * w[k] * g[k] * d; b += h * w[k] * g[k] * g[k]
           }
           return b > 0 ? a / b : 0
         }
-        for (let k = 0; k < w.length; k++) if (w[k] && ok[k]) held += w[k]
+        for (let k = 0; k < w.length; k++) if (w[k] && ok[k] && was[k]) held += w[k]
         if (held > 0.15) {
           let step = fit(0, 0)
           for (let it = 0; it < 3; it++) {
             resid.length = 0
-            for (let k = 0; k < w.length; k++) if (w[k] && ok[k]) resid.push(Math.abs(change(k) - g[k] * step))
+            for (let k = 0; k < w.length; k++) if (w[k] && ok[k] && was[k]) resid.push(Math.abs(change(k) - g[k] * step))
             step = fit(1.5 * mid(resid) + 0.02 / unit, step)
           }
           v += step * unit
         }
       }
-      prev = Float32Array.from(values); prevShake = shake; prevSway = sway
+      prev = Float32Array.from(values); was = Uint8Array.from(ok); prevShake = shake; prevSway = sway
       return { v, held }
     },
   }
@@ -445,8 +487,9 @@ export function learnFromGrid({ up, ok, sway }, cols, rows, fs = GRID_HZ) {
   const n = cols * rows, len = up.length, border = borderTiles(cols, rows), skip = new Uint8Array(n)
   for (const k of border) skip[k] = 1
   const S = Array.from({ length: n }, () => new Float64Array(len)), okf = new Float32Array(n)
+  const room = createShake(border, 0.01)
   for (let i = 0; i < len; i++) {
-    const sh = shakeOf(up[i], ok[i], border)
+    const sh = room.push(up[i], ok[i])
     for (let k = 0; k < n; k++) { S[k][i] = (up[i][k] - sh) / 100; okf[k] += ok[i][k] / len }
   }
   // sway is known only while a face or patterned cloth is tracked
@@ -466,15 +509,17 @@ export function learnFromGrid({ up, ok, sway }, cols, rows, fs = GRID_HZ) {
 //   p.grid                             everything stored: { t, up: [Int16Array], ok, sway }
 //
 // The stored grid keeps every tile at ~10 Hz in 1/100 px, before any correction.
-export function createCameraProcessor({ w, h, gridHz = GRID_HZ, learnS = 25, keepMs = 65000 } = {}) {
+// record: keep all of it (a guided test). Otherwise only what learning needs, so
+// the live view can stay open for hours.
+export function createCameraProcessor({ w, h, gridHz = GRID_HZ, learnS = 25, keepMs = 65000, record = false } = {}) {
   const tracker = createTileTracker({ w, h })
   const n = tracker.n, border = borderTiles(tracker.cols, tracker.rows)
+  const T = [], U = [], O = [], X = []
   const isBorder = new Uint8Array(n)
   for (const k of border) isBorder[k] = 1
-  const T = [], U = [], O = [], X = []
   const live = { t: [], v: [] }
-  const mix = createCombiner(border)
-  let lastGrid = -Infinity, lastLearn = -Infinity, frames = [], held = 0
+  const mix = createCombiner(border), sideStep = createSway(isBorder)
+  let nextGrid = -Infinity, lastLearn = -Infinity, frames = [], held = 0
   let acc = new Float64Array(n), accN = 0, accOk = new Uint16Array(n)
   let weights = { w: new Float32Array(n), g: new Float32Array(n), beta: new Float32Array(n), share: NaN, used: 0, agree: NaN }
 
@@ -493,7 +538,7 @@ export function createCameraProcessor({ w, h, gridHz = GRID_HZ, learnS = 25, kee
       const r = tracker.push(gray)
       frames.push(t)
       while (frames.length && t - frames[0] > 3000) frames.shift()
-      const sway = swayOf(r, isBorder, border)
+      const sway = sideStep.push(r)
       const m = mix.push({ values: r.up, ok: r.ok, sway }, weights)
       held += 0.2 * ((weights.used ? m.held : 0) - held)
       if (weights.used) {
@@ -505,14 +550,20 @@ export function createCameraProcessor({ w, h, gridHz = GRID_HZ, learnS = 25, kee
       }
       for (let k = 0; k < n; k++) { acc[k] += r.up[k]; accOk[k] += r.ok[k] }
       accN++
-      if (t - lastGrid >= 1000 / gridHz - 4) {
+      if (t >= nextGrid) {
         const row = new Int16Array(n), okRow = new Uint8Array(n)     // average since the last grid sample
         for (let k = 0; k < n; k++) {
           row[k] = Math.max(-32767, Math.min(32767, Math.round(acc[k] / accN * 100)))
           okRow[k] = accOk[k] === accN ? 1 : 0
         }
         T.push(t); U.push(row); O.push(okRow); X.push(Number.isFinite(sway) ? Math.round(sway * 100) : null)
-        acc = new Float64Array(n); accOk = new Uint16Array(n); accN = 0; lastGrid = t
+        acc = new Float64Array(n); accOk = new Uint16Array(n); accN = 0
+        // from the schedule, not from this frame, so 15 or 24 frames a second still average 10 Hz
+        nextGrid = t - nextGrid < 1000 / gridHz ? nextGrid + 1000 / gridHz : t + 1000 / gridHz
+        if (!record && T.length > 2 * learnS * gridHz) {
+          const cut = T.length - learnS * gridHz
+          for (const a of [T, U, O, X]) a.splice(0, cut)
+        }
         if (t - lastLearn > (weights.used ? 2000 : 1000) && T.length >= gridHz * 8) { lastLearn = t; learn() }
       }
       return { t, v: m.v, held: weights.used ? m.held : 0, ready: weights.used > 0 }
@@ -543,8 +594,9 @@ export function createCameraProcessor({ w, h, gridHz = GRID_HZ, learnS = 25, kee
 // frame({ up, side, shakeX, shakeY, gain, empty, visitor }) → grey frame: torso
 // raised and swayed (px) over a still room, camera shake, exposure gain, someone
 // walking behind (visitor 0-1 across), sensor noise. plain: a shirt with almost
-// no pattern.
-export function createSimPerson({ w, h, seed = 3, noise = 1.5, plain = false } = {}) {
+// no pattern. blankWall: an evenly shaded wall. smoothNoise: noise smeared over
+// neighbouring pixels, as phone cameras leave it.
+export function createSimPerson({ w, h, seed = 3, noise = 1.5, plain = false, blankWall = false, smoothNoise = false } = {}) {
   let a = seed >>> 0
   const rand = () => {
     a = (a + 0x6D2B79F5) >>> 0
@@ -564,7 +616,7 @@ export function createSimPerson({ w, h, seed = 3, noise = 1.5, plain = false } =
     }
     return out
   }
-  const bg = texture(Math.max(8, Math.round(w / 14)), 145, 205)
+  const bg = blankWall ? Float32Array.from({ length: w * h }, (_, i) => 200 - 40 * (i % w) / w - 20 * Math.floor(i / w) / h) : texture(Math.max(8, Math.round(w / 14)), 145, 205)
   const shirt = plain ? texture(Math.round(w / 5), 78, 92) : texture(Math.max(5, Math.round(w / 45)), 55, 115)
   const mask = new Float32Array(w * h)
   const cx = w / 2, headY = h * 0.27, headR = w * 0.15, shY = h * 0.46
@@ -580,6 +632,10 @@ export function createSimPerson({ w, h, seed = 3, noise = 1.5, plain = false } =
   }
   const N = 65536
   const noiseTab = Float32Array.from({ length: N }, () => noise * Math.sqrt(-2 * Math.log(rand() + 1e-9)) * Math.cos(2 * Math.PI * rand()))
+  if (smoothNoise) {                                        // blur along both directions, then restore the size
+    const a = Float32Array.from(noiseTab), at = (i) => a[(i + 2 * N) % N]
+    for (let i = 0; i < N; i++) noiseTab[i] = (at(i - 1) + at(i) + at(i + 1) + at(i - w) + at(i) + at(i + w) + at(i - w - 1) + at(i + w + 1) + at(i + 1 - w) + at(i - 1 + w)) / 3.46
+  }
   const out = new Float32Array(w * h)
   const clampY = (y) => Math.max(0, Math.min(h - 1, y)), clampX = (x) => Math.max(0, Math.min(w - 1, x))
   return {

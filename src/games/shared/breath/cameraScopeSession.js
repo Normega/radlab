@@ -49,9 +49,9 @@ export function cameraTrace(grid, blocks) {
   const pick = (a) => idx.map(i => a[i])
   const weights = learnFromGrid({ up: pick(grid.up), ok: pick(grid.ok), sway: pick(grid.sway) }, grid.cols, grid.rows)
   if (weights.used < 3) return null
-  const mix = createCombiner(borderTiles(grid.cols, grid.rows)), v = [], lost = []
+  const mix = createCombiner(borderTiles(grid.cols, grid.rows), 0.01), v = [], lost = []
   grid.t.forEach((t, i) => {
-    const m = mix.push({ values: grid.up[i], ok: grid.ok[i], sway: grid.sway[i] ?? NaN }, { ...weights }, 0.01)
+    const m = mix.push({ values: grid.up[i], ok: grid.ok[i], sway: grid.sway[i] ?? NaN }, weights)
     v.push(m.v)
     if (i && m.held < 0.5) lost.push(t)
   })

@@ -10,14 +10,18 @@ import { useEffect, useRef } from 'react'
 //   focusY             which part to keep when the picture is cropped (0 top, 1 bottom)
 
 const LAYER = { position: 'absolute', inset: 0, width: '100%', height: '100%', mixBlendMode: 'screen' }
+const DRAW_MS = 30
 const DOT_TRAVEL = 0.35          // a normal breath moves a dot this share of a tile
 
 export default function BreathMap({ procRef, liveRef, aspect, mirror, focusY = 0.5 }) {
   const ref = useRef(null)
   useEffect(() => {
     let raf = 0, slow = null, tiny = null, colour = null
-    const draw = () => {
+    let drawn = 0
+    const draw = (at) => {
       raf = requestAnimationFrame(draw)
+      if (at - drawn < DRAW_MS) return                       // 30 a second is plenty, and keeps the phone cool
+      drawn = at
       const cv = ref.current, p = procRef.current, live = liveRef.current
       if (!cv || !p) return
       const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight
