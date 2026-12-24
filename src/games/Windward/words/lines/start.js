@@ -25,6 +25,10 @@ export default [
 
   // --- the notice on the shed door
   ['safe.title', 'title', 'sign', 'before you fly'],
+  ['safe.who', 'notice', 'sign', 'this is for adults. ask your doctor first if you are pregnant, or have a heart, lung or blood pressure condition, epilepsy, panic attacks or a history of fainting.'],
+  ['safe.where', 'body', 'sign', 'never while driving, standing, or in or near water.'],
+  ['safe.read', 'button', 'ui', 'i have read this'],
+  ['safe.daily', 'label', 'sign', 'sitting down, not driving, not in water.'],
   ['safe.seat', 'body', 'sign', 'sit down for this one, somewhere steady.', { src: 'kw' }],
   ['safe.1', 'body', 'sign', 'if you feel dizzy, light-headed or tingly, stop and breathe normally.', { src: 'kw' }],
   ['safe.2', 'body', 'sign', 'these are common signs of breathing more air than your body needs.', { src: 'kw' }],
@@ -40,7 +44,7 @@ export default [
   ['first.1', 'body', 'sign', 'six kites, breathing as you like.'],
   ['first.2', 'body', 'sign', 'there is no shape to make. each breath draws one kite.'],
   ['first.go', 'button', 'ui', 'start'],
-  ['first.dizzy', 'body', 'sign', 'the yard is still here. your own breath is enough for today.'],
+  ['first.dizzy', 'body', 'sign', 'that is all for today. the rest of the yard is here another day.'],
 
   // --- the meeting: Norm's four beats, as he wrote them
   ['meet.1', 'caption', 'km', 'i was watching you fly.', { src: 'norm' }],
@@ -55,6 +59,8 @@ export default [
   // --- sizes
   ['size.label', 'label', 'ui', 'kite size', { src: 'kw' }],
   ['size.cut', 'body', 'sign', (d) => `${SIZE[d.size]} size: an even kite lasts ${d.seconds} seconds.`, { eg: { size: 'medium', seconds: 9 } }],
+  ['size.slowerEven', 'body', 'sign', (d) => `an even kite at ${SIZE[d.size]} takes ${d.seconds} seconds. your own breath took ${d.own}. slower than yours, and any size is fine.`,
+    { eg: { size: 'medium', seconds: 9, own: 5 } }],
   ['size.fallback', 'caption', 'km', "i'll start you on medium. i can recut any time."],
   ['size.same', 'caption', 'km', 'a smaller kite is the same kite.', { src: 'plan' }],
   ['size.option', 'button', 'ui', (d) => `${SIZE[d.size]} · ${d.seconds} s a breath`, { eg: { size: 'full', seconds: 11 } }],
@@ -86,6 +92,8 @@ export default [
   ['keep.ask', 'title', 'sign', 'keep your kites?', { src: 'plan' }],
   ['keep.why', 'body', 'sign', 'an account keeps them, on this device and any other.'],
   ['keep.guest', 'body', 'sign', 'without one they live in this browser only. an iphone clears them after seven days without a visit.'],
+  ['keep.backups', 'body', 'sign', 'if you delete your account, backup copies clear in time, not at once.'],
+  ['keep.owner', 'body', 'sign', "nobody reads your records as routine. the site's owner could look by hand."],
   ['keep.yes', 'button', 'ui', 'keep them'],
   ['keep.no', 'button', 'ui', 'not now'],
   ['keep.later', 'label', 'sign', 'the offer stays in your profile.'],

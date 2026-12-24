@@ -10,7 +10,9 @@ export const ROW = { ...D8_ROW, ...LATER }
 export const SIZE = { full: 'full', medium: 'medium', small: 'small' }
 export const PART = { rest: 'rest', in: 'in', pause: 'pause', out: 'out' }
 export const BREATH = { rest: 'rest', in: 'in-breath', pause: 'pause', out: 'out-breath' }
-export const PACE = { quicker: 'quicker', yours: 'your pace', slower: 'slower' }
+const D8_PACE = { quicker: 'quicker', yours: 'your pace', slower: 'slower' }
+// S12: 'middle' when the 5.0 to 7.3 s limits moved the middle pace off the player's own
+export const PACE = { ...D8_PACE, middle: 'middle' }
 export const RANK = {
   novice: 'novice', apprentice: 'apprentice', adept: 'adept', expert: 'expert',
   veteran: 'veteran', master: 'master', grandmaster: 'grandmaster',
@@ -35,7 +37,8 @@ export default [
   ...all('name.size', SIZE),
   ...all('name.part', PART, 'kw'),
   ...all('name.breath', BREATH),
-  ...all('name.pace', PACE, 'd8'),
+  ...all('name.pace', D8_PACE, 'd8'),
+  ['name.pace.middle', 'chip', 'ui', PACE.middle],
   ...all('name.rank', RANK, 'norm'),
   ...all('name.who', TEACHER, 'plan'),
   ...all('name.place', PLACE, 'plan'),
