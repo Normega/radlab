@@ -209,7 +209,7 @@ async function full(browser) {
   await ui.press.down('one'); await sleep(200); await ui.press.up('one')   // does nothing, and is written down
   await sleep(500)
   await ui.shot('11-heart-watching')
-  await ui.page.waitForFunction(() => document.querySelector('[data-begin]').textContent === 'begin', { timeout: 10000 })
+  await ui.page.waitForFunction(() => document.querySelector('[data-begin]').textContent.startsWith('begin'), { timeout: 10000 })
   await flyRound(ui, 'one', even, { shot: '12-heart' })
   played.push({ control: 'one', kind: 'heart', row: 'even', plan: even, met: 6, extra: { [END.ignored]: '1' } })
   const text = await results(ui)
