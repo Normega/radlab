@@ -95,6 +95,9 @@ export const EXPORT_TABLES = [
   { table: 'bcat_threshold_runs',      category: 'Games',         label: 'BCAT threshold — Runs',      strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
   { table: 'bcat_threshold_trials',    category: 'Games',         label: 'BCAT threshold — Trials',    strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
   { table: 'bcat_threshold_results',   category: 'Games',         label: 'BCAT threshold — Results',   strategy: 'study',    ownerSpace: 'profile',  ownerCol: 'user_id' },
+  { table: 'bcat_pilot_runs', category: 'Games', label: 'BCAT scanner pilot — Runs', strategy: 'study', ownerSpace: 'profile', ownerCol: 'user_id' },
+  { table: 'bcat_pilot_trials', category: 'Games', label: 'BCAT scanner pilot — Trials', strategy: 'study', ownerSpace: 'profile', ownerCol: 'user_id' },
+  { table: 'bcat_pilot_results', category: 'Games', label: 'BCAT scanner pilot — Results', strategy: 'study', ownerSpace: 'profile', ownerCol: 'user_id' },
   // Questionnaires
   { table: 'questionnaire_responses',  category: 'Questionnaires', label: 'Questionnaire Responses',   strategy: 'profile',  col: 'user_id' },
   // Composable instruments (likert_slider / multiple_choice / open_list /
