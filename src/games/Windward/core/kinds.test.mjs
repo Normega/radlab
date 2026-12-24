@@ -271,7 +271,7 @@ test('every kind can be flown, and its marks are one of six', () => {
     assert.equal(round.result().earned, KINDS[kind].earns ? true : null, kind)
   }
   assert.deepEqual(slotMarks({ kind: 'rule', row: 'matched' }, []), Array(6).fill(null))
-  assert.equal(RULES.version, 'windward-2')
+  assert.equal(RULES.version, 'windward-3')
 })
 
 test('E6: the size from the first round', () => {
@@ -328,10 +328,11 @@ test('an old record names no rules, or the old ones, and still earns what it ear
   const round = createRound({ spec: { kind: 'rule', row: 'slow' } })
   flyAll(round, Array(6).fill(at([1000, 7000, 1000, 8000])))
   const now = round.result()
-  assert.deepEqual([now.rules, now.earned], ['windward-2', false])
+  assert.deepEqual([now.rules, now.earned], ['windward-3', false])
   const { rules: _, ...old } = now
   assert.equal(replayRound(old).earned, true)
   assert.equal(replayRound({ ...old, rules: 'windward-1' }).earned, true)
+  assert.equal(replayRound({ ...old, rules: 'windward-2' }).earned, false)
   assert.equal(replayRound(now).earned, false)
 })
 test('S3: while resting nothing may start, own rounds included', () => {

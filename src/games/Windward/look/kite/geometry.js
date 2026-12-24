@@ -68,6 +68,13 @@ export function slimness(parts) {
   return h ? w / h : Infinity
 }
 
+// How heavy the ink inside a sail may be, from 0 to 1. A turn of 0.1 s is a sail a few px
+// across, and full lines would cover all of its paper.
+export function inkIn(parts, frame, roomy = 14) {
+  const across = (reachOf('pause', parts.pause) + reachOf('rest', parts.rest)) * frame.u
+  return across > 0 ? Math.min(1, across / roomy) : 1
+}
+
 // The box a kite fills, in units, with the hub at 0,0.
 export function boxOf(parts) {
   return { left: reachOf('rest', parts.rest), right: reachOf('pause', parts.pause), up: reachOf('in', parts.in), down: reachOf('out', parts.out) }

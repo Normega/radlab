@@ -83,5 +83,6 @@ A kite is `{ begin, end, rest, in, pause, out, ended, scored, flags, success, fa
 - `slowDown`: two whole breaths in a row under 3 s, in any round. `air`: two kites whose pause or rest is under half of a planned
   1.5 s or more. A slow kite over 15 s does not count, and `letGo` shows as it passes.
 - A result names its `rules`. One that names none is read by the first ones, `windward-1`.
+  `windward-3`: a pause or rest counts from 0.1 s. Rounds flown under 1 and 2 keep their 0.3 s.
 - `endedBy`: `flown`, `stop`, `dizzy`, `cap` (180 s), `time`, `quick` (three cells in a row under 3.5 s).
 - Days, caps across rounds, what is earned over a career: `../career`.

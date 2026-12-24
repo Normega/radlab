@@ -71,22 +71,24 @@ export function planFor(spec, size, slot = 0) {
 
 const isFinished = (kite) => kite.ended === 'flown'
 
+// Logs from before results named their rules were scored by these.
+export const FIRST_RULES = 'windward-1'
+const LONG_RESTS = [FIRST_RULES, 'windward-2']         // a pause or rest had to last 0.3 s
+
 // The names of the clean-kite limits this kite is outside; empty when it is clean.
-export function uncleanBy(kite) {
+export function uncleanBy(kite, rules = RULES.version) {
   if (!isFinished(kite)) return ['unfinished']
   const { clean } = RULES
+  const partMin = LONG_RESTS.includes(rules) ? clean.partMinWas : clean.partMin
   const out = []
   for (const p of PARTS) {
     const breath = p === 'in' || p === 'out'
-    if (kite[p] < (breath ? clean.breathMin : clean.partMin)) out.push(`${p}Short`)
+    if (kite[p] < (breath ? clean.breathMin : partMin)) out.push(`${p}Short`)
     if (kite[p] > (breath ? clean.breathMax : clean.stillMax)) out.push(`${p}Long`)
   }
   if (wholeOf(kite) < clean.wholeMin) out.push('wholeShort')
   return out
 }
-
-// Logs from before results named their rules were scored by these.
-export const FIRST_RULES = 'windward-1'
 
 const shape = {
   even: (k) => isEqual(k.in, k.out),
@@ -106,7 +108,7 @@ const shape = {
 // Every level 1 relation for one kite, whatever was asked for, and whether it is
 // clean. `matched` is null until there is a kite before it to match.
 export function relationsOf(kite, before = null, rules = RULES.version) {
-  const clean = uncleanBy(kite).length === 0
+  const clean = uncleanBy(kite, rules).length === 0
   const rows = RULE_ROWS.map((id) => [id, id === 'matched' && !before ? null : clean && shape[id](kite, before, rules)])
   return { clean, ...Object.fromEntries(rows) }
 }
@@ -186,7 +188,7 @@ export function judgeRound(spec, kites, answers = {}, rules = RULES.version) {
       }
     } else if (spec.kind === 'rule') {
       success = relations[spec.row]
-      failed = uncleanBy(kite)
+      failed = uncleanBy(kite, rules)
       if (success === false && failed.length === 0) failed = ['shape']
     }
     if (!kite.scored) success = null
