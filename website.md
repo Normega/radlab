@@ -2899,15 +2899,34 @@ Part B (stage R): after Part A, 48 rating trials in 6 blocks, each with the dete
 - **Previews:** `/admin/tasks/preview/bcat_threshold_ab_pool` (lab), `/dev/bcat-threshold?step=bcat_threshold_ab_pool`
   (`npm run dev` only), with `&arm=breath|vision_hold`, `&demo=1`, `&start_order=…`.
 
-## 21i. Windward: the breath-shape game, milestone 0 (`src/games/Windward/`, 2026-12-23 →)
+## 21i. Windward: the breath-shape game (`src/games/Windward/`, 2026-12-23 →)
 
-Working name; the shown title is undecided, the code keeps `windward`. The lab's first full game built inside the app from the start (Norm, 2026-12-23), after the prototypes in §29b.
+The lab's first full game built inside the app. Each breath makes a paper kite with four parts: rest, in, pause, out. **Unlisted at `/windward`, on staging only** (Norm, 2026-12-23: build the whole game; he promotes it). The title is windward for now.
 
-- **`core/`** is plain JavaScript with no page, network or React: raw presses in, kites of rest / in / pause / out, scoring, the bead's schedule, the safety caps and a seeded synthetic breather. All thresholds are in `rules.js` (`windward-1`); the interface is in `core/README.md`.
-- **`controlsTest/`** is the milestone 0 page at **`/dev/windward-controls`** (lazy, unlisted, no sign-in). It compares two breath pads with one button on a phone. `?quick=1` is the short run; `?order=ab` or `ba` fixes which comes first. **It makes no network calls and writes to no table:** a run lives on the device, and results leave only by "copy results".
-- **Why it exists.** With one button, the 300 ms slip rule (W15) fuses an in-breath and an out-breath whose pause is shorter than 300 ms, and natural pauses are 200 to 300 ms (W10). The result picks the control for the whole game.
-- **No testers are recruited** until the ethics office has ruled on the milestones.
-- **Tests:** `core/*.test.mjs` and `controlsTest/*.test.mjs` run in CI, including one that plays the same presses through both controls and compares every summary row. `controlsTest/playthrough.mjs` is a manual run in a muted headless Chrome.
+**Hard rules for this game.**
+- **No testers are recruited** until the ethics office has ruled. A clinician reads the who-should-not-play notice, the dizzy screen and the slowest breaths before the public plays.
+- **It sends nothing.** Every fact stays in the browser's own storage. No table, Edge Function, email or account exists for it. The account version is a draft outside this repo and waits for Norm.
+- **Safety limits only get stricter.** Six counted rounds and 12 minutes of planned breathing a day, two quicker rounds, 180 s a round, a 20 s break. "Dizzy or short of air" is on every screen where someone breathes, closes planned rounds for the day and everything for ten minutes. If the browser cannot keep that press, planned rounds do not open.
+
+| Folder | What | Guide |
+|---|---|---|
+| `core/` | one round: presses to kites, scoring, caps. All thresholds in `rules.js` (`windward-2`) | `README.md` |
+| `career/` | everything between rounds, worked out from append-only facts: `derive`, `nextStep`, `mayBegin`, views | `README.md` |
+| `controls/` | ways to press. `flow` (two pads, no Begin) is the default, assumed until tried on phones | in `index.js` |
+| `store/` | saving on the device, with room held back for safety facts | in `index.js` |
+| `words/` | every line a player reads, by id: `say(id, data)`. Norm's and signed-off lines are fixed by a test | `README.md` |
+| `look/`, `look/scenes/`, `look/cast/` | the paper look, six places, four teachers, all drawn in code | one `README.md` each |
+| `play/` | how a finished kite flies; `play/bench/` is a workshop page for drawing one | `README.md` |
+| `sound/` | every sound, made in Web Audio | `README.md` |
+| `listen/` | levels 4 and 5: spoken scenes and a six-part story, recorded with Kokoro (292 mp3, 12 MB) | rules outside the repo |
+| `screens/` | the game itself. A step or view finds its file by name | `README.md` |
+
+- **What a player goes through:** a first session of about ten minutes, levels 1 to 3, the nine breaths (calm and energy), By heart, an ending, then levels 4 and 5 in the radio hut.
+- **Workshop pages** (unlisted, nothing stored off the device): `/dev/windward-lab` (five ways to press), `-controls` (the first two-way test), `-kites`, `-bench`, `-look`, `-scenes`, `-cast`, `-sounds`.
+- **`/windward?dev`** opens a drawer to jump to any state, move the clock and let a synthetic breather play. It keeps its own store.
+- **Why no Begin button:** Norm found that Begin starts counting at an unclear point in the breath. On synthetic breathing, pressing it up to two seconds early measured the rest correctly 10% of the time.
+- **Rules live outside the repo** (`F:/radlab_data/windward_council/`): PLAN.md with its decisions log, RULES_OPEN_PLAY.md, RULES_LISTEN.md, SAFETY_CHANGES.md and RULE_FIXES.md (the last two win), QUESTIONS.md for Norm.
+- **Tests:** `*.test.mjs` in every folder run in CI, with whole simulated careers. The `*.play.mjs` scripts drive a muted headless Chrome by hand. Nothing has been measured on a real phone.
 
 ## 22. Additional Games (documentation pending)
 
