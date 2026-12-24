@@ -255,11 +255,11 @@ Streaks derive **at write time**: on check-in, if `last_checkin_on` = yesterday 
 
 RLS: `user_id = auth.uid()` FOR ALL (own-rows pattern).
 
-### `ripple_checkins` — one row per completed check-in
+### `ripple_checkins` — one row per completed check-in (several a day are kept since 2026-12-24)
 
 Circumplex columns mirror `stillwater_responses` (pos/neg rating, x/y, composite, ambivalence)
-**plus**: `user_id` (FK, RLS anchor), `local_date` (unique with `user_id` — one scoring
-check-in per day), `context` (`'onboarding'` \| `'login_prompt'` \| `'manual'`),
+**plus**: `user_id` (FK, RLS anchor), `local_date` (one scoring
+check-in per day: later ones the same day are kept but earn no points), `context` (`'onboarding'` \| `'login_prompt'` \| `'manual'`),
 `items jsonb` (rotating-item responses: `[{item_id, bank_version, value}]`),
 `intention text` (the user's optional "one small thing for tomorrow", §4.3),
 `prev_intention_outcome text` (`'did'` \| `'partly'` \| `'not_today'` — the follow-up answer

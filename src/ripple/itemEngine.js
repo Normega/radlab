@@ -13,24 +13,25 @@ export const BANK_VERSION = 1
 
 // v1 bank: two pools.
 // cadence = show one item from this pool every N check-ins.
+// `short` names the item's HIGH end (7) on the result screen.
 // Items are drawn without replacement per pool; exhausted pool reshuffles + increments cycle.
 export const POOLS = [
   {
     id: 'stress',
     cadence: 2,
     items: [
-      { id: 'str_1', question: 'How manageable does your workload feel right now?', left: 'Overwhelming', right: 'Manageable' },
-      { id: 'str_2', question: 'How much are you on top of things today?',          left: 'Falling behind', right: 'On top of it' },
-      { id: 'str_3', question: 'How confident do you feel about what\'s ahead?',   left: 'Worried',        right: 'Confident'  },
+      { id: 'str_1', question: 'How manageable does your workload feel right now?', left: 'Overwhelming', right: 'Manageable', short: 'manageable' },
+      { id: 'str_2', question: 'How much are you on top of things today?',          left: 'Falling behind', right: 'On top of it', short: 'on top of it' },
+      { id: 'str_3', question: 'How confident do you feel about what\'s ahead?',   left: 'Worried',        right: 'Confident', short: 'confident' },
     ],
   },
   {
     id: 'satisfaction',
     cadence: 3,
     items: [
-      { id: 'sat_1', question: 'How satisfied are you with your life right now?',       left: 'Not at all', right: 'Completely' },
-      { id: 'sat_2', question: 'How well is life going for you right now?',             left: 'Poorly',     right: 'Very well'  },
-      { id: 'sat_3', question: 'How close is your life to how you\'d like it to be?',  left: 'Far off',    right: 'Just right' },
+      { id: 'sat_1', question: 'How satisfied are you with your life right now?',       left: 'Not at all', right: 'Completely', short: 'satisfied' },
+      { id: 'sat_2', question: 'How well is life going for you right now?',             left: 'Poorly',     right: 'Very well', short: 'going well' },
+      { id: 'sat_3', question: 'How close is your life to how you\'d like it to be?',  left: 'Far off',    right: 'Just right', short: 'just right' },
     ],
   },
 ]
@@ -54,7 +55,7 @@ function freshPoolState(pool) {
  *
  * @param {object|null} itemState — ripples.item_state from DB (null = first check-in ever)
  * @returns {{ drawn: Array, nextState: object }}
- *   drawn: [{ poolId, itemId, question, left, right, bankVersion }]
+ *   drawn: [{ poolId, itemId, question, left, right, short, bankVersion }]
  *   nextState: updated item_state to persist back to ripples
  */
 export function drawItems(itemState) {
@@ -89,7 +90,7 @@ export function drawItems(itemState) {
     const item = pool.items.find(i => i.id === itemId)
 
     if (item) {
-      drawn.push({ poolId: pool.id, itemId, question: item.question, left: item.left, right: item.right, bankVersion: BANK_VERSION })
+      drawn.push({ poolId: pool.id, itemId, question: item.question, left: item.left, right: item.right, short: item.short, bankVersion: BANK_VERSION })
     }
 
     nextState[pool.id] = { remaining, cycle, checkinsSinceLast: 0 }

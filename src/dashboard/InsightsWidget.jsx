@@ -52,6 +52,7 @@ export default function InsightsWidget({ userId, devRows, initialWindow = 'month
       .select('local_date, created_at, pos_rating, neg_rating, composite_x, composite_y, composite_label, intention, prev_intention_outcome')
       .eq('user_id', userId)
       .order('local_date', { ascending: true })
+      .order('created_at', { ascending: true })   // a day can hold several
       .limit(1000)
       .then(({ data }) => setFetched(data ?? []))
 
