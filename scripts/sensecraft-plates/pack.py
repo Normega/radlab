@@ -2,10 +2,10 @@
 # a panel for the body, then one for the trunk (if _trunkN.png exists), then one for what lies on
 # top, snow or moss (if _snowN.png exists). Every panel is grey light with its own cover, so the
 # page can tint each without reading pixels.
-# Run: python3 pack.py <passes dir> <out.webp> <panel width> <panel height> [stroke: down|round|flat]
+# Run: python3 pack.py <passes dir> <out.webp> <panel width> <panel height> [stroke: down|round|flat|thin] [rawtop]
 import sys, os, numpy as np
 from PIL import Image, ImageFilter, ImageDraw
-d, dst, W, Hh = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); mode = sys.argv[5] if len(sys.argv) > 5 else 'down'
+d, dst, W, Hh = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); mode = sys.argv[5] if len(sys.argv) > 5 else 'down'; raw = len(sys.argv) > 6 and sys.argv[6] == 'rawtop'   # rawtop: keep fine marks (birch bark) as rendered
 def load(n): return np.asarray(Image.open(f'{d}/{n}').convert('RGBA')).astype(float)
 def blur(a, r): return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))).astype(float)
 def box(a, r):   # a plain box mean, by running sums
@@ -42,7 +42,7 @@ while os.path.exists(f'{d}/_light{i}.png'):
     ps = [panel(cover * (1 - tm))]
     if os.path.exists(f'{d}/_trunk{i}.png'): ps.append(panel(cover * tm))
     if os.path.exists(f'{d}/_snow{i}.png'):
-        S = load(f'_snow{i}.png'); sn = S[..., 0] * S[..., 3] / 255; sn = sn if thin else kuwahara(sn, 7); sn = np.clip((sn + noise(sn.shape, 3, 50 + i) * 0.5 - 96) * 5, 0, 255) / 255; ps.append(panel(cover * sn))
+        S = load(f'_snow{i}.png'); sn = S[..., 0] * S[..., 3] / 255; sn = sn if thin or raw else kuwahara(sn, 7); sn = np.clip((sn + noise(sn.shape, 3, 50 + i) * 0.5 - 96) * 5, 0, 255) / 255; ps.append(panel(cover * sn))
     rows.append(np.hstack(ps)); i += 1
 sheet = np.vstack(rows); Image.fromarray(sheet, 'RGBA').save(dst, quality=88, alpha_quality=92, method=6); print(os.path.basename(dst), sheet.shape, os.path.getsize(dst), 'bytes', 'panels', len(ps))
 Image.fromarray(sheet, 'RGBA').save(os.path.splitext(dst)[0] + '_check.png')   # not shipped: for looking at

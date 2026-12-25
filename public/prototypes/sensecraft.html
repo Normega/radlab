@@ -888,12 +888,14 @@ function artGrade(c, e){ // over the finished scene: the sun's wash, and the cor
   const v = c.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.42, W / 2, H * 0.5, Math.hypot(W, H) * 0.62); v.addColorStop(0, 'rgba(24,16,44,0)'); v.addColorStop(1, `rgba(24,16,44,${STYLE === 'paper' ? 0.1 : 0.17})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
 }
 // ── plates: form and light rendered once in Blender, tinted here (scripts/sensecraft-plates) ──
-// Pines, broadleaf trees, bare winter trees and rocks have sheets. A sheet holds a row per
+// Trees, bushes, cacti and rocks have sheets; grass, flowers and animals stay drawn. A sheet holds a row per
 // variant of grey panels (the body, then a trunk and whatever lies on top: snow or moss), lit from the right; the page lays colour on them, so envNow() still decides every hue. On with ?plates=1,
 // and under ?style=gouache unless ?plates=0. Until a sheet loads, or if it fails, the drawn pine stands.
 const PLATES_ON = QS.get('plates') === '1' || (STYLE === 'gouache' && QS.get('plates') !== '0');
 const PLATE = { pine: { src: 'pine.webp', w: 432, h: 648, n: 3, panels: 3 }, leaf: { src: 'broadleaf.webp', w: 576, h: 648, n: 3, panels: 2 },
-  bare: { src: 'bare.webp', w: 576, h: 648, n: 3, panels: 2 }, rock: { src: 'rocks.webp', w: 432, h: 432, n: 6, panels: 2 } };
+  bare: { src: 'bare.webp', w: 576, h: 648, n: 3, panels: 2 }, rock: { src: 'rocks.webp', w: 432, h: 432, n: 6, panels: 2 },
+  birch: { src: 'birch.webp', w: 432, h: 648, n: 3, panels: 3 }, palm: { src: 'palm.webp', w: 576, h: 648, n: 3, panels: 2 }, acacia: { src: 'acacia.webp', w: 576, h: 648, n: 2, panels: 2 },
+  cactus: { src: 'cactus.webp', w: 432, h: 648, n: 3, panels: 1 }, bush: { src: 'bush.webp', w: 432, h: 432, n: 3, panels: 2 } };
 for (const p of Object.values(PLATE)){ Object.assign(p, { foot: 0.037, tall: 10 / 10.8, img: null, ok: false, tint: new Map(), tmp: null });
   if (PLATES_ON){ const im = new Image(); im.onload = () => { p.img = im; p.ok = true; }; im.onerror = () => { p.ok = false; }; im.src = 'sensecraft-plates/' + p.src; } }
 // one tinted copy per variant, colour slot and haze step, redrawn only when a colour moves; hazed copies are far off, so they are kept at half size
@@ -913,13 +915,22 @@ function plateTint(p, vi, slot, cols, alphas, fogK, fogCol, dir){
   return q; }
 const PLATE_ROUND = { tree: [3.2, 2.4], bare: [3.2, 2.4], oak: [6, 2], maple: [3.4, 2], apple: [2.8, 1.4], blossom: [2.6, 1.6], jtree: [4, 2.4] };
 const PLATE_ROCK = { crag: 0, tor: 2, boulder: 4 };
-function drawPlate(c, o, sx, sy, k, e, fog){
+function drawPlate(c, o, sx, sy, k, e, fog, t, sway){
   if (c !== ctx || e.icon) return false;
-  const kind = o.kind, C = e.C || CLIMATES.summer, cold = e.cool > 0.5, sd = o.sd >>> 0, trunk = e.dark([96, 74, 58]), snowC = e.dark([252, 253, 255]);
-  let p, vi, slot = kind, cols, alphas, pw, ph, shadow, after = null;
+  const L = lightNow(e), kind = o.kind, C = e.C || CLIMATES.summer, cold = e.cool > 0.5, sd = o.sd >>> 0, trunk = e.dark([96, 74, 58]), snowC = e.dark([252, 253, 255]);
+  let p, vi, slot = kind, cols, alphas, pw, ph, shadow, after = null, rot = 0;
   if (kind === 'pine'){ p = PLATE.pine; vi = sd % 3; const h = k * (3.2 + o.v * 2.4) * 1.11; ph = h / p.tall; pw = ph * p.w / p.h; shadow = h * 0.36;
     cols = [mix(e.dark([44, 92, 64]), e.dark([70, 74, 78]), e.cool * 0.3), trunk, snowC]; alphas = [1, 1, e.cool]; }
-  else if (PLATE_ROUND[kind]){ if (kind === 'apple' && C.fruitPalm) return false;
+  else if (kind === 'palm' || (kind === 'apple' && C.fruitPalm)){ p = PLATE.palm; vi = sd % 3; slot = 'palm'; const h = kind === 'palm' ? k * (3.4 + o.v * 2) : k * (2.8 + o.v * 1.4) * 1.2; ph = h * 1.1 / p.tall; pw = ph * p.w / p.h; shadow = h * 0.3;
+    cols = [mix(e.tree, [255, 255, 255], 0.06), e.dark([150, 120, 84])]; alphas = [1, 1]; rot = Math.sin(t * 1.1 + sx * 0.01) * sway * 0.1; // the whole palm leans a little in the wind
+    if (kind === 'apple') after = () => { const r = mulberry32(sd + 5), fc = mix(e.dark(C.fruit), e.bot, fog), cx = sx + [0.2, -0.17, 0.08][vi] * h * L.dir, cy = sy - h * 0.82; for (let i = 0; i < 5; i++) circ(c, cx + (r() - 0.5) * h * 0.1, cy + r() * h * 0.05, Math.max(0.8, h * 0.022), fc); }; }
+  else if (kind === 'birch'){ p = PLATE.birch; vi = cold ? 2 : sd % 2; const h = k * (3.4 + o.v * 1.8); ph = h / p.tall; pw = ph * p.w / p.h; shadow = h * 0.2; slot = cold ? 'birchw' : 'birch';
+    cols = [mix(e.tree, e.tree2 || e.tree, 0.33), e.dark([236, 232, 222]), e.dark([50, 46, 44])]; alphas = [cold ? 0 : 1, 1, 1]; }
+  else if (kind === 'acacia'){ p = PLATE.acacia; vi = sd % 2; const h = k * (3.2 + o.v * 1.6); ph = h * 0.96 / (8.6 / 10.8); pw = ph * p.w / p.h; shadow = h * 0.42; cols = [e.tree, e.dark([104, 82, 62])]; alphas = [1, 1]; }
+  else if (kind === 'cactus'){ p = PLATE.cactus; vi = sd % 3; const h = k * (2.2 + o.v * 1.4); ph = h / p.tall; pw = ph * p.w / p.h; shadow = h * 0.16; cols = [e.dark([86, 128, 80])]; alphas = [1]; }
+  else if (kind === 'bush' || kind === 'scrub'){ p = PLATE.bush; const bushy = kind === 'bush', s = bushy ? k * 0.55 * (0.7 + o.v * 0.6) : k * 0.32 * (0.7 + o.v * 0.6); vi = bushy ? sd % 2 : 2; pw = 1.9 * s / (9.8 / 10.8); ph = pw; shadow = s * 0.9;
+    cols = [bushy ? (cold ? e.dark([110, 104, 98]) : mix(e.tree, [0, 0, 0], 0.08)) : e.dark([140, 152, 118]), snowC]; alphas = [1, bushy && cold ? 0.85 : 0]; slot = kind + (cold ? 's' : ''); }
+  else if (PLATE_ROUND[kind]){
     const hh = k * (PLATE_ROUND[kind][0] + o.v * PLATE_ROUND[kind][1]); vi = sd % 3;
     if (cold && kind !== 'blossom'){ p = PLATE.bare; slot = 'bare'; const h = hh * 0.98; ph = h / p.tall; pw = ph * p.w / p.h; shadow = hh * 0.34; cols = [trunk, snowC]; alphas = [1, 0.9]; }
     else { p = PLATE.leaf; const h = hh * 1.15; ph = h / p.tall; pw = ph * p.w / p.h; shadow = hh * 0.42; const st = (sd >>> 3) % 3;
@@ -930,10 +941,11 @@ function drawPlate(c, o, sx, sy, k, e, fog){
     pw = w / 0.92; ph = h / 0.9; shadow = w * 0.5; cols = [e.dark(C.rock), cold || kind !== 'boulder' ? snowC : e.dark([62, 128, 62])]; alphas = [1, cold ? 0.9 : kind === 'boulder' ? 0.95 : 0]; slot = kind + (cold ? 's' : ''); }
   else return false;
   if (!p.ok) return false;
-  const L = lightNow(e);
   if (k < H * 0.6){ const rx = shadow, ry = rx * 0.13, ga = c.globalAlpha; c.globalAlpha = ga * (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
     c.beginPath(); c.ellipse(sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, 0.02 * L.dir, 0, 6.2832); c.fill(); c.globalAlpha = ga; }
-  c.drawImage(plateTint(p, vi, slot, cols, alphas, fog, e.bot, L.dir), sx - pw / 2, sy - ph * (1 - p.foot), pw, ph); if (after) after(); return true; }
+  const q = plateTint(p, vi, slot, cols, alphas, fog, e.bot, L.dir);
+  if (rot){ c.save(); c.translate(sx, sy); c.rotate(rot); c.drawImage(q, -pw / 2, -ph * (1 - p.foot), pw, ph); c.restore(); } else c.drawImage(q, sx - pw / 2, sy - ph * (1 - p.foot), pw, ph);
+  if (after) after(); return true; }
 const GRASSY = /^(tuft|long|gold|dry|wild|lav|heather|fern|reed|rush|sedge|clover|moss)/;
 // how far a kind reaches from its foot, in units of k: measured once by drawing it, so the scratch area stays small
 function artExt(o, e, t){
@@ -946,7 +958,7 @@ function artExt(o, e, t){
   return ART.ext[key] = ext; }
 function drawKind(c, o, sx, sy, k, e, t, fog = 0, sway = 0.08){
   const kind = o.kind;
-  if (PLATES_ON && drawPlate(c, o, sx, sy, k, e, fog)) return;
+  if (PLATES_ON && drawPlate(c, o, sx, sy, k, e, fog, t, sway)) return;
   if ((!LIGHT && !STYLE) || ART.cheap || c !== ctx || e.icon || (FLAT_KINDS.has(kind) && kind !== 'animal') || GRASSY.test(kind) || k < (TALL_KINDS.test(kind) ? 9 : 22)){ drawKindRaw(c, o, sx, sy, k, e, t, fog, sway); return; }
   artSize(); const L = lightNow(e), tall = TALL_KINDS.test(kind), big = o.big || 1, X = artExt(o, e, t);
   const x0 = Math.max(0, Math.floor(sx - X.l * k)), y0 = Math.max(0, Math.floor(sy - X.u * k)), x1 = Math.min(W, Math.ceil(sx + X.r * k)), y1 = Math.min(H, Math.ceil(sy + X.d * k + 2)), w = x1 - x0, h = y1 - y0;

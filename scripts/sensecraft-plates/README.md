@@ -13,10 +13,16 @@ sheets are committed under `public/prototypes/sensecraft-plates/`.
 pip install bpy pillow numpy          # Blender as a Python module
 cd scripts/sensecraft-plates && P=../../public/prototypes/sensecraft-plates && T=/tmp/plates
 for n in pine broadleaf bare rocks; do mkdir -p $T/$n && python3 $n.py $T/$n; done
+for n in birch palm acacia cactus bush; do mkdir -p $T/$n && python3 more.py $n $T/$n; done
 python3 pack.py $T/pine      $P/pine.webp      432 648 down
 python3 pack.py $T/broadleaf $P/broadleaf.webp 576 648 round
 python3 pack.py $T/bare      $P/bare.webp      576 648 thin
 python3 pack.py $T/rocks     $P/rocks.webp     432 432 flat
+python3 pack.py $T/birch     $P/birch.webp     432 648 round rawtop
+python3 pack.py $T/palm      $P/palm.webp      576 648 down
+python3 pack.py $T/acacia    $P/acacia.webp    576 648 round
+python3 pack.py $T/cactus    $P/cactus.webp    432 648 flat
+python3 pack.py $T/bush      $P/bush.webp      432 432 round
 rm $P/*_check.png                     # pack.py writes a PNG beside each sheet for looking at; do not ship it
 ```
 
@@ -25,9 +31,14 @@ rm $P/*_check.png                     # pack.py writes a PNG beside each sheet f
 | Sheet | Rows (variants) | Panels per row | Used for |
 |---|---|---|---|
 | `pine.webp` | full, tall and narrow, old and open | boughs, trunk, snow | pine |
-| `broadleaf.webp` | round, tall oval, wide | canopy, trunk | tree, oak, maple, apple, blossom, jungle tree |
+| `broadleaf.webp` | round, tall oval, wide (leaf pads layered on a dome, like the pine's boughs) | canopy, trunk | tree, oak, maple, apple, blossom, jungle tree |
 | `bare.webp` | three | limbs, snow | the same trees in the cold |
 | `rocks.webp` | two crags, two tors, two boulders | rock, top (snow or moss) | crag, tor, boulder |
+| `birch.webp` | two in leaf, one bare | leaves, bark, dark bands | birch |
+| `palm.webp` | three leans | fronds, trunk | palm, fruit palm |
+| `acacia.webp` | two | crown, trunk | acacia |
+| `cactus.webp` | three | body | cactus |
+| `bush.webp` | two bushes, one sage | leaves, snow | bush, scrub |
 
 Every panel is grey light with its own cover. The light comes from the right; the page mirrors
 a plate when the moon lights the land. A frame is 10.8 units tall and the foot of the thing

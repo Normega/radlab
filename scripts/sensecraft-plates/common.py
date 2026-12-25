@@ -34,3 +34,26 @@ def shot(sc, out, name, pairs, samples):
     sc.cycles.samples = samples
     for ob, m in pairs: ob.data.materials.clear(); ob.data.materials.append(m)
     sc.render.filepath = os.path.join(out, name); bpy.ops.render.render(write_still=True)
+# shapes shared by the model scripts
+import bmesh as _bmesh
+from mathutils import noise as _noise
+def ball(bm, centre, radii, sub=3, rough=0.2, seed=0.0, floor=False):
+    """A lumpy ball: an icosphere pushed in and out by smooth noise."""
+    res = _bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    for vt in res['verts']:
+        n = vt.co.normalized(); k = 1 + rough * _noise.noise(n * 2.0 + Vector((seed * 3.1, seed, 0))) + rough * 0.45 * _noise.noise(n * 6.0 + Vector((0, seed * 2.3, 0)))
+        p = Vector((n.x * radii[0] * k, n.y * radii[1] * k, n.z * radii[2] * k)) + Vector(centre)
+        if floor and p.z < 0: p.z = 0
+        vt.co = p
+    return res['verts']
+def tube(bm, a, b, r0, r1, seg=8, caps=False):
+    """A tapered limb from a to b."""
+    a, b = Vector(a), Vector(b); d = b - a; res = _bmesh.ops.create_cone(bm, cap_ends=caps, segments=seg, radius1=r0, radius2=r1, depth=d.length); q = d.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    for v in res['verts']: v.co = q @ (v.co + Vector((0, 0, d.length / 2))) + a
+def fit(objs, height=None, width=None):
+    """Scale the objects together so the model stands `height` tall and spans no more than `width`, centred."""
+    zs = [v.co.z for o in objs for v in o.data.vertices]; xs = [v.co.x for o in objs for v in o.data.vertices]
+    s = min(height / max(zs) if height else 1e9, width / (max(xs) - min(xs)) if width else 1e9); cx = (max(xs) + min(xs)) / 2 if width else 0
+    for o in objs:
+        for v in o.data.vertices: v.co.x -= cx
+        o.scale = (s, s, s)
