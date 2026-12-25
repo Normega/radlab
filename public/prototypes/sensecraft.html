@@ -1254,7 +1254,7 @@ function spawnAnimal(key, close){ // close: it comes out near a walker who has s
     const sn = Math.sin(cam.yaw), cs = Math.cos(cam.yaw), x = cam.x + xx * cs + zz * sn, z = cam.z - xx * sn + zz * cs;
     if (S.rays.some(r => distToRay(x, z, r) < r.hw + 1) || inClrDisc(x, z, 1)) continue;
     // nothing tall stands just in front of it, so it can be seen as the walker comes up
-    S.obj.forEach((q, j) => { if (!q.kind || q.small || q.kind === 'animal') return; const [qx, qz] = toCam(q.x, q.z);
+    S.obj.forEach((q, j) => { if (!q.kind || q.small || q.kind === 'animal' || q.enc) return; const [qx, qz] = toCam(q.x, q.z);
       if (Math.sign(qx) === side && Math.abs(qx - xx) < 3.5 && qz > zz - 25 && qz < zz + 3) S.obj[j] = EMPTY(); });
     const o = { x, z, kind: 'animal', sprite: a.sprite, key, dir: -side, v: rng(), sd: (rng() * 1e9) | 0, big, small: false, born: close ? S.t : null };
     const i = S.obj.findIndex(q => !q.kind); if (i >= 0) S.obj[i] = o; else S.obj.push(o);
@@ -1968,6 +1968,7 @@ function srcPan(src, p, dur = 2){ if (!src || !src.pan) return; const t = AU.ctx
 function srcStop(src, dur = 1.5){ if (!src) return; srcVol(src, 0, dur); setTimeout(() => { src.alive = false; src.timers.forEach(clearInterval); src.nodes.forEach(n => { try { n.stop(); } catch (err){ /* already stopped */ } }); try { src.out.disconnect(); } catch (err){ /* gone */ } }, dur * 1000 + 200); }
 function step(){ // heel then toe, a little to each side in turn, and the sound of the ground the walker chose
   if (!AU.ctx || AU.muted || S.clrHushStep) return; // in the hush even the footsteps rest
+  { const cl = S.clearing, E = cl && cl.state === 'in' && !cl.ended ? ENC[cl.enc] : null; if (E && E.onStep) E.onStep(cl); }
   const c = AU.ctx, t0 = c.currentTime, snow = envNow().cool > 0.5, tp = sensePick('touch'), kind = snow ? 'snow' : (tp && SW[tp.id] && SW[tp.id].step) || 'plain';
   S.stepSide = -(S.stepSide || 1);
   const hit = (t, type, f, amp, len) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = AU.noise; fl.type = type; fl.frequency.value = f;
@@ -2185,7 +2186,7 @@ function maybeClearing(seg){
   const side = cr() < 0.5 ? -1 : 1, at = S.segBase + 24 + cr() * 8, r = 6.5 + cr() * 1.5, off = side * 2.5;
   const [ax, az] = rayPoint(S.cur, at), px = Math.cos(S.cur.ang), pz = -Math.sin(S.cur.ang);
   const c = S.clearing = { seg, enc: pick, side, at, r, off, cx: ax + px * off, cz: az + pz * off,
-    state: 'ahead', stood: 0, latched: false, calls: 0, events: [], look: [], snds: [], p: { rng: cr } };
+    ang: S.cur.ang, state: 'ahead', stood: 0, latched: false, calls: 0, events: [], look: [], snds: [], p: { rng: cr } };
   S.clrN++; S.clrLastSeg = seg; S.clrLastEnc = pick; if (!forced) S.clrSeen.push(pick);
   if (ENC[pick].place) ENC[pick].place(c, cr);
 }
@@ -2349,6 +2350,309 @@ Object.assign(ENC, {
     fact(q){ const vs = q.events.filter(ev => ev.kind === 'voice').map(ev => `the ${ev.id}`); return vs.length ? `In a clearing five instruments were playing softly. You rested near ${andList(vs)}, and each came clear while the others softened.` : q.stood >= 3 ? `You stood ${secs(q.stood)} in a clearing where five instruments were playing softly.` : 'You passed a clearing where instruments were playing softly.'; },
   },
 });
+// ── the rest of the approved catalogue (Norm, 2026-12-25: "build the rest of the approved
+// clearings"). All watched or heard, none touched. Each thing stands ahead of the middle, so it
+// is in view wherever the walker stops, and each fact is said as warmly for a pass as a stay.
+// f: clearing radii ahead of where the clearing ends for someone who stops in its middle; lat: units off the path, toward the clearing's side
+const ahead = (c, f, lat = 0) => { const a = c.ang, pa = a + c.side * 1.5708, l = lat - Math.abs(c.off), ff = (f + 0.45) * c.r; return [c.cx + Math.sin(a) * ff + Math.sin(pa) * l, c.cz + Math.cos(a) * ff + Math.cos(pa) * l]; };
+const wpan = (x, z) => { const [xx, zz] = toCam(x, z); return clamp(xx / Math.max(4, Math.abs(zz)) * 0.8, -1, 1); };
+const wscr = (x, z, h = 0) => { const [xx, zz] = toCam(x, z); if (zz < 1) return null; const [sx, sy] = toScr(xx, zz), k = F / zz; return [sx, sy - h * k, k, zz]; };
+const firefly = e => e.pal ? mix([250, 255, 170], e.pal.rgb, 0.25) : [250, 255, 170];
+function swish(o){ // noise through a moving filter, moving across the ears
+  if (!AU.ctx || AU.muted) return; const au = AU.ctx, t0 = au.currentTime + (o.delay || 0), s = au.createBufferSource(), f = au.createBiquadFilter(), g = au.createGain(), pn = au.createStereoPanner ? au.createStereoPanner() : null;
+  s.buffer = AU.noise; s.loop = true; f.type = o.type || 'bandpass'; f.Q.value = o.q || 1; f.frequency.setValueAtTime(o.f0, t0); f.frequency.linearRampToValueAtTime(o.f1 || o.f0, t0 + o.dur);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(o.amp, t0 + o.dur * (o.at || 0.35)); g.gain.linearRampToValueAtTime(0, t0 + o.dur);
+  s.connect(f); f.connect(g); if (pn){ pn.pan.setValueAtTime(o.p0 || 0, t0); pn.pan.linearRampToValueAtTime(o.p1 == null ? (o.p0 || 0) : o.p1, t0 + o.dur); g.connect(pn); pn.connect(AU.master); } else g.connect(AU.master);
+  s.start(t0); s.stop(t0 + o.dur + 0.05);
+}
+function clrLoop(o){ // a quiet looping noise voice an encounter steers while it lasts
+  if (!AU.ctx || AU.muted) return null; const au = AU.ctx, s = au.createBufferSource(), f = au.createBiquadFilter(), g = au.createGain(), pn = au.createStereoPanner ? au.createStereoPanner() : null;
+  s.buffer = AU.noise; s.loop = true; f.type = o.type || 'bandpass'; f.Q.value = o.q || 1; f.frequency.value = o.f; g.gain.value = 0; s.connect(f); f.connect(g); if (pn){ g.connect(pn); pn.connect(AU.master); } else g.connect(AU.master); s.start();
+  return { set(v, pan){ const t = au.currentTime; g.gain.setTargetAtTime(v, t, 0.15); if (pn && pan != null) pn.pan.setTargetAtTime(pan, t, 0.15); }, stop(){ g.gain.setTargetAtTime(0, au.currentTime, 0.5); setTimeout(() => { try { s.stop(); } catch (err){ /* stopped */ } }, 2500); } };
+}
+const clrAnimalAt = (key, x, z, dir, cr) => { const a = animalFor(key); return putObj({ x, z, kind: 'animal', sprite: a.sprite, key, dir, v: cr(), sd: (cr() * 1e9) | 0, big: SPRITE[a.sprite][2], small: false, enc: true }); };
+function clrSing(c, key, o, gain, lp, kind = 'call'){
+  clrEvent(c, { t: +S.t.toFixed(2), kind, pan: +wpan(o.x, o.z).toFixed(2) });
+  return clrShot(c, key, { gain, wx: o.x, wz: o.z, lp }).then(h => { if (h && o.kind === 'animal'){ o.callT = S.t; o.callLen = Math.min(h.len, 4); noteAnimal(o, 'heard'); } return h; });
+}
+const holdCalls = key => { const src = AU.live[animalLayer(key)]; if (src && src.hold) src.hold(60); };
+const farKey = () => opt('chorus') === 'call' ? 'call' : 'birds';
+const PENTA = [293.66, 329.63, 369.99, 440, 493.88, 587.33, 659.25];
+function fluteNote(f, at, len, pan){
+  const au = AU.ctx, t = au.currentTime + at, o = au.createOscillator(), g = au.createGain(), v = au.createOscillator(), vg = au.createGain(), pn = au.createStereoPanner ? au.createStereoPanner() : null;
+  o.frequency.value = f; v.frequency.value = 5; vg.gain.value = f * 0.006; v.connect(vg); vg.connect(o.frequency);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.09); g.gain.setValueAtTime(0.08, t + len * 0.7); g.gain.linearRampToValueAtTime(0, t + len);
+  const n = au.createBufferSource(), nf = au.createBiquadFilter(), ng = au.createGain(); n.buffer = AU.noise; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = f * 2; nf.Q.value = 3; ng.gain.value = 0.25; n.connect(nf); nf.connect(ng); ng.connect(g);
+  o.connect(g); if (pn){ pn.pan.value = pan; g.connect(pn); pn.connect(AU.master); } else g.connect(AU.master);
+  [o, v, n].forEach(q => { q.start(t); q.stop(t + len + 0.05); });
+}
+function stringSwell(fs, len, pan){
+  const au = AU.ctx, t = au.currentTime, g = au.createGain(), lp = au.createBiquadFilter(), pn = au.createStereoPanner ? au.createStereoPanner() : null; lp.type = 'lowpass'; lp.frequency.value = 900;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + len * 0.4); g.gain.linearRampToValueAtTime(0, t + len); lp.connect(g);
+  fs.forEach(f => [-5, 5].forEach(d => { const o = au.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(lp); o.start(t); o.stop(t + len + 0.05); }));
+  if (pn){ pn.pan.value = pan; g.connect(pn); pn.connect(AU.master); } else g.connect(AU.master);
+}
+function clrRocks(c, cr){ const main = echoRockKind();
+  for (let j = 0; j < 6; j++){ const sd = j < 3 ? 1 : -1, aa = c.ang + sd * 1.5708 + ((j % 3) - 1) * 0.6 + (cr() - 0.5) * 0.25, rad = c.r + 1.5 + cr() * 2.5;
+    putObj({ x: c.cx + Math.sin(aa) * rad, z: c.cz + Math.cos(aa) * rad, kind: main, v: 0.5 + cr() * 0.5, sd: (cr() * 1e9) | 0, big: 1.25, small: false, enc: true }); } }
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const evN = (q, kind) => q.events.filter(ev => ev.kind === kind).length;
+Object.assign(ENC, {
+  // two far voices: one calls from one side, another answers from the other, farther off (Opus E6)
+  voices: {
+    weight: 2, needsSound: true,
+    gate: () => opt('chorus') === 'call' || forcedEnc('voices'),
+    place(c, cr){ c.animKey = 'call'; const f = cr() < 0.5 ? -1 : 1; c.pts = [ahead(c, 2, f * 40), ahead(c, 3, -f * 70), ahead(c, 9, 0)];
+      c.seq = cr() < 0.15 ? [1, 0, 1, 2, 0, 1] : [1, 0, 1, 0, 1].slice(0, 3 + (cr() * 3 | 0)); c.gap = 2 + cr() * 2; c.nextAt = c.gap; c.said = 0; },
+    enter(c){ holdCalls('call'); },
+    say(c, i){ const p = c.pts[i]; clrEvent(c, { t: +S.t.toFixed(2), kind: i ? 'answer' : 'call', pan: +wpan(p[0], p[1]).toFixed(2) }); clrShot(c, 'call', { gain: [0.6, 0.35, 0.2][i], wx: p[0], wz: p[1], lp: [3000, 1800, 1200][i] }); },
+    pass(c){ this.say(c, 0); },
+    tick(c){ if (c.said < c.seq.length && c.stood >= c.nextAt){ this.say(c, c.seq[c.said++]); c.nextAt = c.stood + 4.5 + c.gap; } },
+    fact(q){ const name = animalFor('call').name, n = evN(q, 'answer'); return n ? `In an open clearing ${name} called from one side and another answered from the other, farther off. You stayed ${secs(q.stood)} between them.` : `In an open clearing ${name} called from far off as you passed.`; },
+  },
+  // close by: the land's bird, near enough to hear the small sounds between its songs (Opus E7)
+  close: {
+    weight: 2, needsSound: false,
+    gate: () => opt('voice') === 'birds' || forcedEnc('close'),
+    place(c, cr){ c.animKey = 'birds'; const [x, z] = ahead(c, 1.3, 1.6 + cr()); c.animObj = clrAnimalAt('birds', x, z, -c.side, cr); c.maxCalls = 3 + (cr() * 2 | 0); c.nextAt = 5; c.nextF = 2.5; },
+    enter(c){ holdCalls('birds'); },
+    sing(c){ const o = c.animObj; if (!o || o.kind !== 'animal') return; if (!c.calls++) noteAnimal(o, 'seen'); clrSing(c, 'birds', o, 0.85, 0, 'song'); },
+    pass(c){ this.sing(c); },
+    tick(c){ const o = c.animObj; if (!o || o.kind !== 'animal') return;
+      if (c.stood >= c.nextF){ c.nextF = c.stood + 3 + c.p.rng() * 4; swish({ f0: 2600, f1: 1800, q: 0.8, dur: 0.22, amp: 0.028, p0: wpan(o.x, o.z) }); }
+      if (c.calls < c.maxCalls && c.stood >= c.nextAt){ c.nextAt = c.stood + 7 + c.p.rng() * 2; this.sing(c); }
+      else if (c.calls >= c.maxCalls && c.stood >= c.nextAt + 2){ const pn = wpan(o.x, o.z); c.fly = { t0: S.t, x: o.x, z: o.z }; Object.assign(o, EMPTY()); // it goes when it goes, not because of anything the walker did
+        for (let i = 0; i < 6; i++) swish({ f0: 1500, q: 0.7, dur: 0.1, amp: 0.035 * (1 - i / 8), p0: clamp(pn + c.side * i * 0.25, -1, 1), delay: i * 0.13 }); clrEvent(c, { t: +S.t.toFixed(2), kind: 'flew', pan: +pn.toFixed(2) }); } },
+    draw(c2, e){ const c = S.clearing, f = c.fly; if (!f) return; const u = (S.t - f.t0) / 1.6; if (u > 1) return; const p = wscr(f.x, f.z, 0.4 + u * 5); if (!p) return;
+      const x = p[0] + c.side * u * W * 0.3, w = Math.max(4, p[2] * 0.22), fl = Math.sin(S.t * 30) * w * 0.6, col = e.dark([52, 44, 40]); line(c2, x - w, p[1] - fl, x, p[1], col, 2, 0.9 * (1 - u)); line(c2, x, p[1], x + w, p[1] - fl, col, 2, 0.9 * (1 - u)); },
+    fact(q){ const name = animalFor('birds').name; return evN(q, 'flew') ? `${cap(name)} sang close beside the path. You stayed ${secs(q.stood)}, until it flew.` : q.stood >= 3 ? `${cap(name)} sang close beside the path, and you stayed ${secs(q.stood)} near it.` : `${cap(name)} sang close beside the path as you went by.`; },
+  },
+  // call and reply: the chosen music plays a short phrase and the land's animal answers (Opus E8)
+  reply: {
+    weight: 2, needsSound: true,
+    gate: () => ((hasOpt('flute') || hasOpt('strings')) && (opt('voice') === 'birds' || opt('chorus') === 'call')) || forcedEnc('reply'),
+    place(c, cr){ c.animKey = clrKey() || 'birds'; const [x, z] = ahead(c, 1.5, 3 + cr() * 2); c.animObj = clrAnimalAt(c.animKey, x, z, -c.side, cr);
+      c.inst = hasOpt('strings') && !hasOpt('flute') ? 'strings' : 'flute'; c.at0 = 1 + (cr() * 3 | 0); c.dir = cr() < 0.5 ? 1 : -1; c.rounds = 0; c.nextAt = 7; },
+    enter(c){ holdCalls(c.animKey); },
+    round(c){ const o = c.animObj, last = c.rounds >= 3; c.rounds++; let len = 0;
+      if (!last && AU.ctx && !AU.muted){ const pan = -c.side * 0.35;
+        if (c.inst === 'flute'){ const n = 3 + (c.p.rng() * 3 | 0); let i = c.at0; for (let j = 0; j < n; j++){ const d = j === n - 1 ? 0.9 : 0.42; fluteNote(PENTA[clamp(i, 0, 6)], len, d + 0.05, pan); len += d; i += c.dir * (c.p.rng() < 0.7 ? 1 : 2); } c.at0 = clamp(i, 1, 5); c.dir = -c.dir; }
+        else { len = 4.5; stringSwell(c.rounds === 3 ? [146.83, 220, 293.66] : [146.83, 220, 329.63], len, pan); }
+        clrEvent(c, { t: +S.t.toFixed(2), kind: 'phrase', pan }); }
+      setTimeout(() => { if (S.clearing === c && !c.ended && o.kind === 'animal'){ if (c.rounds === 1) noteAnimal(o, 'seen'); clrSing(c, c.animKey, o, 0.5, 0, 'answer'); } }, (len + 0.5) * 1000); },
+    pass(c){ this.round(c); },
+    tick(c){ if (c.rounds < 4 && c.stood >= c.nextAt){ c.nextAt = c.stood + 9; this.round(c); } },
+    fact(q){ const name = q.key ? animalFor(q.key).name : 'an animal', n = evN(q, 'phrase'); return n > 1 ? `In a clearing the music played a few notes and ${name} answered, ${times(n)}. You stayed ${secs(q.stood)} to hear them trade.` : `In a clearing the music played a few notes, and ${name} answered as you passed.`; },
+  },
+  // the hum: bees at the flowers, and one that passes close by the ear (Opus E9)
+  hum: {
+    weight: 2, needsSound: false,
+    gate: () => hasOpt('hives') || hasOpt('blossom') || forcedEnc('hum'),
+    place(c, cr){ const [x, z] = ahead(c, 1.5, 3.5); c.fx = x; c.fz = z; putObj({ x, z, kind: 'blossom', v: 0.3, sd: (cr() * 1e9) | 0, big: 0.8, small: false, enc: true });
+      c.bees = []; for (let i = 0, n = 2 + (cr() * 2 | 0); i < n; i++) c.bees.push({ ph: cr() * 6.28, sp: 0.7 + cr() * 0.6, h: 1.6 + cr() * 1.2, rad: 0.5 + cr() * 0.7 }); c.flyAt = [9, 19]; },
+    enter(c){ const au = AU.ctx; if (!au || AU.muted) return; const o = au.createOscillator(), l = au.createOscillator(), lg = au.createGain(), f = au.createBiquadFilter(), g = au.createGain(), pn = au.createStereoPanner ? au.createStereoPanner() : null;
+      o.type = 'sawtooth'; o.frequency.value = 188; l.frequency.value = 27; lg.gain.value = 9; l.connect(lg); lg.connect(o.frequency); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 1.1; g.gain.value = 0;
+      o.connect(f); f.connect(g); if (pn){ g.connect(pn); pn.connect(AU.master); } else g.connect(AU.master); o.start(); l.start(); c.bee = { o, l, g, pn }; g.gain.setTargetAtTime(0.02, au.currentTime, 1); },
+    flyby(c){ const d = c.p.rng() < 0.5 ? -1 : 1; c.fly = { t0: S.t, d }; clrEvent(c, { t: +S.t.toFixed(2), kind: 'flypast', pan: -d });
+      const b = c.bee, au = AU.ctx; if (!b || !au) return; const t = au.currentTime; b.g.gain.cancelScheduledValues(t); b.g.gain.setValueAtTime(b.g.gain.value, t); b.g.gain.linearRampToValueAtTime(0.12, t + 0.55); b.g.gain.linearRampToValueAtTime(0.02, t + 1.4); // gentle: a 300 ms ramp at least, never a startle
+      b.o.detune.setValueAtTime(50, t); b.o.detune.linearRampToValueAtTime(-50, t + 1.3); b.o.detune.linearRampToValueAtTime(0, t + 2);
+      if (b.pn){ b.pn.pan.cancelScheduledValues(t); b.pn.pan.setValueAtTime(-d, t); b.pn.pan.linearRampToValueAtTime(d, t + 1.3); c.panFree = S.t + 1.6; } },
+    pass(c){ this.flyby(c); },
+    tick(c){ if (c.flyAt.length && c.stood >= c.flyAt[0]){ c.flyAt.shift(); this.flyby(c); } if (!c.gone && c.stood >= 27){ c.gone = S.t; if (c.bee) c.bee.g.gain.setTargetAtTime(0, AU.ctx.currentTime, 1.5); clrEvent(c, { t: +S.t.toFixed(2), kind: 'left', pan: 0 }); } },
+    end(c){ const b = c.bee; if (!b) return; b.g.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.6); setTimeout(() => { try { b.o.stop(); b.l.stop(); } catch (err){ /* stopped */ } }, 3000); },
+    draw(c2, e){ const c = S.clearing; if (c.state === 'ahead') return; const b = c.bee, gone = c.gone ? clamp((S.t - c.gone) / 3) : 0;
+      if (b && b.pn && !(c.panFree > S.t)) b.pn.pan.setTargetAtTime(wpan(c.fx, c.fz), AU.ctx.currentTime, 0.2);
+      c.bees.forEach(q => { const a = q.ph + S.ambT * q.sp * 2, p = wscr(c.fx + Math.cos(a) * q.rad, c.fz + Math.sin(a * 0.7) * q.rad, q.h + Math.sin(a * 2.3) * 0.25 + gone * 6); if (!p) return; const r = clamp(p[2] * 0.05, 1.6, 7);
+        ell(c2, p[0], p[1], r, r * 0.7, e.dark([70, 52, 20]), 1 - gone); ell(c2, p[0], p[1] - r * 0.8, r * 0.9, r * 0.5, [255, 255, 255], 0.5 * (1 - gone)); });
+      const f = c.fly; if (f){ const u = (S.t - f.t0) / 1.3; if (u >= 0 && u <= 1 && !REDUCED){ const x = W * (0.5 - f.d * 0.7 + f.d * 1.4 * u), y = H * (0.86 - 0.16 * Math.sin(u * 3.1416)), r = Math.min(W, H) * 0.045, a = 0.34 * Math.sin(u * 3.1416);
+        ell(c2, x, y, r * 1.5, r, [70, 52, 20], a); ell(c2, x - f.d * r * 0.3, y - r, r * 1.6, r * 0.9, [255, 255, 255], a * 0.6); } } },
+    fact(q){ const n = evN(q, 'flypast'); return q.stood >= 3 ? `In a clearing bees were working the blossom. You stood ${secs(q.stood)} among them, and one passed close by your ear ${times(n)}.` : 'You passed a clearing where bees were working the blossom, and one flew close by.'; },
+  },
+  // tracks: prints press into the snow or sand one at a time; the animal is never seen (Opus E11)
+  tracks: {
+    weight: 2, needsSound: false,
+    gate: () => ((envNow().cool > 0.5 || (climateKey() === 'hotdry' && terrainKey() === 'smooth')) && (opt('voice') === 'birds' || !!opt('chorus'))) || forcedEnc('tracks'),
+    place(c, cr){ c.animKey = farKey(); const a = ahead(c, 0.3, -5), b = ahead(c, 1.6, 6), n = 16; c.prints = [];
+      for (let i = 0; i < n; i++){ const u = i / (n - 1), w = (i % 2 ? 1 : -1) * 0.16; c.prints.push([lerp(a[0], b[0], u) + Math.sin(c.ang) * w, lerp(a[1], b[1], u) + Math.cos(c.ang) * w]); }
+      c.end2 = ahead(c, 2.6, 30); c.pace = 0.8 + cr() * 0.5; c.shown = 0; c.nextP = 0; c.bird = /bird|robin|lark|toucan|curlew|ptarmigan|cuckoo|owl/.test(animalFor(c.animKey).sprite); },
+    tick(c){ const lim = c.stood > 0.5 ? c.prints.length : 5; // passing sees a few; staying sees them cross
+      if (c.shown < lim && S.t >= c.nextP){ const p = c.prints[c.shown++]; c.nextP = S.t + c.pace; const pan = wpan(p[0], p[1]); swish({ f0: 1700, f1: 800, q: 0.9, dur: 0.13, amp: 0.045, p0: pan }); if (c.shown % 4 === 1) clrEvent(c, { t: +S.t.toFixed(2), kind: 'print', pan: +pan.toFixed(2) }); if (c.shown === c.prints.length) c.callAt = S.t + 2; }
+      if (c.callAt && S.t >= c.callAt){ c.callAt = 0; clrEvent(c, { t: +S.t.toFixed(2), kind: 'call', pan: +wpan(c.end2[0], c.end2[1]).toFixed(2) }); clrShot(c, c.animKey, { gain: 0.4, wx: c.end2[0], wz: c.end2[1], lp: 2400 }); } },
+    draw(c2, e){ const c = S.clearing, col = mix(e.ground, e.dark([40, 44, 70]), 0.62);
+      for (let i = 0; i < c.shown; i++){ const [x, z] = c.prints[i]; if (c.bird){ const p = wscr(x, z); if (!p || p[2] < 6) continue; const l = p[2] * 0.2; for (const d of [-0.6, 0, 0.6]) line(c2, p[0], p[1], p[0] + d * l, p[1] - l * 0.3, col, Math.max(1.2, p[2] * 0.02), 0.9); }
+        else { groundEll(c2, x - 0.07, z, 0.07, 0.16, col, 0.9); groundEll(c2, x + 0.07, z, 0.07, 0.16, col, 0.9); } } },
+    fact(q){ const name = q.key ? animalFor(q.key).name : 'an animal'; return evN(q, 'call') ? `Across one clearing, tracks appeared print by print, with nothing there to make them. You watched them cross, and ${name} called from where they led.` : q.stood >= 3 ? `Across one clearing, tracks were appearing print by print, with nothing there to make them. You stood ${secs(q.stood)} and watched them go.` : 'Across one clearing, fresh tracks were appearing, print by print, as you passed.'; },
+  },
+  // the drinking pool: a bird at a small pool; stay and another comes down beside it (Fable 1)
+  drink: {
+    weight: 2, needsSound: false,
+    gate: () => opt('voice') === 'birds' || forcedEnc('drink'),
+    place(c, cr){ c.animKey = 'birds'; const [x, z] = ahead(c, 1.4, 4); c.px = x; c.pz = z; putObj({ x, z, kind: 'pool', v: 0.9, sd: (cr() * 1e9) | 0, big: 1.6, small: true, enc: true });
+      const [bx, bz] = ahead(c, 1.34, 2.9); c.animObj = clrAnimalAt('birds', bx, bz, c.side, cr); c.nextAt = 4; c.nextDrip = 0; c.rings = [];
+      if (cr() < 1 / 12){ const [fx, fz] = ahead(c, 1.6, 6.2); c.far = clrAnimalAt('call', fx, fz, -c.side, cr); } },
+    enter(c){ holdCalls('birds'); },
+    pass(c){ noteAnimal(c.animObj, 'seen'); if (c.far) noteAnimal(c.far, 'seen'); clrSing(c, 'birds', c.animObj, 0.22, 0, 'phrase'); },
+    tick(c){ if (S.t >= c.nextDrip){ c.nextDrip = S.t + 7 + c.p.rng() * 5; c.rings.push(S.t); if (c.rings.length > 4) c.rings.shift(); plink(700 + c.p.rng() * 300, wpan(c.px, c.pz), 0.04); }
+      if (c.stood >= c.nextAt){ c.nextAt = c.stood + 9 + c.p.rng() * 3; clrSing(c, 'birds', c.second && c.p.rng() < 0.5 ? c.second : c.animObj, 0.22, 0, 'phrase'); }
+      if (!c.second && c.stood >= 8){ const [x, z] = ahead(c, 1.48, 3.1); c.second = clrAnimalAt('birds', x, z, c.side, c.p.rng); c.second.born = S.t; noteAnimal(c.second, 'seen'); clrEvent(c, { t: +S.t.toFixed(2), kind: 'second', pan: +wpan(x, z).toFixed(2) }); } },
+    draw(c2){ const c = S.clearing; (c.rings || []).forEach(t0 => { const u = (S.t - t0) / 2.5; if (u > 0 && u < 1) groundRing(c2, c.px, c.pz, 0.1 + u * 0.8, [255, 255, 255], 0.5 * (1 - u), 1.2); }); },
+    fact(q){ const name = animalFor('birds').name; return evN(q, 'second') ? `${cap(name)} was drinking at a small pool. You stood ${secs(q.stood)}, and a second came down beside it.` : q.stood >= 3 ? `${cap(name)} was drinking at a small pool, and you stood ${secs(q.stood)} nearby.` : `${cap(name)} was drinking at a small pool as you passed.`; },
+  },
+  // a leaf-whirl or dust-devil crosses the clearing on its own track (Fable 3)
+  whirl: {
+    weight: 2, needsSound: false,
+    gate: () => ['colddry', 'hotdry'].includes(climateKey()) || forcedEnc('whirl'),
+    place(c, cr){ const f = cr() < 0.5 ? -1 : 1; c.a = ahead(c, 1.9, f * 8); c.b = ahead(c, 1.2, -f * 7); c.dust = climateKey() === 'hotdry'; c.sp = ahead(c, 1.3, 3.5);
+      c.bits = []; for (let i = 0; i < 70; i++) c.bits.push({ ph: cr() * 6.28, h: cr(), sp: 2.5 + cr() * 3, w: cr() }); c.nextAt = 12; },
+    go(c){ c.w = S.t; clrEvent(c, { t: +S.t.toFixed(2), kind: 'whirl', pan: +wpan(c.a[0], c.a[1]).toFixed(2) }); if (!REDUCED) swish({ f0: 500, f1: 1300, q: 0.7, dur: 9, at: 0.5, amp: 0.05, p0: wpan(c.a[0], c.a[1]), p1: wpan(c.b[0], c.b[1]) }); },
+    pass(c){ this.go(c); },
+    tick(c){ if (c.stood >= c.nextAt && S.t - c.w > 10){ c.nextAt = c.stood + 16 + c.p.rng() * 6; this.go(c); } },
+    draw(c2, e){ const c = S.clearing, leaf = [[196, 108, 40], [168, 72, 36], [214, 160, 60]], dustC = mix(e.ground, [255, 244, 220], 0.45);
+      if (REDUCED){ if (c.state === 'ahead') return; for (let i = 0; i < 40; i++){ const a = i * 0.5, rr = 0.15 + i * 0.045; groundEll(c2, c.sp[0] + Math.cos(a) * rr, c.sp[1] + Math.sin(a) * rr, 0.07, 0.07, c.dust ? dustC : e.dark(leaf[i % 3]), 0.8); } return; }
+      if (c.w == null) return; const u = (S.t - c.w) / 9; if (u < 0 || u > 1) return; const x = lerp(c.a[0], c.b[0], u), z = lerp(c.a[1], c.b[1], u), env = Math.sin(u * 3.1416);
+      c.bits.forEach((q, i) => { const a = q.ph + S.t * q.sp, h = q.h * 3.4, p = wscr(x, z, h); if (!p) return; const px = p[0] + Math.cos(a) * p[2] * (0.2 + q.h * 0.75), s = Math.max(1.5, p[2] * (c.dust ? 0.16 : 0.05)), al = env * (0.5 + 0.5 * Math.sin(a)) * (c.dust ? 0.3 : 0.9);
+        if (c.dust) circ(c2, px, p[1], s, dustC, al); else ell(c2, px, p[1], s, s * (0.3 + 0.7 * Math.abs(Math.sin(a * 1.7))), e.dark(leaf[i % 3]), al); }); },
+    fact(q){ const n = evN(q, 'whirl'); return q.stood >= 3 ? `In a clearing a small wind turned on itself and crossed the open ground ${times(n)}. You stood ${secs(q.stood)} and let it go.` : 'A small whirl of wind crossed a clearing as you walked through.'; },
+  },
+  // the murmuration: the land's flock lifts, wheels as a ribbon, and settles (Fable 4)
+  flock: {
+    weight: 2, needsSound: false,
+    gate: () => (opt('chorus') === 'chorus' && animalFor('chorus').sprite === 'flock') || forcedEnc('flock'),
+    place(c, cr){ c.animKey = 'chorus'; const [x, z] = ahead(c, 1.7, 5); c.tx = x; c.tz = z; putObj({ x, z, kind: CL().treeK === 'pine' ? 'bare' : CL().treeK, v: 0.7, sd: (cr() * 1e9) | 0, big: 1.2, small: false, enc: true });
+      c.birds = []; for (let i = 0; i < 80; i++) c.birds.push({ ox: (cr() - 0.5), oy: cr(), j: cr() * 6.28 }); c.fig = cr() * 6.28; c.nextAt = 14; },
+    go(c){ c.w = S.t; c.fig += 1.3; clrEvent(c, { t: +S.t.toFixed(2), kind: 'wheel', pan: +wpan(c.tx, c.tz).toFixed(2) }); clrShot(c, 'chorus', { gain: 0.45, wx: c.tx, wz: c.tz }); },
+    pass(c){ this.go(c); },
+    tick(c){ if (c.stood >= c.nextAt && S.t - c.w > 13){ c.nextAt = c.stood + 22 + c.p.rng() * 8; this.go(c); } },
+    draw(c2, e){ const c = S.clearing, tp = wscr(c.tx, c.tz, 3); if (!tp) return; const col = e.dark([44, 38, 46]), u = c.w == null || REDUCED ? -1 : (S.t - c.w) / 12, stay = c.stood > 1 ? 1.25 : 1;
+      c.birds.forEach((b, i) => { const hx = tp[0] + b.ox * tp[2] * 2.2, hy = tp[1] - b.oy * tp[2] * 1.6 + tp[2] * 1.2; let x = hx, y = hy, fl = Math.sin(S.t * 1.7 + b.j) > 0.985 ? 1 : 0;
+        if (u >= 0 && u <= 1){ const s = u * 9.4 - i * 0.022 + c.fig, env = Math.pow(Math.sin(clamp(u * 1.12 - i * 0.0015) * 3.1416), 0.6);
+          x = lerp(hx, W / 2 + Math.sin(s) * W * 0.36 * stay + Math.sin(b.j + S.t) * 9, env); y = lerp(hy, HY * 0.5 + Math.sin(s * 2 + 0.6) * HY * 0.3 * stay + Math.cos(b.j * 3 + S.t * 2) * 7, env); fl = env > 0.05 ? 1 : 0; }
+        const w = fl ? 3.2 : 1.6, d = fl ? Math.sin(S.t * 22 + b.j) * 2 : 0; if (fl){ line(c2, x - w, y - d, x, y, col, 1.3, 0.9); line(c2, x, y, x + w, y - d, col, 1.3, 0.9); } else circ(c2, x, y, w, col, 0.9); }); },
+    fact(q){ const n = evN(q, 'wheel'); return q.stood >= 3 ? `Over one clearing the flock lifted from its tree, wheeled as one ribbon ${times(n)}, and settled. You stood ${secs(q.stood)} under it.` : 'Over one clearing the flock lifted and wheeled as you walked through.'; },
+  },
+  // synchrony: the small voices draw toward one pulse, then scatter again (Fable 5)
+  sync: {
+    weight: 2, needsSound: true,
+    gate: () => (opt('chorus') === 'chorus' && !!animalFor('chorus').bed) || forcedEnc('sync'),
+    place(c, cr){ c.animKey = 'chorus'; c.per = 1.6 + cr() * 0.9; },
+    tick(c){ const src = AU.live.chorus, tau = (S.t - c.tIn) % 34, on = tau < 20, pulse = on ? Math.pow(Math.max(0, Math.sin(tau / c.per * 6.2832)), 2) * clamp(tau / 6) * clamp((20 - tau) / 3) : 0; c.pulse = pulse;
+      if (src && (!c.vT || S.t - c.vT > 0.12)){ c.vT = S.t; srcVol(src, src.spec.vol * (on ? 0.45 + 1.0 * pulse : 0.6), 0.12); }
+      if (!c.uni && tau > 7){ c.uni = true; clrEvent(c, { t: +S.t.toFixed(2), kind: 'unison', pan: 0 }); }
+      if (!c.nearOne && c.stood >= 10){ c.nearOne = true; if (spawnAnimal('chorus', true)) clrEvent(c, { t: +S.t.toFixed(2), kind: 'near', pan: 0 }); } },
+    draw(){ const c = S.clearing; S.gustK = REDUCED || c.state !== 'in' ? 0 : 0.9 * (c.pulse || 0); },
+    end(){ S.gustK = 0; },
+    fact(q){ const name = animalFor('chorus').name; return evN(q, 'near') ? `In a clearing the ${name} drew into one pulse and fell apart again. You stood ${secs(q.stood)}, and one started up close by.` : q.stood >= 3 ? `In a clearing the ${name} drew into one pulse and fell apart again while you stood ${secs(q.stood)}.` : `In a clearing the ${name} were drawing into one pulse as you passed.`; },
+  },
+  // the rock bowl that gives the walker's own footsteps back, and stops when they stop (Fable 6)
+  steps: {
+    weight: 1.5, needsSound: true,
+    gate: () => terrainKey() === 'rough' || forcedEnc('steps'),
+    place(c, cr){ clrRocks(c, cr); c.delay = 0.32 + cr() * 0.2; c.n = 0; },
+    onStep(c){ c.n++; swish({ type: 'lowpass', f0: 1100, f1: 500, dur: 0.14, at: 0.1, amp: 0.05, p0: -c.side * 0.75, delay: c.delay }); if (c.n <= 3 || c.n % 6 === 0) clrEvent(c, { t: +(S.t + c.delay).toFixed(2), kind: 'return', pan: -c.side * 0.75 }); },
+    fact(q){ return q.stood >= 3 ? `Between the rocks your own footsteps came back to you, a moment late. You stood still ${secs(q.stood)}, and so did they.` : 'Between the rocks your own footsteps came back to you, a moment late.'; },
+  },
+  // firefly rise: a loose column of them climbing out of the clearing's heart (Fable 7)
+  rise: {
+    weight: 1.5, needsSound: false,
+    gate: () => (opt('light') === 'dim' && opt('season') === 'warm') || forcedEnc('rise'),
+    place(c, cr){ [c.hx, c.hz] = ahead(c, 1.5, 1.5); c.flies = []; for (let i = 0, n = 50 + (cr() * 20 | 0); i < n; i++) c.flies.push({ ph: cr(), a: cr() * 6.28, sp: 0.03 + cr() * 0.04, rad: cr(), bl: cr() * 6.28 }); c.lean = (cr() - 0.5) * 1.2; },
+    enter(){ bedsVol(0.4, 4); },
+    draw(c2, e){ const c = S.clearing, col = firefly(e), near = c.state === 'ahead' ? 0.5 : 1;
+      c.flies.forEach(f => { const u = REDUCED ? f.ph : (f.ph + S.ambT * f.sp) % 1, a = f.a + S.ambT * 0.3, rad = (0.25 + u * 2.2) * (0.4 + f.rad), p = wscr(c.hx + Math.cos(a) * rad + (c.lean + S.look * 1.5) * u * u * 2, c.hz + Math.sin(a) * rad, 0.2 + u * 8); if (!p) return;
+        const b = Math.sin(u * 3.1416) * (0.55 + 0.45 * Math.sin(S.ambT * 1.8 + f.bl)) * near; circ(c2, p[0], p[1], clamp(p[2] * 0.2, 4, 22), col, 0.26 * b); circ(c2, p[0], p[1], clamp(p[2] * 0.04, 1.2, 4.5), [255, 255, 225], 0.9 * b); }); },
+    fact(q){ return q.stood >= 3 ? `From the middle of one clearing fireflies were rising in a loose column, up past the skyline. You stood ${secs(q.stood)} at the foot of it.` : 'From the middle of one clearing fireflies were rising in a loose column as you passed.'; },
+  },
+  // the sun shaft: one broad beam onto the clearing floor, and one ordinary thing lit in it (Fable 8)
+  shaft: {
+    weight: 2, needsSound: false,
+    gate: () => hasOpt('mist') || (opt('weather') === 'sunny' && hasOpt('trees')) || forcedEnc('shaft'),
+    place(c, cr){ [c.fx, c.fz] = ahead(c, 1.45, 3.2); c.tilt = (cr() - 0.5) * 0.5 - c.side * 0.25; c.wd = 1.5 + cr() * 0.9; putObj({ x: c.fx, z: c.fz, kind: 'stone', v: 0.5 + cr() * 0.5, sd: (cr() * 1e9) | 0, big: 1.3, small: true, enc: true });
+      c.sparks = []; for (let i = 0; i < 16; i++) c.sparks.push([(cr() - 0.5) * 2, (cr() - 0.5) * 2, cr() * 6.28]); c.noteAt = hasOpt('birds') ? 6 + cr() * 5 : 0; },
+    enter(){ bedsVol(0.5, 4); },
+    tick(c){ if (c.noteAt && c.stood >= c.noteAt){ c.noteAt = 0; const [x, z] = ahead(c, 2.4, 14); clrEvent(c, { t: +S.t.toFixed(2), kind: 'phrase', pan: +wpan(x, z).toFixed(2) }); clrShot(c, 'birds', { gain: 0.3, wx: x, wz: z, lp: 5000 }); } },
+    draw(c2, e){ const c = S.clearing, p = wscr(c.fx, c.fz); if (!p) return; const k = p[2], hw = c.wd * k, tilt = c.tilt + (REDUCED ? 0 : Math.sin(S.ambT * 0.105) * 0.07), topX = p[0] + Math.tan(tilt) * (p[1] + 40), a = (0.2 + 0.16 * e.d) * (c.state === 'ahead' ? 0.6 : 1), warm = mix([255, 244, 206], e.bot, 0.2);
+      c2.save(); c2.globalCompositeOperation = 'lighter'; const g = c2.createLinearGradient(0, 0, 0, p[1]); g.addColorStop(0, css(warm, a * 0.25)); g.addColorStop(1, css(warm, a)); c2.fillStyle = g;
+      c2.beginPath(); c2.moveTo(topX - hw * 0.55, -40); c2.lineTo(topX + hw * 0.55, -40); c2.lineTo(p[0] + hw, p[1]); c2.lineTo(p[0] - hw, p[1]); c2.closePath(); c2.fill();
+      ell(c2, p[0], p[1], hw, Math.max(2, c.wd * CAM_H * k * k / F), warm, a * 1.1); c2.restore();
+      c.sparks.forEach(s => { const q = wscr(c.fx + s[0] * c.wd * 0.8, c.fz + s[1] * c.wd * 0.8); if (!q) return; const tw = Math.pow(Math.max(0, Math.sin(S.ambT * 1.3 + s[2])), 6); circ(c2, q[0], q[1], Math.max(1, q[2] * 0.03), [255, 255, 255], 0.9 * tw); }); },
+    fact(q){ return q.stood >= 3 ? `One broad shaft of light came down onto a clearing floor, and a stone stood lit in it. You stood ${secs(q.stood)} while the light moved a little.` : 'One broad shaft of light came down onto a clearing floor as you passed.'; },
+  },
+  // the frost hollow: the sound falls nearly out, the ground glitters, and breath shows (Fable 9)
+  frost: {
+    weight: 2, needsSound: false,
+    gate: () => envNow().cool > 0.5 || forcedEnc('frost'),
+    place(c, cr){ c.sp = []; for (let i = 0; i < 90; i++){ const a = cr() * 6.28, d = Math.sqrt(cr()) * c.r * 1.5; c.sp.push([c.cx + Math.sin(a) * d + Math.sin(c.ang) * c.r * 0.9, c.cz + Math.cos(a) * d + Math.cos(c.ang) * c.r * 0.9, cr() * 6.28, 0.6 + cr()]); }
+      c.noteAt = hasOpt('birds') && cr() < 0.6 ? 9 + cr() * 6 : 0; c.puffs = []; },
+    enter(){ bedsVol(0.15, 5); },
+    onStep(){ swish({ f0: 1500, f1: 700, q: 0.8, dur: 0.17, at: 0.12, amp: 0.06 }); }, // the crunch is suddenly the loudest thing
+    tick(c){ if (c.noteAt && c.stood >= c.noteAt){ c.noteAt = 0; const [x, z] = ahead(c, 2.5, -16); clrEvent(c, { t: +S.t.toFixed(2), kind: 'note', pan: +wpan(x, z).toFixed(2) }); clrShot(c, 'birds', { gain: 0.25, wx: x, wz: z, lp: 4500 }); }
+      if (S.v < 0.3 && !REDUCED && (!c.puffT || S.t - c.puffT > 4.2)){ c.puffT = S.t; c.puffs.push(S.t); if (c.puffs.length > 3) c.puffs.shift(); } },
+    draw(c2){ const c = S.clearing;
+      c.sp.forEach(s => { const p = wscr(s[0], s[1]); if (!p) return; const tw = Math.pow(Math.max(0, Math.sin(S.ambT * s[3] + s[2] + S.s * 1.7)), 8); if (tw > 0.03) circ(c2, p[0], p[1], clamp(p[2] * 0.03, 0.8, 3), [255, 255, 255], tw); });
+      c.puffs.forEach(t0 => { const u = (S.t - t0) / 3; if (u < 0 || u > 1) return; for (let i = 0; i < 3; i++){ const x = W / 2 + (i - 1) * 26 * u + Math.sin(u * 3 + i) * 10, y = H * (0.94 - 0.22 * u) - i * 8, r = 24 + 90 * u + i * 8, g = c2.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, `rgba(255,255,255,${(0.2 * Math.sin(u * 3.1416)).toFixed(3)})`); g.addColorStop(1, 'rgba(255,255,255,0)'); c2.fillStyle = g; c2.fillRect(x - r, y - r, r * 2, r * 2); } }); },
+    fact(q){ return q.stood >= 3 ? `The path dipped into a hollow of frost where the sound fell away. You stood ${secs(q.stood)} with your own breath showing.` : 'The path dipped through a hollow of frost where every step sounded loud.'; },
+  },
+  // tide-breath shallows: clear water slides up the sand and back, on its own time (Fable 10)
+  tide: {
+    weight: 2, needsSound: false,
+    gate: () => (climateKey() === 'hotwet' && terrainKey() === 'smooth') || forcedEnc('tide'),
+    place(c, cr){ c.w0 = ahead(c, 1.5, 8); c.w1 = ahead(c, 1.45, 3.6); c.per = 7 + cr() * 2.5; },
+    enter(c){ c.sw = clrLoop({ type: 'lowpass', f: 950, q: 0.4 }); },
+    end(c){ if (c.sw) c.sw.stop(); },
+    draw(c2, e){ const c = S.clearing, ph = REDUCED ? 0.5 : 0.5 + 0.5 * Math.sin(S.ambT / c.per * 6.2832), x = lerp(c.w0[0], c.w1[0], ph), z = lerp(c.w0[1], c.w1[1], ph), wc = mix(e.dark([112, 206, 208]), e.top, 0.25);
+      if (c.sw) c.sw.set(c.state === 'ahead' ? 0 : 0.012 + 0.05 * ph, wpan(x, z));
+      if (c.state === 'in' && ph > 0.97 && !(c.swT > S.t - 3)){ c.swT = S.t; if (evN(c, 'swash') < 12) clrEvent(c, { t: +S.t.toFixed(2), kind: 'swash', pan: +wpan(x, z).toFixed(2) }); }
+      groundEll(c2, c.w0[0], c.w0[1], 6.5, 3.2, mix(e.ground, [250, 240, 214], 0.55), 0.85); groundEll(c2, x, z, 5.6, 2.6, [255, 255, 255], 0.55); groundEll(c2, x, z, 5.4, 2.45, wc, 0.9);
+      for (let i = 0; i < 3; i++) groundRing(c2, x + Math.sin(S.ambT * 0.4 + i * 2) * 0.8, z, 1.2 + i * 1.1 + ph * 0.5, [255, 255, 255], 0.22, 1.2); },
+    fact(q){ return q.stood >= 3 ? `Beside one clearing clear water slid up the sand and back, on its own time. You stood ${secs(q.stood)} by it.` : 'Beside one clearing clear water was sliding up the sand and back as you passed.'; },
+  },
+  // the wall gap: wind streams on one side, whistles in the gap, and is calm in the lee (Fable 11)
+  wall: {
+    weight: 2, needsSound: false,
+    gate: () => (climateKey() === 'colddry' && terrainKey() === 'rough') || forcedEnc('wall'),
+    place(c, cr){ const [px, pz] = rayPoint(S.cur, c.at), pa = c.ang + 1.5708; c.r = Math.max(c.r, 7);
+      for (const sd of [-1, 1]) for (let i = 0; i < 5; i++){ const d = sd * (3.4 + i * 3.1); putObj({ x: px + Math.sin(pa) * d, z: pz + Math.cos(pa) * d, kind: 'wall', v: 0.35, sd: (cr() * 1e9) | 0, big: 1, small: false, enc: true }); } },
+    enter(c){ c.wh = clrLoop({ f: 1900, q: 16 }); },
+    end(c){ if (c.wh) c.wh.stop(); S.gustK = 0; const w = AU.live.wind; if (w) srcVol(w, w.spec.vol, 4); },
+    draw(){ const c = S.clearing, d = S.s - c.at, lee = d > 1.5; S.gustK = REDUCED || c.state === 'ahead' ? 0 : lee ? -0.8 : 1.3; // windward grass streams, lee grass stands
+      if (c.wh) c.wh.set(c.state === 'ahead' ? 0 : 0.05 * Math.exp(-d * d / 14), 0);
+      if (lee && !c.crossed){ c.crossed = true; clrEvent(c, { t: +S.t.toFixed(2), kind: 'gap', pan: 0 }); const w = AU.live.wind; if (w) srcVol(w, w.spec.vol * 0.35, 2); } },
+    fact(q){ return evN(q, 'gap') ? (q.stood >= 3 ? `The path threaded a gap in a dry-stone wall. The wind whistled in it, and you stood ${secs(q.stood)} in the calm behind.` : 'The path threaded a gap in a dry-stone wall, where the wind whistled and then dropped.') : 'The path came up to a dry-stone wall with the wind streaming over it.'; },
+  },
+  // blossom fall: a tree in flower lets go of petals in slow gusts, and they gather (Fable 12)
+  petals: {
+    weight: 2, needsSound: false,
+    gate: () => hasOpt('blossom') || forcedEnc('petals'),
+    place(c, cr){ [c.tx, c.tz] = ahead(c, 1.6, 4.5); putObj({ x: c.tx, z: c.tz, kind: 'blossom', v: 0.7, sd: (cr() * 1e9) | 0, big: 1.25, small: false, enc: true }); c.dp = ahead(c, 1.15, -3);
+      c.gs = []; c.fallen = 0; c.nextAt = 6; c.bits = []; for (let i = 0; i < 34; i++) c.bits.push([cr(), cr(), cr() * 6.28, cr()]); },
+    go(c){ c.gs.push(S.t); if (c.gs.length > 3) c.gs.shift(); c.fallen++; clrEvent(c, { t: +S.t.toFixed(2), kind: 'petals', pan: +wpan(c.tx, c.tz).toFixed(2) }); swish({ f0: 2400, f1: 1500, q: 0.6, dur: 1.8, amp: 0.022, p0: wpan(c.tx, c.tz), p1: wpan(c.dp[0], c.dp[1]) }); },
+    pass(c){ this.go(c); },
+    tick(c){ if (c.stood >= c.nextAt){ c.nextAt = c.stood + 7 + c.p.rng() * 4; this.go(c); } },
+    draw(c2, e){ const c = S.clearing, pink = e.dark(mix(CL().blossom || [246, 190, 208], [255, 255, 255], 0.45)), dr = REDUCED ? 2 : Math.min(2.4, 0.5 + c.fallen * 0.3);
+      if (c.state !== 'ahead' || REDUCED) groundEll(c2, c.dp[0], c.dp[1], dr, dr * 0.7, pink, 0.5);
+      c.gs.forEach(t0 => c.bits.forEach((b, i) => { const u = (S.t - t0) / (3.2 + b[3] * 1.6) - b[0] * 0.25; if (u < 0 || u > 1) return; const fl = REDUCED ? 0 : 1, x = lerp(c.tx + (b[1] - 0.5) * 2, fl ? c.dp[0] + (b[1] - 0.5) * dr : c.tx + (b[1] - 0.5) * 2, u), z = lerp(c.tz, fl ? c.dp[1] : c.tz, u);
+        if (REDUCED && i % 8) return; const p = wscr(x, z, (2.2 + b[3] * 1.5) * (1 - u * u) + Math.sin(u * 9 + b[2]) * 0.12); if (!p) return; const s = clamp(p[2] * 0.045, 1.5, 6);
+        ell(c2, p[0] + Math.sin(S.t * 3 + b[2]) * s, p[1], s, s * (0.35 + 0.65 * Math.abs(Math.sin(S.t * 4 + b[2]))), pink, 0.95); })); },
+    fact(q){ const n = evN(q, 'petals'); return q.stood >= 3 ? `A tree in flower let its petals go across the path ${times(n)}. You stood ${secs(q.stood)} while they gathered in a pale drift.` : 'A tree in flower let its petals go across the path as you walked under.'; },
+  },
+  // the passing front: a cloud's shadow, or a band of heavier rain, comes over and goes on (Opus E5)
+  front: {
+    weight: 1.5, needsSound: false,
+    gate: () => opt('weather') === 'grey' || (opt('weather') === 'sunny' && hasOpt('bigclouds')) || forcedEnc('front'),
+    place(c, cr){ c.ray = S.cur; c.rain = opt('weather') === 'grey'; c.sp = 2.6 + cr() * 1.4; c.wid = 7 + cr() * 4; c.pd = cr() < 0.5 ? -1 : 1; },
+    pass(c){ c.t0 = S.t; clrEvent(c, { t: +S.t.toFixed(2), kind: 'front', pan: c.pd }); },
+    end(c){ const b = AU.live.weather; if (b && c.rain){ srcVol(b, b.spec.vol, 3); srcPan(b, 0, 3); } },
+    draw(c2){ const c = S.clearing; if (c.t0 == null) return; const sb = c.at + c.r * 3.2 - c.sp * (S.t - c.t0), hw = c.wid / 2, over = clamp(1 - Math.abs(S.s - sb) / (hw + 2)), past = S.s - sb - hw;
+      const yOf = s => { const [x, z] = rayPoint(c.ray, s), [, zz] = toCam(x, z); return zz < 0.6 ? H + 4 : Math.min(H + 4, toScr(0, zz)[1]); }, y0 = yOf(sb + hw), y1 = yOf(sb - hw), sh = c.rain ? 'rgba(34,40,62,' : 'rgba(24,26,56,';
+      if (y1 > y0 + 0.5 && past < 0){ const g = c2.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, sh + '0)'); g.addColorStop(0.3, sh + '0.27)'); g.addColorStop(0.7, sh + '0.27)'); g.addColorStop(1, sh + '0)'); c2.fillStyle = g; c2.fillRect(0, y0, W, y1 - y0); }
+      if (over > 0.01){ c2.fillStyle = sh + (0.17 * over).toFixed(3) + ')'; c2.fillRect(0, 0, W, H); }
+      if (c.rain && past > 0 && past < 26){ c2.fillStyle = `rgba(255,250,235,${(0.07 * (1 - past / 26)).toFixed(3)})`; c2.fillRect(0, 0, W, H); } // the air is brighter for a while after it
+      if (over > 0.9 && !c.overE){ c.overE = true; clrEvent(c, { t: +S.t.toFixed(2), kind: 'over', pan: 0 }); }
+      if (!c.vT || S.t - c.vT > 0.3){ c.vT = S.t; const b = AU.live.weather; if (c.rain && b){ srcVol(b, b.spec.vol * (0.6 + 1.1 * over), 0.3); srcPan(b, clamp(c.pd * (sb - S.s) / 20, -0.8, 0.8), 0.3); } else if (!c.rain && c.state !== 'ahead') bedsVol(0.6 - 0.25 * over, 0.3); } },
+    fact(q){ const w = q.rain ? 'A band of heavier rain' : 'The shadow of a cloud'; return evN(q, 'over') ? `${w} came across a clearing and went on over you${q.stood >= 3 ? `, while you stood ${secs(q.stood)}` : ''}.` : `${w} was coming across a clearing as you passed.`; },
+  },
+});
 // a touched clearing brings the walker to rest in its middle; "walk on" (or space) leaves it
 function clrHoldTick(dt){
   const c = S.clearing; if (!c || !ENC[c.enc].touch || c.seg !== S.i) return;
@@ -2368,6 +2672,7 @@ function endClearing(c){
       tIn: c.tIn == null ? null : c.tIn, tOut: c.tOut == null ? null : c.tOut, stood: +c.stood.toFixed(2),
       latched: c.latched, muted: AU.muted || !AU.ctx, reduced: REDUCED, events: c.events, look: c.look };
     if (c.animKey) row.key = c.animKey;
+    if (c.rain != null) row.rain = c.rain; if (c.dust != null) row.dust = c.dust;
     S.record.clearings.push(row);
     drawMini();
   }
