@@ -841,10 +841,88 @@ function bladeFan(c, sx, sy, k, hgt, col, o, t, sway, n = 5){ // tapered, bent b
 }
 // a soft violet contact shadow under each standing thing, away from the light: never black
 const FLAT_KINDS = new Set(['moss', 'ripple', 'litter', 'drift', 'pond', 'pool', 'ice', 'shallow', 'dune', 'animal', 'scree']);
-function flowerCols(e){ const C = e.C || CLIMATES.summer; return e.pal ? [e.pal.rgb, ...C.flowers.slice(0, 2)] : C.flowers; }
+// ── the lighting pass and the style switches (Norm, 2026-12-25: "start the lighting pass, then
+// build gouache and cut paper switches"). One hook lights every kind: drawKind draws the thing
+// onto a scratch canvas, shades it there from the one sun (or moon), and lays it on the scene.
+// The land's colours are untouched: envNow() still chooses them and the 6 s fades still run.
+// ?light=0 turns the pass off; ?style=gouache or ?style=paper adds a look on top of it.
+const STYLE = ['gouache', 'paper'].includes(QS.get('style')) ? QS.get('style') : '';
+const LIGHT = QS.get('light') !== '0';
+const ART = { own: false, lc: null, l: null, lc2: null, l2: null, tex: {}, ext: {}, mc: null, cheap: false, slow: 0 };
+const TALL_KINDS = /tree|oak|maple|birch|palm|acacia|pine|blossom|apple|bare|cactus|hoodoo|crag|tor|berry|great/;
+function artSize(){
+  if (ART.lc && ART.lc.width === cv.width && ART.lc.height === cv.height) return;
+  for (const n of ['lc', 'lc2']){ const q = ART[n] || (ART[n] = document.createElement('canvas')); q.width = cv.width; q.height = cv.height; const g = q.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0); ART[n === 'lc' ? 'l' : 'l2'] = g; }
+  ART.tex.sky = ART.tex.ground = null;
+}
+// where the light is: +1 from the right (the sun), -1 from the left (the moon); k is its strength
+function lightNow(e){ const day = Math.max(e.b, e.sunny) * clamp(1 - e.d * 1.4) * (1 - e.grey * 0.85), night = e.d * 0.55 * (1 - e.grey * 0.8), v = day - night; return { dir: v >= 0 ? 1 : -1, k: clamp(Math.max(Math.abs(v), 0.3 * (1 - e.d))), x: v >= 0 ? W * 0.78 : W * 0.2, y: H * 0.15 }; }
+// a tile of loose brush strokes, light and dark, for the gouache look
+function brushTile(){ if (ART.tex.brush) return ART.tex.brush; const q = document.createElement('canvas'); q.width = q.height = 256; const g = q.getContext('2d'), r = mulberry32(9001); g.lineCap = 'round';
+  for (let i = 0; i < 230; i++){ const x = r() * 256, y = r() * 256, a = -0.9 + (r() - 0.5) * 1.1, l = 14 + r() * 30, w = 4 + r() * 9, lt = r() < 0.5; g.strokeStyle = lt ? `rgba(255,246,224,${0.06 + r() * 0.1})` : `rgba(40,30,84,${0.04 + r() * 0.08})`; g.lineWidth = w;
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]){ g.beginPath(); g.moveTo(x + ox - Math.cos(a) * l / 2, y + oy - Math.sin(a) * l / 2); g.quadraticCurveTo(x + ox + (r() - 0.5) * 6, y + oy + (r() - 0.5) * 6, x + ox + Math.cos(a) * l / 2, y + oy + Math.sin(a) * l / 2); g.stroke(); } }
+  return ART.tex.brush = q; }
+// long strokes laid across the sky or the ground, in screen space, like the painted board under everything
+function strokeField(which){ if (ART.tex[which]) return ART.tex[which]; const q = document.createElement('canvas'); q.width = Math.ceil(W / 2); q.height = Math.ceil(H / 2); const g = q.getContext('2d'), r = mulberry32(which === 'sky' ? 611 : 733), w = q.width, h = q.height; g.lineCap = 'round';
+  const n = which === 'sky' ? 420 : 520; for (let i = 0; i < n; i++){ const y = r() * h, sc = which === 'sky' ? 1 : 0.35 + 0.65 * y / h, x = r() * w, l = (40 + r() * 70) * sc, lt = r() < 0.5;
+    g.strokeStyle = lt ? `rgba(255,248,230,${0.03 + r() * 0.05})` : `rgba(44,34,90,${0.02 + r() * 0.035})`; g.lineWidth = (5 + r() * 9) * sc; g.beginPath(); g.moveTo(x - l / 2, y + (r() - 0.5) * 4); g.quadraticCurveTo(x, y + (r() - 0.5) * 6, x + l / 2, y + (r() - 0.5) * 4); g.stroke(); }
+  return ART.tex[which] = q; }
+function artSky(c, e, hy){ // called once the sky is filled
+  if (STYLE === 'gouache'){ const ga = c.globalAlpha; c.globalAlpha = 0.55; c.drawImage(strokeField('sky'), 0, 0, W, hy + H * 0.16); c.globalAlpha = ga; }
+  if (STYLE === 'paper'){ c.save(); c.shadowColor = 'rgba(50,30,70,0.22)'; c.shadowBlur = 14 * DPR; c.shadowOffsetY = 4 * DPR; // the sky as three stacked sheets
+    for (let b = 1; b <= 2; b++){ c.fillStyle = css(mix(e.top, e.bot, 0.3 + b * 0.27)); c.beginPath(); c.moveTo(-20, H); for (let x = -20; x <= W + 20; x += 20) c.lineTo(x, hy * (0.22 + b * 0.24) + Math.sin(x * 0.004 + b * 2 + cam.yaw * 2) * hy * 0.05); c.lineTo(W + 20, H); c.closePath(); c.fill(); } c.restore(); }
+}
+function artLayer(c, on){ // far ridges and the ground cast a soft shadow in cut paper
+  if (STYLE !== 'paper') return; if (on){ c.shadowColor = 'rgba(50,30,70,0.3)'; c.shadowBlur = 16 * DPR; c.shadowOffsetY = 3 * DPR; } else { c.shadowColor = 'rgba(0,0,0,0)'; c.shadowBlur = 0; c.shadowOffsetY = 0; } }
+function artGround(c, e, hy){ // light across the ground: warm toward the sun, cool away from it
+  if (!LIGHT) return; const L = lightNow(e);
+  if (L.k > 0.02){ const g = c.createLinearGradient(L.dir > 0 ? 0 : W, 0, L.dir > 0 ? W : 0, 0); g.addColorStop(0, `rgba(44,30,84,${(0.13 * L.k).toFixed(3)})`); g.addColorStop(0.55, 'rgba(44,30,84,0)'); g.addColorStop(0.56, 'rgba(255,236,190,0)'); g.addColorStop(1, `rgba(255,236,190,${(0.15 * L.k).toFixed(3)})`); c.fillStyle = g; c.fillRect(0, hy, W, H - hy); }
+  { const g = c.createLinearGradient(0, hy, 0, H); g.addColorStop(0, 'rgba(30,24,60,0)'); g.addColorStop(1, 'rgba(30,24,60,0.09)'); c.fillStyle = g; c.fillRect(0, hy, W, H - hy); } // the near ground sits a little deeper
+}
+function artGroundTex(c, hy){ if (STYLE === 'gouache') c.drawImage(strokeField('ground'), 0, hy, W, H - hy); }
+function artGrade(c, e){ // over the finished scene: the sun's wash, and the corners held back
+  if (!LIGHT) return; const L = lightNow(e);
+  if (L.k > 0.02){ const g = c.createRadialGradient(L.x, L.y, 0, L.x, L.y, Math.max(W, H) * 0.9), col = L.dir > 0 ? '255,232,186' : '200,210,255'; g.addColorStop(0, `rgba(${col},${(0.16 * L.k).toFixed(3)})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+  const v = c.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.42, W / 2, H * 0.5, Math.hypot(W, H) * 0.62); v.addColorStop(0, 'rgba(24,16,44,0)'); v.addColorStop(1, `rgba(24,16,44,${STYLE === 'paper' ? 0.1 : 0.17})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
+}
+const GRASSY = /^(tuft|long|gold|dry|wild|lav|heather|fern|reed|rush|sedge|clover|moss)/;
+// how far a kind reaches from its foot, in units of k: measured once by drawing it, so the scratch area stays small
+function artExt(o, e, t){
+  const key = o.kind === 'animal' ? 'animal:' + (o.key || o.animal || '') : o.kind; if (ART.ext[key]) return ART.ext[key];
+  const q = ART.mc || (ART.mc = document.createElement('canvas')); q.width = 360; q.height = 420; const g = q.getContext('2d', { willReadFrequently: true }), k = 40;
+  let ext = { l: 3, r: 3, u: 7, d: 0.6 };
+  try { ART.own = true; drawKindRaw(g, o, 180, 380, k, e, t, 0, 0.1); ART.own = false; const d = g.getImageData(0, 0, 360, 420).data; let x0 = 360, x1 = 0, y0 = 420, y1 = 0;
+    for (let y = 0; y < 420; y += 2) for (let x = 0; x < 360; x += 2) if (d[(y * 360 + x) * 4 + 3] > 8){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 >= x0) ext = { l: (180 - x0) / k * 1.3 + 0.25, r: (x1 - 180) / k * 1.3 + 0.25, u: (380 - y0) / k * 1.25 + 0.2, d: Math.max(0.15, (y1 - 380) / k * 1.3 + 0.1) }; } catch (err){ ART.own = false; }
+  return ART.ext[key] = ext; }
 function drawKind(c, o, sx, sy, k, e, t, fog = 0, sway = 0.08){
+  const kind = o.kind;
+  if ((!LIGHT && !STYLE) || ART.cheap || c !== ctx || e.icon || (FLAT_KINDS.has(kind) && kind !== 'animal') || GRASSY.test(kind) || k < (TALL_KINDS.test(kind) ? 9 : 22)){ drawKindRaw(c, o, sx, sy, k, e, t, fog, sway); return; }
+  artSize(); const L = lightNow(e), tall = TALL_KINDS.test(kind), big = o.big || 1, X = artExt(o, e, t);
+  const x0 = Math.max(0, Math.floor(sx - X.l * k)), y0 = Math.max(0, Math.floor(sy - X.u * k)), x1 = Math.min(W, Math.ceil(sx + X.r * k)), y1 = Math.min(H, Math.ceil(sy + X.d * k + 2)), w = x1 - x0, h = y1 - y0;
+  if (w <= 0 || h <= 0) return;
+  const g = ART.l, lk = LIGHT ? L.k * (1 - fog) : 0, soft = STYLE === 'paper' ? 0.45 : 1;
+  if (kind !== 'animal' && k < H * 0.6){ // one cast shadow, lying away from the light
+    const rx = k * big * (tall ? 1.2 : kind === 'boulder' ? 0.8 : 0.3), ry = rx * 0.13, ga = c.globalAlpha; c.globalAlpha = ga * (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
+    c.beginPath(); c.ellipse(sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, 0.02 * L.dir, 0, 6.2832); c.fill(); c.globalAlpha = ga; }
+  g.clearRect(x0, y0, w, h); ART.own = true; drawKindRaw(g, o, sx, sy, k, e, t, fog, sway); ART.own = false;
+  g.globalCompositeOperation = 'source-atop';
+  if (STYLE === 'gouache'){ const s = clamp(k / 70, 0.25, 1.8), p = g.createPattern(brushTile(), 'repeat'); g.save(); g.translate(sx, sy); g.scale(s, s); g.fillStyle = p; g.globalAlpha = 1 - fog * 0.6; g.fillRect((x0 - sx) / s, (y0 - sy) / s, w / s, h / s); g.restore(); }
+  if (lk > 0.02){ const hw = k * (tall ? 1.5 : 0.7), gr = g.createLinearGradient(sx - L.dir * hw, 0, sx + L.dir * hw, 0); // a shade side and a lit side that agree with the sky
+    gr.addColorStop(0, `rgba(40,28,88,${(0.34 * lk * soft).toFixed(3)})`); gr.addColorStop(0.5, 'rgba(40,28,88,0)'); gr.addColorStop(0.5, 'rgba(255,236,186,0)'); gr.addColorStop(1, `rgba(255,236,186,${(0.3 * lk * soft).toFixed(3)})`); g.fillStyle = gr; g.fillRect(x0, y0, w, h); }
+  if (LIGHT){ const gr = g.createLinearGradient(0, sy - k * (tall ? 1.6 : 0.5), 0, sy); gr.addColorStop(0, 'rgba(30,22,64,0)'); gr.addColorStop(1, `rgba(30,22,64,${(0.2 * (1 - fog) * soft).toFixed(3)})`); g.fillStyle = gr; g.fillRect(x0, y0, w, h); } // darker where it meets the ground
+  g.globalCompositeOperation = 'source-over';
+  const D = DPR, blit = (dx, dy) => c.drawImage(ART.lc, x0 * D, y0 * D, w * D, h * D, x0 + dx, y0 + dy, w, h);
+  if (STYLE === 'paper' && k > 20){ c.save(); c.shadowColor = `rgba(44,24,64,${(0.42 * (1 - fog)).toFixed(3)})`; c.shadowBlur = clamp(k * 0.14, 2, 16) * D; c.shadowOffsetX = -L.dir * clamp(k * 0.05, 1, 6) * D; c.shadowOffsetY = clamp(k * 0.06, 1, 7) * D; blit(0, 0); c.restore();
+    if (k > 16){ const g2 = ART.l2, d = clamp(k * 0.02, 1, 2.5); g2.clearRect(x0, y0, w, h); g2.drawImage(ART.lc, x0 * D, y0 * D, w * D, h * D, x0, y0, w, h); g2.globalCompositeOperation = 'destination-out'; g2.drawImage(ART.lc, x0 * D, y0 * D, w * D, h * D, x0 - L.dir * d * 0.6, y0 + d, w, h); // the sheet's lit upper edge
+      g2.globalCompositeOperation = 'source-in'; g2.fillStyle = 'rgba(255,252,240,0.55)'; g2.fillRect(x0, y0, w, h); g2.globalCompositeOperation = 'source-over'; c.drawImage(ART.lc2, x0 * D, y0 * D, w * D, h * D, x0, y0, w, h); } }
+  else if (STYLE === 'gouache' && k > 12){ const ga = c.globalAlpha, d = clamp(k * 0.025, 1, 2.5); c.globalAlpha = ga * 0.45; blit(-d, d * 0.5); blit(d, -d * 0.5); c.globalAlpha = ga; blit(0, 0); } // a soft, uneven painted edge
+  else blit(0, 0);
+}
+function flowerCols(e){ const C = e.C || CLIMATES.summer; return e.pal ? [e.pal.rgb, ...C.flowers.slice(0, 2)] : C.flowers; }
+function drawKindRaw(c, o, sx, sy, k, e, t, fog = 0, sway = 0.08){
   const rr = mulberry32(o.sd), F2 = col => mix(e.dark(col), e.bot, fog), snow = e.cool > 0.5, C = e.C || CLIMATES.summer, kind = o.kind;
-  if (!e.icon && !FLAT_KINDS.has(kind) && k < H * 0.6 && k > 3){
+  if (!e.icon && !ART.own && !FLAT_KINDS.has(kind) && k < H * 0.6 && k > 3){
     const big = /tree|oak|maple|birch|palm|acacia|pine|blossom|apple|bare/.test(kind), rx = k * (o.big || 1) * (big ? 1.2 : kind === 'tor' || kind === 'crag' || kind === 'boulder' ? 0.8 : 0.3), ry = rx * 0.13;
     const ga = c.globalAlpha; c.globalAlpha = ga * 0.24 * (1 - fog) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
     c.beginPath(); c.ellipse(sx - rx * 0.42, sy + ry * 0.2, rx, ry, 0.02, 0, 6.2832); c.fill(); c.globalAlpha = ga; }
@@ -1333,6 +1411,7 @@ function drawFringe(c, e, t, sway, bob){
 
 function drawSkyAndHills(c, e, t, hy, place){
   c.fillStyle = vgrad(c, 0, hy, e.top, e.bot); c.fillRect(0, 0, W, hy + H * 0.16);
+  if (c === ctx) artSky(c, e, hy);
   // sun or moon and stars
   const sunA = Math.max(e.b, e.sunny) * clamp(1 - e.d * 1.4) * (1 - e.grey * 0.85); // no sun until the light or the window brings it
   if (sunA > 0.01){
@@ -1442,6 +1521,7 @@ function drawWalk(c, t){
   drawSkyLife(c, e, ta);
   // the plain is flat until a choice raises it
   const mtnK = lw('horizon', 'mountains'), hillK = lw('trail', 'hill');
+  artLayer(c, true);
   if (mtnK > 0.005) mountains(c, e, HY, H * 0.12 * mtnK);
   if (e.TR && e.wR > 0.005){ const sk = e.ck ? e.TR.sky : (e.tk === 'rough' ? 'crag' : 'roll'), amp = { mesa: 0.09, karst: 0.09, tor: 0.035, peak: 0.13, crag: 0.05, dune: 0.04, roll: 0.025, sea: 0 }[sk];
     skyline(c, e, HY, sk, H * amp * e.wR, x => cam.yaw + Math.atan((x - W / 2) / F) + 1.7); }
@@ -1451,6 +1531,7 @@ function drawWalk(c, t){
   }
   // on the bare plain the ground meets the sky without a line
   c.fillStyle = vgrad(c, HY, H, mix(e.ground, e.bot, 0.45 + 0.55 * (1 - e.vivid)), mix(e.ground, [0, 0, 0], 0.08)); c.fillRect(0, HY, W, H - HY);
+  artLayer(c, false); artGround(c, e, HY);
   if (e.cool > 0.05){ // winter ground sparkle
     const r = mulberry32(31); for (let i = 0; i < 60; i++) circ(c, r() * W, HY + Math.pow(r(), 0.6) * (H - HY), 0.8, [255, 255, 255], 0.5 * e.cool * (0.5 + 0.5 * Math.sin(t * 2 + i)));
   }
@@ -1460,6 +1541,7 @@ function drawWalk(c, t){
   for (const r of S.rays) drawRay(c, r, mix(pcol(r), [0, 0, 0], 0.18), 0.3 * r.fade, 1.18);
   for (const r of S.rays) drawRay(c, r, pcol(r), r.fade);
   drawClearingDisc(c, e);
+  artGroundTex(c, HY);
   drawGroundMarks(c, e);
   { const lp = sensePick('light'); if (lp) drawLightGround(c, e, lp); }
   drawStopPatch(c, e);
@@ -1504,6 +1586,7 @@ function drawWalk(c, t){
   const mistK = lw('air', 'mist');
   if (mistK > 0.01){ const g = c.createLinearGradient(0, HY - H * 0.02, 0, HY + (H - HY) * 0.6); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.2, `rgba(255,255,255,${0.38 * mistK})`); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, HY - H * 0.02, W, (H - HY) * 0.62 + H * 0.02); }
   drawFringe(c, e, t, sway, bob);
+  artGrade(c, e);
   drawWeather(c, e, t, false);
   { const cl = S.clearing, E = cl && cl.seg === S.i ? ENC[cl.enc] : null; if (E && E.draw) E.draw(c, e, t); }
   drawWords(c, t, false);
@@ -1814,6 +1897,7 @@ function drawPlace(c, w, h, t){
     for (let i = 0; i < 5; i++){ const r = R('mw' + i), x = ((r() * w + t * (4 + i)) % (w + 400 * s)) - 200 * s, y = h * (0.54 + r() * 0.12); ell(c, x, y, 220 * s, 18 * s, [255, 255, 255], 0.12); }
     const r = R('dew'); for (let i = 0; i < 40; i++){ const x = r() * w, y = h * (0.82 + r() * 0.18); circ(c, x, y, 1.4 * s, [255, 255, 255], 0.8 * Math.max(0, Math.sin(t * 2 + i * 1.7))); }
   }
+  if (c === ctx) artGrade(c, e);
   drawWeather(c, e, t, true);
   drawWords(c, t, true);
   const vg = c.createRadialGradient(w / 2, h * 0.55, Math.min(w, h) * 0.4, w / 2, h * 0.55, Math.max(w, h) * 0.8);
@@ -3633,7 +3717,10 @@ CREDITS.forEach(([what, who, xc, lic]) => { const li = document.createElement('l
 // ── loop ────────────────────────────────────────────────────────────────────
 let last = performance.now();
 function frame(now){
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = Math.min(0.05, (now - last) / 1000);
+  // a device that cannot keep up drops the per-object light and keeps the cheap parts (ground, wash, texture); ?light=1 never falls back
+  if (!ART.cheap && QS.get('light') !== '1' && !document.hidden && now - last < 400){ ART.slow = ART.slow * 0.97 + (now - last > 30 ? 0.03 : 0); if (ART.slow > 0.75) ART.cheap = true; }
+  last = now;
   S.ambT += dt * (1 - S.clrStill); // ambient time rests in the hush
   update(S.phase === 'intro' ? dt * 0.0 : dt);
   if (S.phase === 'intro') S.t += dt;
@@ -3646,6 +3733,10 @@ function frame(now){
 const GRAIN = (() => { const q = document.createElement('canvas'); q.width = q.height = 256; const g = q.getContext('2d'), d = g.createImageData(256, 256), r = mulberry32(4242);
   for (let i = 0; i < 65536; i++){ const v = 128 + (r() + r() + r() - 1.5) * 46; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v; d.data[i * 4 + 3] = 255; } g.putImageData(d, 0, 0); return q; })();
 if (QS.get('grain') === '0') $id('grain').hidden = true; else $id('grain').style.backgroundImage = `url(${GRAIN.toDataURL()})`;
+if (STYLE === 'gouache') $id('grain').style.opacity = 0.62; // more tooth under paint
+if (STYLE === 'paper' && QS.get('grain') !== '0'){ const q = document.createElement('canvas'); q.width = q.height = 256; const g = q.getContext('2d'), d = g.createImageData(256, 256), r = mulberry32(777); // paper fibre: short horizontal runs
+  for (let y = 0; y < 256; y++){ let run = 0; for (let x = 0; x < 256; x++){ if (r() < 0.03) run = (r() - 0.5) * 90; run *= 0.9; const v = 128 + run + (r() - 0.5) * 26, i = (y * 256 + x) * 4; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } }
+  g.putImageData(d, 0, 0); $id('grain').style.backgroundImage = `url(${q.toDataURL()})`; $id('grain').style.opacity = 0.5; }
 planStops();
 resize(); initRoad();
 requestAnimationFrame(frame);
@@ -3653,7 +3744,7 @@ requestAnimationFrame(frame);
 // debug handle for headless checks (no tuning panel: this one has nothing to tune live yet)
 window.__sc = { S, T, AU, HOVER, FR, CLIMATES, ANIMALS, animalFor, sndSpec, callStarts, callSpans, phrases, spawnAnimal, walkFacts, cam, CLIPURL: CLIP, PRESET, climateKey, terrainKey, biomeName, get record(){ return S.record; }, get walk(){ return { mix: WALK_MIX, target: WALK_TARGET }; }, choose, jumpToPlace, envNow, deal,
   SW, SW_SETS, INVITES, srng, planStops, revealSwatches, trySw, moveTry, finishStop, openElse, useElse, swapSense, sensePick, senseLine, makePrint, ELSE, get stop(){ return S.stop; }, get phase(){ return S.phase; },
-  ENC, crng, maybeClearing, holdOn, holdOff, unlatch, get clearing(){ return S.clearing; },
+  STYLE, LIGHT, ART, lightNow, drawWalk, ENC, crng, maybeClearing, holdOn, holdOff, unlatch, get clearing(){ return S.clearing; },
   step(n = 1, dt = 1 / 30){ for (let i = 0; i < n; i++){ update(dt); } } };
 </script>
 </body>
