@@ -787,6 +787,7 @@ export function RippleCard({ userId, devState }) {
         .select('composite_label, composite_x, composite_y, local_date, intention')
         .eq('user_id', userId)
         .order('local_date', { ascending: false })
+        .order('created_at', { ascending: false })   // a day can hold several
         .limit(400),
     ]).then(([{ data: r }, { data: c }]) => {
       setRipple(r ?? {})
@@ -805,6 +806,8 @@ export function RippleCard({ userId, devState }) {
   })()
 
   const last = state.checkins?.[0] ?? null
+  // The day's intention may sit on an earlier check-in than the latest mood.
+  const intention = state.checkins?.find(c => c.local_date === last.local_date && c.intention)?.intention ?? null
   const mode = modeLabel(state.checkins ?? [])
 
   // The Ripple sits OUTSIDE the bar, on the page, not inside the bordered
@@ -823,8 +826,8 @@ export function RippleCard({ userId, devState }) {
           <>
             <CheckinField
               label={checkedInToday ? 'Today’s intention' : 'Last intention'}
-              value={last.intention ? `“${last.intention}”` : '—'}
-              italic={!!last.intention}
+              value={intention ? `“${intention}”` : '—'}
+              italic={!!intention}
             />
             <CheckinField
               label={checkedInToday ? 'Today’s mood' : 'Last mood'}

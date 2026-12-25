@@ -207,6 +207,9 @@ platform: unlike Finch, the Ripple is also a research instrument.
    Health Student Support, Good2Talk, 9-8-8). Consent states plainly: not a clinical tool,
    check-ins are not monitored by a person, here is where real support lives. **Launch gate**:
    needs an ethics pass and Norm's call on thresholds before public release (see §11, §12).
+   **Built 2026-12-25** (`src/ripple/support.js`): after the third very low check-in in a row within
+   30 days, "This sounds like a challenging time. Would you like to talk to someone about it?";
+   contacts show only on a yes. At most one offer a week. Nothing about it is stored.
 6. **Data dignity.** Mood is never public: no mood on leaderboards, header mood-mirror opt-in
    (§4.4), future norms rendered only above a minimum subgroup n, working export/delete-my-data
    path.
@@ -255,15 +258,18 @@ Streaks derive **at write time**: on check-in, if `last_checkin_on` = yesterday 
 
 RLS: `user_id = auth.uid()` FOR ALL (own-rows pattern).
 
-### `ripple_checkins` — one row per completed check-in
+### `ripple_checkins` — one row per completed check-in (several a day are kept since 2026-12-24)
 
 Circumplex columns mirror `stillwater_responses` (pos/neg rating, x/y, composite, ambivalence)
-**plus**: `user_id` (FK, RLS anchor), `local_date` (unique with `user_id` — one scoring
-check-in per day), `context` (`'onboarding'` \| `'login_prompt'` \| `'manual'`),
+**plus**: `user_id` (FK, RLS anchor), `local_date` (one scoring
+check-in per day: later ones the same day are kept but earn no points), `context` (`'onboarding'` \| `'login_prompt'` \| `'manual'`),
 `items jsonb` (rotating-item responses: `[{item_id, bank_version, value}]`),
 `intention text` (the user's optional "one small thing for tomorrow", §4.3),
 `prev_intention_outcome text` (`'did'` \| `'partly'` \| `'not_today'` — the follow-up answer
 about the *previous* check-in's intention, recorded on the current row).
+
+Since 2026-12-24 also `noticed_in` (`'body'` \| `'thoughts'` \| `'around'` \| `'unsure'`) and
+`guess_next_label` / `guess_next_zone` (the person's guess at their next check-in).
 
 `stillwater_responses` stays as-is for the standalone/anonymous game; the Ripple check-in is a
 separate authenticated instrument. RLS: own rows FOR ALL to authenticated.
@@ -363,5 +369,6 @@ src/ripple/         Product area: RippleAvatar (extended ExpressiveAvatar), Gree
    push it creaturely? (Existing unlock art direction already mixes freely — assume yes.)
 6. **Crisis-pathway thresholds** (guardrail 5, launch gate): what pattern triggers the
    resource surface (e.g. N consecutive very-low-valence check-ins?), how often may it show,
-   and what's the exact resource list + copy? Needs Norm + ethics review — the one guardrail
+   and what's the exact resource list + copy? *Answered by Norm 2026-12-25: note the challenging
+   time, ask, give contacts on a yes; rule in guardrail 5.* Was: needs Norm + ethics review — the one guardrail
    with real design risk in both directions (paternalistic if too eager, negligent if absent).

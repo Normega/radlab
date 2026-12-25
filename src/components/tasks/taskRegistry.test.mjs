@@ -48,7 +48,7 @@ for (const [slug, t] of Object.entries(TASKS)) {
 // Hidden above the BCAT threshold task only; every other step and game keeps it.
 const hiding = Object.keys(TASKS).filter(s => TASKS[s].hidesSessionStepLabel).sort()
 check(`only the BCAT threshold steps hide the step label (${hiding})`,
-  JSON.stringify(hiding) === JSON.stringify(['bcat_threshold', 'bcat_threshold_ab_pool']))
+  JSON.stringify(hiding) === JSON.stringify(['bcat_pilot_1', 'bcat_pilot_2', 'bcat_threshold', 'bcat_threshold_ab_pool']))
 check('a step that hides the label runs in sessions', hiding.every(s => TASKS[s].runsInSessions))
 const gameNode = (slug, key = 'activity') => ({ id: 'n', [key]: { category: 'game', subcategory: slug } })
 check('pool BCAT step hides it', hidesSessionStepLabel(gameNode('bcat_threshold_ab_pool')) === true)

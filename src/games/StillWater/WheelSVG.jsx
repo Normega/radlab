@@ -1,5 +1,7 @@
 import { EMOTIONS, CX, CY, INNER_R, OUTER_R, LABEL_R, d2r, wedgePath, centerAngle } from './constants'
 
+// marks (for the check-in reveal): [{ kind: 'last'|'guess', sectorId, zone }], drawn
+// as rings over the wedge. sectorId -1 is the neutral centre.
 // feedbackData (for FaceRead): { correctSectorId, correctZone, clickedSectorId, clickedZone } | null
 export default function WheelSVG({
   activeIds   = null,
@@ -10,6 +12,7 @@ export default function WheelSVG({
   onNeutral,
   revealData  = null,
   feedbackData = null,
+  marks       = null,
 }) {
   const ZW = (OUTER_R - INNER_R) / 3
 
@@ -122,6 +125,26 @@ export default function WheelSVG({
         style={{ pointerEvents: 'none' }}>
         neutral
       </text>
+
+      {/* Last time sits to one side of the wedge's name and the guess to the
+          other, so neither covers it, or each other when they agree. */}
+      {marks?.map(m => {
+        const side = m.kind === 'last' ? -1 : 1
+        const e = EMOTIONS[m.sectorId]
+        if (!e) return <MarkRing key={m.kind} kind={m.kind} cx={CX + side * 14} cy={CY + 24} />
+        const r = INNER_R + ((m.zone ?? 0) + 0.5) * ZW
+        const a = d2r(centerAngle(e) + side * 14)
+        return <MarkRing key={m.kind} kind={m.kind} cx={CX + r * Math.cos(a)} cy={CY + r * Math.sin(a)} />
+      })}
     </svg>
+  )
+}
+
+// Solid ring = last time, dashed ring = the guess. Also used as the legend.
+export function MarkRing({ kind, cx, cy }) {
+  return (
+    <circle cx={cx} cy={cy} r={8} fill="white" fillOpacity={0.85}
+      stroke="var(--tx)" strokeWidth={2.2} strokeDasharray={kind === 'guess' ? '3.5 2.8' : undefined}
+      style={{ pointerEvents: 'none' }} />
   )
 }

@@ -61,6 +61,26 @@ games are for and never has anyone play one. The problem is the second visit and
 
 ---
 
+**Update 2026-12-24.** The suggestion step now covers every mood on the wheel and never points at a locked game.
+It was never actually skipped in onboarding: `/checkin` is always opened with `context="manual"`.
+
+---
+
+## 1b. Making a check-in worth doing (2026-12-24)
+
+**Built and live (2026-12-25):** last time beside today; a guess at next time; "Where do you notice this
+feeling most?".
+
+**Built, on `dev` for Norm's review (2026-12-25):** an offer of support after three very low check-ins in a row.
+
+**Not built, waiting on Norm:**
+- **A better small thing:** attach the intention to a moment ("after lunch, go outside").
+- **Check in first:** the first check-in before the paperwork, saving nothing until consent; demographics on a later visit.
+- **Reminder emails that carry something:** the "last time" line instead of the same text every day.
+- **A class view:** "how the room is arriving", only above a minimum group size.
+
+---
+
 ## 2. Visual exploration beyond Delve's single image (2026-12-09)
 
 **Status:** brainstorm. Norm: "delve is kind of boring, the one big image in the background."
