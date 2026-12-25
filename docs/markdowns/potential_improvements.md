@@ -68,7 +68,7 @@ It was never actually skipped in onboarding: `/checkin` is always opened with `c
 
 ## 1b. Making a check-in worth doing (2026-12-24)
 
-**Built, on `dev` for Norm's review:** last time beside today; a guess at next time; "Where do you notice this
+**Built and live (2026-12-25):** last time beside today; a guess at next time; "Where do you notice this
 feeling most?".
 
 **Not built, waiting on Norm:**

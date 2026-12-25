@@ -3,8 +3,10 @@
 // the consents table stores (user_id, doc_type, version), so users who agreed to
 // an older version can be re-prompted (spec §4.1 existing-user migration, §7).
 //
-// DRAFT STATUS: this copy is a working draft pending Norm + ethics review — the
-// crisis-pathway launch gate (spec §5 guardrail 5, §11) covers final wording.
+// STATUS (Norm, 2026-12-25): REB status is settled for the platform as it runs, and no
+// research study uses this data at present. Testing a research question with it needs
+// its own protocol first. The versions keep their '-draft' suffix because they name
+// what people actually agreed to; changing one asks everyone to agree again.
 
 export const CONSENT_VERSION = '2026-07-12-draft'
 export const TOS_VERSION     = '2026-07-12-draft'
