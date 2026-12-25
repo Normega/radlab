@@ -886,21 +886,21 @@ function artGrade(c, e){ // over the finished scene: the sun's wash, and the cor
   const v = c.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.42, W / 2, H * 0.5, Math.hypot(W, H) * 0.62); v.addColorStop(0, 'rgba(24,16,44,0)'); v.addColorStop(1, `rgba(24,16,44,${STYLE === 'paper' ? 0.1 : 0.17})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
 }
 // ── plates: form and light rendered once in Blender, tinted here (scripts/sensecraft-plates) ──
-// The proof layer is the pine. A sheet holds three grey panels (boughs, trunk, snow), lit from the
-// right; the page lays colour on them, so envNow() still decides every hue. On with ?plates=1,
+// The proof layer is the pine. A sheet holds a row per variant of three grey panels (boughs, trunk, snow),
+// lit from the right; the page lays colour on them, so envNow() still decides every hue. On with ?plates=1,
 // and under ?style=gouache unless ?plates=0. Until a sheet loads, or if it fails, the drawn pine stands.
 const PLATES_ON = QS.get('plates') === '1' || (STYLE === 'gouache' && QS.get('plates') !== '0');
-const PLATE = { pine: { src: 'sensecraft-plates/pine.webp', w: 432, h: 648, foot: 0.037, tall: 10 / 10.8, img: null, ok: false, tint: [], tmp: null } };
+const PLATE = { pine: { src: 'sensecraft-plates/pine.webp', w: 432, h: 648, n: 3, foot: 0.037, tall: 10 / 10.8, img: null, ok: false, tint: [], tmp: null } };
 if (PLATES_ON) for (const p of Object.values(PLATE)){ const im = new Image(); im.onload = () => { p.img = im; p.ok = true; }; im.onerror = () => { p.ok = false; }; im.src = p.src; }
-function plateTint(p, cols, snow, fogK, fogCol, dir){ // one tinted copy per fog step, redrawn only when a colour moves
+function plateTint(p, vi, cols, snow, fogK, fogCol, dir){ // one tinted copy per fog step, redrawn only when a colour moves
   const fb = Math.min(3, Math.round(fogK / 0.85 * 3)), sig = cols.map(c => c.map(v => v >> 1).join(',')).join('|') + '|' + Math.round(snow * 20) + '|' + fogCol.map(v => v >> 1).join(',') + '|' + dir;
-  let q = p.tint[fb]; if (!q){ q = p.tint[fb] = document.createElement('canvas'); q.width = p.w; q.height = p.h; }
+  let q = p.tint[vi * 4 + fb]; if (!q){ q = p.tint[vi * 4 + fb] = document.createElement('canvas'); q.width = p.w; q.height = p.h; }
   if (q.sig === sig) return q; q.sig = sig;
   const t = p.tmp || (p.tmp = document.createElement('canvas')); t.width = p.w; t.height = p.h; const tg = t.getContext('2d'), g = q.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, p.w, p.h);
   if (dir < 0){ g.translate(p.w, 0); g.scale(-1, 1); }
   for (let i = 0; i < 3; i++){ if (i === 2 && snow < 0.03) break;
-    tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, p.w, p.h); tg.drawImage(p.img, i * p.w, 0, p.w, p.h, 0, 0, p.w, p.h);
-    { tg.globalCompositeOperation = 'multiply'; tg.fillStyle = css(cols[i].map(v => Math.min(255, v * (i < 2 ? 1.38 : 1)))); tg.fillRect(0, 0, p.w, p.h); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(p.img, i * p.w, 0, p.w, p.h, 0, 0, p.w, p.h); }
+    tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, p.w, p.h); tg.drawImage(p.img, i * p.w, vi * p.h, p.w, p.h, 0, 0, p.w, p.h);
+    { tg.globalCompositeOperation = 'multiply'; tg.fillStyle = css(cols[i].map(v => Math.min(255, v * (i < 2 ? 1.38 : 1)))); tg.fillRect(0, 0, p.w, p.h); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(p.img, i * p.w, vi * p.h, p.w, p.h, 0, 0, p.w, p.h); }
     g.globalAlpha = i === 2 ? clamp(snow) : 1; g.drawImage(t, 0, 0); }
   g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0);
   const f = fb / 3 * 0.85; if (f > 0.01){ g.globalCompositeOperation = 'source-atop'; g.fillStyle = css(fogCol, f); g.fillRect(0, 0, p.w, p.h); g.globalCompositeOperation = 'source-over'; }
@@ -910,7 +910,7 @@ function drawPlate(c, o, sx, sy, k, e, fog){
   const L = lightNow(e), h = k * (3.2 + o.v * 2.4) * 1.11, ph = h / p.tall, pw = ph * p.w / p.h;
   if (k < H * 0.6){ const rx = h * 0.36, ry = rx * 0.13, ga = c.globalAlpha; c.globalAlpha = ga * (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
     c.beginPath(); c.ellipse(sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, 0.02 * L.dir, 0, 6.2832); c.fill(); c.globalAlpha = ga; }
-  const q = plateTint(p, [mix(e.dark([44, 92, 64]), e.dark([70, 74, 78]), e.cool * 0.3), e.dark([96, 74, 58]), e.dark([252, 253, 255])], e.cool, fog, e.bot, L.dir);
+  const q = plateTint(p, (o.sd >>> 0) % p.n, [mix(e.dark([44, 92, 64]), e.dark([70, 74, 78]), e.cool * 0.3), e.dark([96, 74, 58]), e.dark([252, 253, 255])], e.cool, fog, e.bot, L.dir);
   c.drawImage(q, sx - pw / 2, sy - ph * (1 - p.foot), pw, ph); return true; }
 const GRASSY = /^(tuft|long|gold|dry|wild|lav|heather|fern|reed|rush|sedge|clover|moss)/;
 // how far a kind reaches from its foot, in units of k: measured once by drawing it, so the scratch area stays small

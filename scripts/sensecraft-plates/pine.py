@@ -1,54 +1,63 @@
-# Pine plate for SenseCraft: form and light only, never colour. Run: python3 pine.py <outdir>
-# Writes pine.webp: R = light, G = snow mask, B = trunk mask, A = cover. The page tints it.
+# Pine plates for SenseCraft: form and light only, never colour.
+# Run: python3 pine.py <outdir>   (writes _light/_snow/_trunk passes for each variant; pack.py makes the sheet)
 import bpy, bmesh, math, random, sys, os
-from mathutils import Vector
-out = sys.argv[-1]; random.seed(7)
-bpy.ops.wm.read_factory_settings(use_empty=True)
-sc = bpy.context.scene
-def mesh_obj(name, bm):
-    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new(name, me); sc.collection.objects.link(ob); return ob
-# trunk
-bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=9, radius1=0.34, radius2=0.12, depth=6.0); bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, 3.0)); trunk = mesh_obj('trunk', bm)
-# boughs: tiers of drooping, star-edged skirts, each a little turned and uneven
-bm = bmesh.new(); snow = bm.loops.layers.color.new('snow')
-H = 10.0; tiers = 7
-for i in range(tiers):
-    f = i / (tiers - 1); z0 = 1.5 + f * 6.6; rad = 3.3 * (1 - f) ** 0.85 + 0.55; top = z0 + 2.3 - f * 0.5; n = 22 - i * 2; rot = random.random() * 6.28
-    apex = bm.verts.new((random.uniform(-.08, .08), random.uniform(-.08, .08), top if i < tiers - 1 else H))
-    mid, skirt = [], []
-    for j in range(n):
-        a = rot + j / n * 6.2832; tip = 1.0 if j % 2 == 0 else 0.62; r = rad * tip * random.uniform(0.86, 1.1)
-        mid.append(bm.verts.new((math.cos(a) * r * 0.5, math.sin(a) * r * 0.5, z0 + (top - z0) * 0.42 + random.uniform(-.1, .1))))
-        skirt.append(bm.verts.new((math.cos(a) * r, math.sin(a) * r, z0 - (0.55 if tip == 1.0 else 0.05) * random.uniform(0.6, 1.2))))
-    for j in range(n):
-        k = (j + 1) % n
-        fa = bm.faces.new((apex, mid[j], mid[k])); fb = bm.faces.new((mid[j], skirt[j], skirt[k], mid[k]))
-        for l in fa.loops: l[snow] = (1, 1, 1, 1)
-        for l in fb.loops: l[snow] = (1, 1, 1, 1) if l.vert in mid else (0, 0, 0, 1)
-    bm.faces.new(list(reversed(skirt)))  # underside, so the tier below is shaded by it
-bmesh.ops.recalc_face_normals(bm, faces=bm.faces); boughs = mesh_obj('boughs', bm)
-def mat(name, build):
-    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); o = nt.nodes.new('ShaderNodeOutputMaterial'); build(nt, o); return m
-def grey(nt, o): b = nt.nodes.new('ShaderNodeBsdfDiffuse'); b.inputs[0].default_value = (0.8, 0.8, 0.8, 1); nt.links.new(b.outputs[0], o.inputs[0])
-def flat(v):
-    def f(nt, o): e = nt.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value = (v, v, v, 1); nt.links.new(e.outputs[0], o.inputs[0])
-    return f
-def snowy(nt, o):
-    a = nt.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'snow'; nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 2.2
-    add = nt.nodes.new('ShaderNodeMath'); add.operation = 'ADD'; mul = nt.nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = 0.7
-    r = nt.nodes.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position = 0.8; r.color_ramp.elements[1].position = 0.93; e = nt.nodes.new('ShaderNodeEmission')
-    nt.links.new(nz.outputs[0], mul.inputs[0]); nt.links.new(a.outputs[0], add.inputs[0]); nt.links.new(mul.outputs[0], add.inputs[1]); nt.links.new(add.outputs[0], r.inputs[0]); nt.links.new(r.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], o.inputs[0])
-M = { 'grey': mat('grey', grey), 'white': mat('white', flat(1)), 'black': mat('black', flat(0)), 'snow': mat('snow', snowy) }
-# one light from the right, in front and above, with a soft sky to fill the shade
-bpy.ops.object.light_add(type='SUN'); sun = bpy.context.object; sun.data.energy = 2.3; sun.data.angle = 0.12
-sun.rotation_euler = (Vector((0.62, -0.55, 0.56))).to_track_quat('Z', 'Y').to_euler()
-w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.5, 0.52, 0.6, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.55
-bpy.ops.object.camera_add(location=(0, -30, 5.0), rotation=(math.radians(90), 0, 0)); cam = bpy.context.object; cam.data.type = 'ORTHO'; cam.data.ortho_scale = 10.8; sc.camera = cam
-sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 96; sc.render.resolution_x = 432; sc.render.resolution_y = 648; sc.render.film_transparent = True
-sc.view_settings.view_transform = 'Standard'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
-cam.data.ortho_scale = 10.8 * 648 / 432 / 1.5 * 1.0  # the long side is vertical: 10.8 units tall
-cam.data.sensor_fit = 'VERTICAL'; cam.data.ortho_scale = 10.8
-def shot(name, tm, bm_):
-    trunk.data.materials.clear(); trunk.data.materials.append(M[tm]); boughs.data.materials.clear(); boughs.data.materials.append(M[bm_])
-    sc.render.filepath = os.path.join(out, name); bpy.ops.render.render(write_still=True)
-shot('_light.png', 'grey', 'grey'); sc.cycles.samples = 16; shot('_snow.png', 'black', 'snow'); shot('_trunk.png', 'white', 'black'); print('RENDER_OK')
+from mathutils import Vector, Matrix
+out = sys.argv[-1]
+VARIANTS = [  # seed, tiers, width, lean, gap (chance a bough is missing), droop
+    dict(seed=7,  tiers=9,  width=1.0,  lean=0.0,   gap=0.04, droop=0.34),   # full
+    dict(seed=21, tiers=11, width=0.72, lean=0.03,  gap=0.10, droop=0.46),   # tall and narrow
+    dict(seed=44, tiers=7,  width=1.12, lean=-0.07, gap=0.26, droop=0.28),   # old, open, leaning
+]
+def build(v):
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; rnd = random.Random(v['seed'])
+    def mesh_obj(name, bm):
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new(name, me); sc.collection.objects.link(ob)
+        for p in me.polygons: p.use_smooth = True
+        return ob
+    H = 10.0; lean = v['lean']
+    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.3, radius2=0.05, depth=H * 0.97)
+    for vt in bm.verts: vt.co.z += H * 0.485; vt.co.x += lean * vt.co.z
+    trunk = mesh_obj('trunk', bm)
+    # boughs: soft drooping pads, a ring per tier, so light catches each one and the underside falls into shade
+    bm = bmesh.new(); T = v['tiers']
+    for i in range(T):
+        f = i / (T - 1); z = 1.7 + f * (H - 2.9); rad = (3.1 * (1 - f) ** 0.8 + 0.35) * v['width']; n = max(5, int(round(11 - f * 6))); rot = rnd.random() * 6.28
+        for j in range(n):
+            if rnd.random() < v['gap'] and i > 0: continue
+            a = rot + j / n * 6.2832 + rnd.uniform(-.12, .12); ln = rad * rnd.uniform(0.82, 1.12); wd = ln * rnd.uniform(0.34, 0.46) + 0.18; th = 0.2 + 0.13 * ln
+            res = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0); vs = res['verts']
+            droop = v['droop'] * rnd.uniform(0.75, 1.3)
+            for vt in vs:
+                x, y, zz = vt.co; u = (x + 1) / 2                      # 0 at the trunk, 1 at the tip
+                taper = (1 - u) ** 0.55 * 0.85 + 0.15
+                px = u * ln; py = y * wd * taper; pz = zz * th * taper + 0.55 * (1 - u) - droop * ln * u * u
+                pz += 0.07 * math.sin(px * 5 + j) * (1 if zz < 0 else 0.3)   # ragged underside
+                ca, sa = math.cos(a), math.sin(a); vt.co = Vector((px * ca - py * sa + lean * z, px * sa + py * ca, z + pz))
+    res = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)       # the leader at the top
+    for vt in res['verts']: x, y, zz = vt.co; vt.co = Vector((x * 0.22 * (1 - (zz + 1) / 2 * 0.8) + lean * H * 0.95, y * 0.22 * (1 - (zz + 1) / 2 * 0.8), H - 1.0 + (zz + 1) * 0.6))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); boughs = mesh_obj('boughs', bm)
+    def mat(name, fn):
+        m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); o = nt.nodes.new('ShaderNodeOutputMaterial'); fn(nt, o); return m
+    def grey(nt, o): b = nt.nodes.new('ShaderNodeBsdfDiffuse'); b.inputs[0].default_value = (0.8, 0.8, 0.8, 1); nt.links.new(b.outputs[0], o.inputs[0])
+    def flat(val):
+        def fn(nt, o): e = nt.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value = (val, val, val, 1); nt.links.new(e.outputs[0], o.inputs[0])
+        return fn
+    def snowy(nt, o):   # snow lies where a surface faces up, with a loose edge
+        g = nt.nodes.new('ShaderNodeNewGeometry'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.6
+        mul = nt.nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = 0.5; add = nt.nodes.new('ShaderNodeMath'); add.operation = 'ADD'
+        r = nt.nodes.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position = 0.86; r.color_ramp.elements[1].position = 1.0; e = nt.nodes.new('ShaderNodeEmission')
+        nt.links.new(g.outputs['Normal'], sep.inputs[0]); nt.links.new(nz.outputs[0], mul.inputs[0]); nt.links.new(sep.outputs[2], add.inputs[0]); nt.links.new(mul.outputs[0], add.inputs[1])
+        nt.links.new(add.outputs[0], r.inputs[0]); nt.links.new(r.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], o.inputs[0])
+    M = dict(grey=mat('grey', grey), white=mat('white', flat(1)), black=mat('black', flat(0)), snow=mat('snow', snowy))
+    bpy.ops.object.light_add(type='SUN'); sun = bpy.context.object; sun.data.energy = 2.6; sun.data.angle = 0.2    # from the right, in front and above
+    sun.rotation_euler = Vector((0.62, -0.55, 0.56)).to_track_quat('Z', 'Y').to_euler()
+    w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; bg = w.node_tree.nodes['Background']; bg.inputs[0].default_value = (0.5, 0.52, 0.6, 1); bg.inputs[1].default_value = 0.5
+    bpy.ops.object.camera_add(location=(0, -30, 5.0), rotation=(math.radians(90), 0, 0)); cam = bpy.context.object; cam.data.type = 'ORTHO'; cam.data.sensor_fit = 'VERTICAL'; cam.data.ortho_scale = 10.8; sc.camera = cam
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.resolution_x = 864; sc.render.resolution_y = 1296; sc.render.film_transparent = True
+    sc.view_settings.view_transform = 'Standard'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
+    def shot(name, tm, bmat, samples):
+        sc.cycles.samples = samples; trunk.data.materials.clear(); trunk.data.materials.append(M[tm]); boughs.data.materials.clear(); boughs.data.materials.append(M[bmat])
+        sc.render.filepath = os.path.join(out, name); bpy.ops.render.render(write_still=True)
+    return shot
+for i, v in enumerate(VARIANTS):
+    shot = build(v); shot(f'_light{i}.png', 'grey', 'grey', 64); shot(f'_snow{i}.png', 'black', 'snow', 12); shot(f'_trunk{i}.png', 'white', 'black', 12); print('RENDER_OK', i, flush=True)
