@@ -13,7 +13,7 @@ export const BANK_VERSION = 1
 
 // v1 bank: two pools.
 // cadence = show one item from this pool every N check-ins.
-// `short` names the item's HIGH end (7) on the result screen.
+// `short` names the item's HIGH end (7), for any place that shows the number.
 // Items are drawn without replacement per pool; exhausted pool reshuffles + increments cycle.
 export const POOLS = [
   {

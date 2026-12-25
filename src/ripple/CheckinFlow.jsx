@@ -375,7 +375,7 @@ function IntentionFollowupStep({ prevIntention, onConfirm }) {
 
 // ── RevealStep ────────────────────────────────────────────────────────────────
 
-function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor, eyeColor, species, hairStyle, hairColor, saveDone, saveFailed, onRetry, onSkipSave, onContinue, drawnItems, itemResponses, history, noticedIn }) {
+function RevealStep({ composite, rippleName, rewardData, skinColor, eyeColor, species, hairStyle, hairColor, saveDone, saveFailed, onRetry, onSkipSave, onContinue, history, noticedIn }) {
   const [anim, setAnim] = useState(0)
   const animRef = useRef(null)
 
@@ -401,10 +401,7 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
   const pupilTier  = em?.pupilTier ?? 1
   const glowColor  = anim > 0.6 && em ? em.outer : null
 
-  const p1EmName = p1Sel?.neutral ? 'neutral' : (EMOTIONS.find(e => e.id === p1Sel?.emotionId)?.name?.toLowerCase() ?? '')
-  const p2EmName = p2Sel?.neutral ? 'neutral' : (EMOTIONS.find(e => e.id === p2Sel?.emotionId)?.name?.toLowerCase() ?? '')
-  const p1Int = !p1Sel?.neutral && p1Sel?.zone != null ? INTENSITY_LABELS[p1Sel.zone + 1] : null
-  const p2Int = !p2Sel?.neutral && p2Sel?.zone != null ? INTENSITY_LABELS[p2Sel.zone + 1] : null
+  const settled = anim >= 1 ? 'visible' : 'hidden'
 
   const heading = anim < 1
     ? 'Reading your mood…'
@@ -412,72 +409,45 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
       ? (rippleName ? `${rippleName} is balanced` : 'Feeling balanced')
       : (rippleName ? `${rippleName} feels ${label.toLowerCase()}` : `Feeling ${label.toLowerCase()}`)
 
-  const hasItems = drawnItems?.length > 0
   const compared = comparison(history ?? [], label)
   const marks    = compared.filter(r => r.kind !== 'now' && (r.zone != null || r.label === 'neutral'))
     .map(r => ({ kind: r.kind, sectorId: LABEL_TO_ID[r.label] ?? -1, zone: r.label === 'neutral' ? null : r.zone }))
 
   return (
-    <div style={S.stepWrap}>
-      <div style={{ textAlign: 'center' }}>
-        <p style={S.eyebrow}>{rippleName ?? 'Your Ripple'}</p>
-        <h2 style={{ fontFamily: SERIF, fontSize: 22, color: 'var(--tx)', fontWeight: 400, margin: 0 }}>{heading}</h2>
-        {anim >= 1 && zone >= 0 && label !== 'neutral' && (
-          <p style={{ fontFamily: MONO, fontSize: 12, color: 'var(--tx3)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '4px 0 0' }}>
-            {INTENSITY_LABELS[zone + 1]}
+    <div style={S.revealWrap}>
+      {/* One phone screen, top to bottom, Continue included (Norm, 2026-12-25).
+          The wheel takes whatever height is left. Everything that arrives late
+          holds its place, so the wheel does not jump as the face settles.
+          The answers just given are not repeated here. */}
+      <div style={S.revealHead}>
+        <div style={S.revealFace}>
+          <RippleAvatar
+            skinColor={skinColor} eyeColor={eyeColor} species={species}
+            hairStyle={hairStyle} hairColor={hairColor}
+            valence={valence} arousal={arousal} intensityT={intensityT} pupilTier={pupilTier}
+            glowColor={glowColor} size={88}
+          />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h2 style={{ ...S.ratingQ, overflowWrap: 'anywhere' }}>{heading}</h2>
+          <p style={{ ...S.revealMeta, visibility: settled }}>
+            {label !== 'neutral' && <>{INTENSITY_LABELS[zone + 1]}<br /></>}
+            {rewardData == null ? '…' : `streak ${rewardData.newStreak}d${rewardData.pointsEarned > 0 ? ` · +${rewardData.pointsEarned} points` : ''}`}
           </p>
-        )}
+        </div>
       </div>
 
-      {/* Above the wheel, so it is on a phone's first screen: it is the part of
-          this page the person did not already know. */}
-      {/* Holds its place while the face settles, so the wheel doesn't jump. */}
-      <div style={{ visibility: anim >= 1 ? 'visible' : 'hidden' }}>
+      <div style={{ visibility: settled }}>
         <LookBack rows={compared} fact={oneTrueThing(history, label, noticedIn)} />
       </div>
 
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'center' }}>
-        <WheelSVG activeIds={null} selection={null} hovered={null}
-          onHover={() => {}} onZoneClick={() => {}} onNeutral={() => {}}
-          revealData={anim > 0.25 ? { cx, cy, mag, sectorId, zone } : null}
-          marks={anim >= 1 ? marks : null}
-        />
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: 156 }}>
-          <div style={S.faceCard}>
-            <RippleAvatar
-              skinColor={skinColor} eyeColor={eyeColor} species={species}
-              hairStyle={hairStyle} hairColor={hairColor}
-              valence={valence} arousal={arousal} intensityT={intensityT} pupilTier={pupilTier}
-              glowColor={glowColor} size={136}
-            />
-          </div>
-          {anim >= 1 && (
-            <div style={{ background: 'white', borderRadius: 13, padding: '10px 12px', boxShadow: '0 2px 18px rgba(180,120,160,0.10)', fontFamily: MONO, fontSize: 12, lineHeight: 2, color: 'var(--tx3)' }}>
-              <div><span style={{ color: '#d0b8c8' }}>energy  </span>{p1EmName}{p1Int ? ` · ${p1Int}` : ''}</div>
-              <div><span style={{ color: '#d0b8c8' }}>tension </span>{p2EmName}{p2Int ? ` · ${p2Int}` : ''}</div>
-              {hasItems && (
-                <div style={{ borderTop: '1px solid #f0e8ec', marginTop: 2, paddingTop: 2 }}>
-                  {drawnItems.map((item, i) => (
-                    <div key={item.itemId}>
-                      {/* Named by the item's own high end: 7 on a "stress" item
-                          means manageable, so "stress 6/7" read backwards. */}
-                      <span style={{ color: '#d0b8c8' }}>{item.short} </span>
-                      {itemResponses[i] != null ? `${itemResponses[i]}/7` : '—'}
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div style={{ borderTop: '1px solid #f0e8ec', marginTop: 4, paddingTop: 4 }}>
-                <span style={{ color: '#d0b8c8' }}>streak  </span>
-                {rewardData != null ? `${rewardData.newStreak}d` : '…'}
-              </div>
-              <div>
-                <span style={{ color: '#d0b8c8' }}>points  </span>
-                {rewardData == null ? '…' : rewardData.pointsEarned > 0 ? `+${rewardData.pointsEarned}` : 'earned today'}
-              </div>
-            </div>
-          )}
+      <div style={S.revealWheel}>
+        <div style={{ position: 'absolute', inset: 0 }}>
+          <WheelSVG activeIds={null} selection={null} hovered={null} size="100%"
+            onHover={() => {}} onZoneClick={() => {}} onNeutral={() => {}}
+            revealData={anim > 0.25 ? { cx, cy, mag, sectorId, zone } : null}
+            marks={anim >= 1 ? marks : null}
+          />
         </div>
       </div>
 
@@ -491,21 +461,20 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
         </div>
       )}
 
-      {anim >= 1 && (
-        <button
-          style={{
-            ...S.btn, width: 308,
-            background:  saveDone ? 'var(--pkd)' : '#E8D0E0',
-            boxShadow:   saveDone ? '0 4px 20px rgba(240,104,164,0.30)' : 'none',
-            cursor:      saveDone ? 'pointer' : 'default',
-            transition:  'background 0.3s, box-shadow 0.3s',
-          }}
-          onClick={saveDone ? onContinue : undefined}
-          disabled={!saveDone}
-        >
-          Continue →
-        </button>
-      )}
+      <button
+        style={{
+          ...S.btn, width: 308, flexShrink: 0,
+          visibility:  settled,
+          background:  saveDone ? 'var(--pkd)' : '#E8D0E0',
+          boxShadow:   saveDone ? '0 4px 20px rgba(240,104,164,0.30)' : 'none',
+          cursor:      saveDone ? 'pointer' : 'default',
+          transition:  'background 0.3s, box-shadow 0.3s',
+        }}
+        onClick={saveDone ? onContinue : undefined}
+        disabled={!saveDone}
+      >
+        Continue →
+      </button>
     </div>
   )
 }
@@ -822,9 +791,9 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
 
   const inner = (
     <div style={{
-      minHeight: showNav ? 'calc(100vh - 57px)' : undefined,
+      flex: 1,
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-      padding: '24px 16px', userSelect: 'none',
+      padding: phase === 'reveal' ? 16 : '24px 16px', userSelect: 'none',
     }}>
       {phase === 'phase1' && fromDashboard && (
         <p style={{
@@ -864,13 +833,12 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
         />
       )}
       {phase === 'reveal' && composite && (
-        <RevealStep composite={composite} p1Sel={p1Sel} p2Sel={p2Sel}
+        <RevealStep composite={composite}
           rippleName={rippleName} rewardData={rewardData}
           skinColor={skinColor} eyeColor={eyeColor} species={species}
           hairStyle={hairStyle} hairColor={hairColor}
           saveDone={saveDone} onContinue={handleRevealDone}
           saveFailed={saveFailed} onRetry={save} onSkipSave={() => setSaveDone(true)}
-          drawnItems={drawnItems} itemResponses={itemResponses}
           history={history} noticedIn={noticedIn} />
       )}
       {phase === 'support' && (
@@ -896,7 +864,8 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
   )
 
   if (showNav) return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    // dvh: the height left under a phone browser's own bars.
+    <div style={{ background: 'var(--bg)', minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}>
       <Nav session={session} />
       {inner}
     </div>
@@ -920,12 +889,17 @@ const S = {
   hint:      { fontFamily: SANS, fontSize: 14, color: 'var(--tx2)', margin: '8px auto 0', maxWidth: 308 },
   lookBack:  {
     width: 308, boxSizing: 'border-box', background: 'white', border: '1px solid var(--bd)', borderRadius: 12,
-    padding: 16, display: 'flex', flexDirection: 'column', gap: 8, fontFamily: SANS, fontSize: 14, lineHeight: 1.5,
+    padding: 12, display: 'flex', flexDirection: 'column', gap: 4, fontFamily: SANS, fontSize: 14, lineHeight: 1.5,
   },
   supportLink: {
     display: 'block', textAlign: 'center', textDecoration: 'none', background: 'white', color: 'var(--pkd)',
     border: '1px solid var(--bds)', borderRadius: 24, padding: 12, fontSize: 14, fontWeight: 700,
   },
+  revealWrap:  { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, width: '100%', maxWidth: 520 },
+  revealHead:  { width: 308, display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 },
+  revealFace:  { background: 'white', borderRadius: 12, padding: 4, flexShrink: 0, lineHeight: 0 },
+  revealMeta:  { fontFamily: MONO, fontSize: 12, lineHeight: 1.5, color: 'var(--tx3)', margin: '4px 0 0' },
+  revealWheel: { flex: '1 1 208px', maxHeight: 308, width: 308, position: 'relative' },
   lookRow:   { display: 'flex', alignItems: 'center', gap: 8 },
   faceCard:  { background: 'white', borderRadius: 18, padding: '12px 10px 10px', boxShadow: '0 2px 18px rgba(180,120,160,0.10)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 },
   btn:       { background: 'var(--pkd)', color: 'white', border: 'none', borderRadius: 12, padding: 14, fontFamily: MONO, fontSize: 14, fontWeight: 700, letterSpacing: '0.05em', cursor: 'pointer', boxShadow: '0 4px 20px rgba(240,104,164,0.30)' },

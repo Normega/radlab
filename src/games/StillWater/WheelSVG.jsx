@@ -13,11 +13,12 @@ export default function WheelSVG({
   revealData  = null,
   feedbackData = null,
   marks       = null,
+  size        = 308,   // or '100%' to fill the box it sits in
 }) {
   const ZW = (OUTER_R - INNER_R) / 3
 
   return (
-    <svg viewBox="-12 -5 394 380" width="308" height="308"
+    <svg viewBox="-12 -5 394 380" width={size} height={size}
       onMouseLeave={() => onHover(null)} style={{ display: 'block', flexShrink: 0 }}>
       <defs>
         {EMOTIONS.map(e => (
