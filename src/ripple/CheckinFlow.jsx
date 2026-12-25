@@ -13,13 +13,14 @@ import { drawItems, formatItemResponses } from './itemEngine'
 import { suggestionFor } from './suggestions'
 import { pendingIntention, whenPhrase } from './checkinHistory'
 import { comparison, oneTrueThing, NOTICED } from './lookBack'
+import { shouldOfferSupport, SUPPORT_LINES } from './support'
 import { dayKey } from './days'
 import { useScrollToTopOn } from '../lib/scrollToTop'
 import Button from '../components/ui/Button'
 
 // ── CheckinFlow ───────────────────────────────────────────────────────────────
 // Phases: phase1 → phase2 → where → items (0–2) → [intention_followup] → reveal
-//         → [micro_intention] → [guess] → [suggestion] → done
+//         → [support → support_lines] → [micro_intention] → [guess] → [suggestion] → done
 // WP4: intention follow-up + micro-intentions + game suggestions.
 // 2026-12-24: where the feeling is noticed, a guess at next time, and a reveal
 // that sets last time and the guess beside today (lookBack.js).
@@ -509,6 +510,53 @@ function RevealStep({ composite, p1Sel, p2Sel, rippleName, rewardData, skinColor
   )
 }
 
+// ── SupportStep ───────────────────────────────────────────────────────────────
+// After repeated very low check-ins (support.js decides when). Names the time,
+// asks, and shows the contacts only on a yes. The answer is not saved, and the
+// contacts page says nobody will call: a "yes" must not read as a request for help
+// that someone at the lab has received.
+
+function SupportStep({ onYes, onNo }) {
+  return (
+    <div style={S.stepWrap}>
+      <div style={{ textAlign: 'center' }}>
+        <p style={S.eyebrow}>Before you go on</p>
+        <h2 style={S.ratingQ}>This sounds like a challenging time.</h2>
+        <p style={S.hint}>Would you like to talk to someone about it?</p>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: 308 }}>
+        <button style={S.btn} onClick={onYes}>Yes, show me who</button>
+        <button style={S.skipLink} onClick={onNo}>Not right now</button>
+      </div>
+    </div>
+  )
+}
+
+function SupportLinesStep({ onContinue }) {
+  return (
+    <div style={{ ...S.stepWrap, userSelect: 'text' }}>
+      <div style={{ textAlign: 'center' }}>
+        <p style={S.eyebrow}>People to talk to</p>
+        <h2 style={S.ratingQ}>Free, confidential, and open 24 hours</h2>
+        <p style={S.hint}>Your answer isn’t saved, and nobody at RADlab is alerted.</p>
+      </div>
+      {SUPPORT_LINES.map(l => (
+        <div key={l.name} style={S.lookBack}>
+          <strong style={{ color: 'var(--tx)' }}>{l.name}</strong>
+          <span style={{ color: 'var(--tx2)' }}>{l.who}</span>
+          {l.links.map(k => (
+            <a key={k.href} href={k.href} style={S.supportLink}>{k.label}</a>
+          ))}
+        </div>
+      ))}
+      <p style={{ ...S.hint, margin: 0, textAlign: 'center' }}>
+        In immediate danger, call 9-1-1. Outside Canada, <a href="https://findahelpline.com" target="_blank" rel="noreferrer" style={{ color: 'var(--pkd)' }}>findahelpline.com</a> lists lines by country.
+      </p>
+      <button style={{ ...S.btn, width: 308 }} onClick={onContinue}>Back to my check-in →</button>
+    </div>
+  )
+}
+
 // ── MicroIntentionStep ────────────────────────────────────────────────────────
 
 function MicroIntentionStep({ onConfirm, onSkip }) {
@@ -706,6 +754,11 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
     save()
   }, [phase]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  function handleRevealDone() {
+    const now = { pos_rating: p1Sel.rating, neg_rating: p2Sel.rating }
+    setPhase(shouldOfferSupport(history, now) ? 'support' : 'micro_intention')
+  }
+
   function handleComplete() {
     if (onComplete) onComplete()
     else navigate('/dashboard', { replace: true })
@@ -815,11 +868,15 @@ export default function CheckinFlow({ session, context = 'manual', onComplete, o
           rippleName={rippleName} rewardData={rewardData}
           skinColor={skinColor} eyeColor={eyeColor} species={species}
           hairStyle={hairStyle} hairColor={hairColor}
-          saveDone={saveDone} onContinue={() => setPhase('micro_intention')}
+          saveDone={saveDone} onContinue={handleRevealDone}
           saveFailed={saveFailed} onRetry={save} onSkipSave={() => setSaveDone(true)}
           drawnItems={drawnItems} itemResponses={itemResponses}
           history={history} noticedIn={noticedIn} />
       )}
+      {phase === 'support' && (
+        <SupportStep onYes={() => setPhase('support_lines')} onNo={() => setPhase('micro_intention')} />
+      )}
+      {phase === 'support_lines' && <SupportLinesStep onContinue={() => setPhase('micro_intention')} />}
       {phase === 'micro_intention' && (
         <MicroIntentionStep
           onConfirm={handleMicroIntentionConfirm}
@@ -860,10 +917,14 @@ const S = {
   // voice. Kept at 20 on a side-by-side preview (Norm, 2026-09-04); the proper
   // fix is a `question` role in the guide, not borrowing a heading style.
   ratingQ:   { fontFamily: SERIF, fontSize: 20, color: 'var(--tx)', fontWeight: 400, margin: 0 },
-  hint:      { fontFamily: SANS, fontSize: 14, color: 'var(--tx2)', margin: '8px 0 0', maxWidth: 308 },
+  hint:      { fontFamily: SANS, fontSize: 14, color: 'var(--tx2)', margin: '8px auto 0', maxWidth: 308 },
   lookBack:  {
     width: 308, boxSizing: 'border-box', background: 'white', border: '1px solid var(--bd)', borderRadius: 12,
     padding: 16, display: 'flex', flexDirection: 'column', gap: 8, fontFamily: SANS, fontSize: 14, lineHeight: 1.5,
+  },
+  supportLink: {
+    display: 'block', textAlign: 'center', textDecoration: 'none', background: 'white', color: 'var(--pkd)',
+    border: '1px solid var(--bds)', borderRadius: 24, padding: 12, fontSize: 14, fontWeight: 700,
   },
   lookRow:   { display: 'flex', alignItems: 'center', gap: 8 },
   faceCard:  { background: 'white', borderRadius: 18, padding: '12px 10px 10px', boxShadow: '0 2px 18px rgba(180,120,160,0.10)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 },

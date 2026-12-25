@@ -71,12 +71,13 @@ It was never actually skipped in onboarding: `/checkin` is always opened with `c
 **Built and live (2026-12-25):** last time beside today; a guess at next time; "Where do you notice this
 feeling most?".
 
+**Built, on `dev` for Norm's review (2026-12-25):** an offer of support after three very low check-ins in a row.
+
 **Not built, waiting on Norm:**
 - **A better small thing:** attach the intention to a moment ("after lunch, go outside").
 - **Check in first:** the first check-in before the paperwork, saving nothing until consent; demographics on a later visit.
 - **Reminder emails that carry something:** the "last time" line instead of the same text every day.
 - **A class view:** "how the room is arriving", only above a minimum group size.
-- **Support after repeated low check-ins:** required by `ripple_spec.md` before launch, never built.
 
 ---
 
