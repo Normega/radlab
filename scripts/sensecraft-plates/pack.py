@@ -1,9 +1,11 @@
-# Finishes the Blender passes as paint and packs them: one row per variant, three panels per row
-# (boughs, trunk, snow), each grey light with its own cover so the page can tint without reading pixels.
-# Run: python3 pack.py <passes dir> <out.webp>
+# Finishes Blender passes as paint and packs them into one sheet: a row per variant, and per row
+# a panel for the body, then one for the trunk (if _trunkN.png exists), then one for what lies on
+# top, snow or moss (if _snowN.png exists). Every panel is grey light with its own cover, so the
+# page can tint each without reading pixels.
+# Run: python3 pack.py <passes dir> <out.webp> <panel width> <panel height> [stroke: down|round|flat]
 import sys, os, numpy as np
-from PIL import Image, ImageFilter
-d, dst = sys.argv[1], sys.argv[2]; W, Hh = 432, 648
+from PIL import Image, ImageFilter, ImageDraw
+d, dst, W, Hh = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]); mode = sys.argv[5] if len(sys.argv) > 5 else 'down'
 def load(n): return np.asarray(Image.open(f'{d}/{n}').convert('RGBA')).astype(float)
 def blur(a, r): return np.asarray(Image.fromarray(np.clip(a, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))).astype(float)
 def box(a, r):   # a plain box mean, by running sums
@@ -18,34 +20,29 @@ def kuwahara(a, r):   # each pixel takes the mean of its calmest neighbouring qu
             else: k = vv < bv; best[k] = mm[k]; bv[k] = vv[k]
     return best
 def noise(shape, r, seed): return blur(np.random.default_rng(seed).random(shape) * 255, r) - 127.5
-def strokes(shape, seed):   # short dabs running down and outward, lighter and darker
-    rng = np.random.default_rng(seed); im = Image.new('L', (shape[1], shape[0]), 128)
-    from PIL import ImageDraw
-    dr = ImageDraw.Draw(im)
-    for _ in range(2600):
-        x, y = rng.random() * shape[1], rng.random() * shape[0]; side = 1 if x > shape[1] / 2 else -1; a = 0.9 + rng.normal() * 0.35; l = 10 + rng.random() * 22
+def strokes(shape, seed):   # short dabs, lighter and darker: down and outward for boughs, curling for leaves, level for stone
+    rng = np.random.default_rng(seed); im = Image.new('L', (shape[1], shape[0]), 128); dr = ImageDraw.Draw(im)
+    for _ in range(int(2600 * shape[1] / 864)):
+        x, y = rng.random() * shape[1], rng.random() * shape[0]; side = 1 if x > shape[1] / 2 else -1
+        a = 0.9 + rng.normal() * 0.35 if mode == 'down' else rng.random() * 6.28 if mode == 'round' else rng.normal() * 0.3; l = (10 + rng.random() * 22) * (0.7 if mode == 'round' else 1)
         dr.line([(x, y), (x + side * np.cos(a) * l, y + np.sin(a) * l)], fill=int(128 + rng.normal() * 34), width=int(4 + rng.random() * 6))
     return blur(np.asarray(im).astype(float), 1.2) - 128
 rows = []; i = 0
 while os.path.exists(f'{d}/_light{i}.png'):
-    L, S, T = load(f'_light{i}.png'), load(f'_snow{i}.png'), load(f'_trunk{i}.png'); a = L[..., 3]; lum = L[..., :3].mean(-1)
+    L = load(f'_light{i}.png'); a = L[..., 3]; lum = L[..., :3].mean(-1); thin = mode == 'thin'
     lum = np.where(a > 250, lum, blur(lum * (a > 250), 4) / np.maximum(blur(255.0 * (a > 250), 4) / 255, 0.02))   # carry the inside light out to the edge, so no dark rim
-    p = kuwahara(lum, 9); p = kuwahara(p, 5)
-    p = p + strokes(p.shape, 10 + i) * 0.46 + noise(p.shape, 5, 20 + i) * 0.22      # visible dabs
-    p = np.clip((p - 165) * 1.55 + 150, 0, 255)                                      # a little more punch between light and shade
-    # a brushed outline: the edge wanders in and out, and breaks up
-    e = blur(a, 2.2) + noise(a.shape, 4, 30 + i) * 0.9 + noise(a.shape, 1.3, 40 + i) * 0.55; cover = np.clip((e - 120) * 9, 0, 255)
-    tm = blur(T[..., 0] * T[..., 3] / 255, 1.5) / 255; sn = kuwahara(S[..., 0] * S[..., 3] / 255, 7); sn = np.clip((sn + noise(sn.shape, 3, 50 + i) * 0.5 - 96) * 5, 0, 255) / 255
-    def panel(rgb, cov): im = Image.fromarray(np.dstack([*rgb, cov]).clip(0, 255).astype('uint8'), 'RGBA').resize((W, Hh), Image.LANCZOS); return np.asarray(im)
-    snowv = 168 + 87 * (p / 255)
-    rows.append(np.hstack([panel([p, p, p], cover * (1 - tm)), panel([p, p, p], cover * tm), panel([snowv * 0.95, snowv * 0.98, snowv], cover * sn)])); i += 1
-sheet = np.vstack(rows); Image.fromarray(sheet, 'RGBA').save(dst, quality=88, alpha_quality=92, method=6); print('sheet', sheet.shape, os.path.getsize(dst), 'bytes')
-# a preview, tinted as the page would
-g, tr, bgc = np.array([52, 98, 70.]), np.array([96, 74, 58.]), np.array([196, 210, 226.]); prev = []
-for r in rows:
-    for snowk in (0, 0.85):
-        acc = np.ones((Hh, W, 3)) * bgc
-        for j, col in ((0, g * 1.38), (1, tr * 1.38), (2, None)):
-            pn = r[:, j * W:(j + 1) * W].astype(float); al = pn[..., 3:] / 255 * (snowk if j == 2 else 1); c = pn[..., :3] if col is None else np.clip(pn[..., :3] / 255 * col, 0, 255); acc = c * al + acc * (1 - al)
-        prev.append(acc)
-Image.fromarray(np.hstack(prev).astype('uint8')).resize((W * 6 * 2 // 3, Hh * 2 // 3)).save(os.path.dirname(dst) + '/_preview.png')
+    p = kuwahara(kuwahara(lum, 5 if thin else 9), 3 if thin else 5)
+    p = p + strokes(p.shape, 10 + i) * (0.2 if thin else 0.46) + noise(p.shape, 5, 20 + i) * 0.22
+    p = np.clip((p - 165) * 1.55 + 150, 0, 255)                                      # more punch between light and shade
+    # a brushed outline: the edge wanders in and out, and breaks up (thin limbs keep their line)
+    e = blur(a, 1.0 if thin else 2.2) + noise(a.shape, 4, 30 + i) * (0.3 if thin else 0.9) + noise(a.shape, 1.3, 40 + i) * (0.2 if thin else 0.55); cover = np.clip((e - (100 if thin else 120)) * 9, 0, 255)
+    def panel(cov): return np.asarray(Image.fromarray(np.dstack([p, p, p, cov]).clip(0, 255).astype('uint8'), 'RGBA').resize((W, Hh), Image.LANCZOS))
+    tm = 0
+    if os.path.exists(f'{d}/_trunk{i}.png'): T = load(f'_trunk{i}.png'); tm = blur(T[..., 0] * T[..., 3] / 255, 1.5) / 255
+    ps = [panel(cover * (1 - tm))]
+    if os.path.exists(f'{d}/_trunk{i}.png'): ps.append(panel(cover * tm))
+    if os.path.exists(f'{d}/_snow{i}.png'):
+        S = load(f'_snow{i}.png'); sn = S[..., 0] * S[..., 3] / 255; sn = sn if thin else kuwahara(sn, 7); sn = np.clip((sn + noise(sn.shape, 3, 50 + i) * 0.5 - 96) * 5, 0, 255) / 255; ps.append(panel(cover * sn))
+    rows.append(np.hstack(ps)); i += 1
+sheet = np.vstack(rows); Image.fromarray(sheet, 'RGBA').save(dst, quality=88, alpha_quality=92, method=6); print(os.path.basename(dst), sheet.shape, os.path.getsize(dst), 'bytes', 'panels', len(ps))
+Image.fromarray(sheet, 'RGBA').save(os.path.splitext(dst)[0] + '_check.png')   # not shipped: for looking at

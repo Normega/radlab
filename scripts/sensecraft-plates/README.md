@@ -7,24 +7,37 @@ live by the page. They carry form and light only, never colour: `envNow()` in
 Blender is an authoring tool only. Nothing here runs in the build or in CI; the rendered
 sheets are committed under `public/prototypes/sensecraft-plates/`.
 
-## Rebuild the pine
+## Rebuild
 
 ```bash
 pip install bpy pillow numpy          # Blender as a Python module
-mkdir -p /tmp/pine-passes && python3 scripts/sensecraft-plates/pine.py /tmp/pine-passes
-python3 scripts/sensecraft-plates/pack.py /tmp/pine-passes public/prototypes/sensecraft-plates/pine.webp
+cd scripts/sensecraft-plates && P=../../public/prototypes/sensecraft-plates && T=/tmp/plates
+for n in pine broadleaf bare rocks; do mkdir -p $T/$n && python3 $n.py $T/$n; done
+python3 pack.py $T/pine      $P/pine.webp      432 648 down
+python3 pack.py $T/broadleaf $P/broadleaf.webp 576 648 round
+python3 pack.py $T/bare      $P/bare.webp      576 648 thin
+python3 pack.py $T/rocks     $P/rocks.webp     432 432 flat
+rm $P/*_check.png                     # pack.py writes a PNG beside each sheet for looking at; do not ship it
 ```
 
-## Sheet format
+## Sheets
 
-One row per variant (three pines: full, tall and narrow, old and open). Each row is three
-panels side by side, each 432 x 648, each grey light with its own cover: boughs, trunk, snow.
-The light comes from the right; the page mirrors the plate when the moon lights the land.
-The foot of the tree sits 3.7% above the bottom edge. Each pine keeps one variant for the
-whole walk, chosen from its seed.
+| Sheet | Rows (variants) | Panels per row | Used for |
+|---|---|---|---|
+| `pine.webp` | full, tall and narrow, old and open | boughs, trunk, snow | pine |
+| `broadleaf.webp` | round, tall oval, wide | canopy, trunk | tree, oak, maple, apple, blossom, jungle tree |
+| `bare.webp` | three | limbs, snow | the same trees in the cold |
+| `rocks.webp` | two crags, two tors, two boulders | rock, top (snow or moss) | crag, tor, boulder |
 
-`pine.py` models and renders the passes; `pack.py` finishes them as paint (flat dabs, brush
-strokes, a brushed outline) and writes the sheet plus a tinted `_preview.png` beside it.
+Every panel is grey light with its own cover. The light comes from the right; the page mirrors
+a plate when the moon lights the land. A frame is 10.8 units tall and the foot of the thing
+sits at 3.7% above the bottom edge. Each thing keeps one variant for the whole walk, chosen
+from its seed.
+
+`common.py` sets the camera, sun and passes. Each model script renders `_lightN.png` and, where
+it applies, `_trunkN.png` and `_snowN.png`. `pack.py` finishes them as paint (flat dabs, brush
+strokes, a brushed outline) and writes the sheet. `pine.py` predates `common.py` and carries its
+own copy of the same stage.
 
 The page turns plates on with `?plates=1`, and by default under `?style=gouache`
 (`?plates=0` turns them off). A plate that fails to load falls back to the drawn pine.
