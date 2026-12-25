@@ -7,8 +7,8 @@
 //   the adaptive trials, breathing along, with two pauses.
 // Session 2: 12 recalibration trials at each person's current 50% size; then the size is FIXED per direction; two
 //   practice rounds with the wait and the confidence question; then three runs of 15.
-// Instruction group: `guess` is told to give a best guess. `strict` is told to answer "same" rather than guess, and at
-//   each pause sees how many of the unchanged rounds it called "same". Both groups get the same pauses.
+// Everyone is told to answer "same" rather than guess, and at each pause
+//   sees how many of the unchanged rounds they called "same".
 //
 // Interruptions (the page or full screen left before the question). Session 1 and recalibration: the answer is kept
 //   but not used; the engine adds another change trial (session 1), or the item comes again at the end (recalibration).

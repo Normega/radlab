@@ -16,7 +16,8 @@ import { makeConfig } from '../BcatThreshold/config.js'
 
 export const PILOT_VERSION = 'bcat-pilot/1'
 
-export const INSTRUCTIONS = Object.freeze(['guess', 'strict'])
+/** Everyone is told to answer "same" rather than guess (Norm, 25 December 2026). Saved with every run. */
+export const INSTRUCTION = 'strict'
 export const CIRCLE_POSITIONS = Object.freeze([1, 2, 3])
 
 export const PILOT = Object.freeze({

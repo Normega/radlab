@@ -8,8 +8,8 @@
 //                          threshold can move in a week), then updated with session 2's recalibration answers.
 //
 // "Noticed" is a report in the correct direction. The size is where the posterior mean of its probability is
-// `target`. It depends on the person's criterion as well as their sensitivity, so a group told not to guess gets a
-// larger size than one told to guess: the aim is the same share noticed, not the same d'.
+// `target`. It depends on the person's criterion as well as their sensitivity, so people told not to guess get a
+// larger size than people told to guess: the aim is the same share noticed, not the same d'.
 
 import { AdaptiveSession, SDTProcedure, CELLS, makeRng, responseCategory, signedLogRatio, changedPulseDuration,
   pulseSchedule, changeIndex } from '../BcatThreshold/engine/adaptive.js'
