@@ -1,15 +1,15 @@
 {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "note": "Ratchet baseline for npm run audit:design:check — counts may go down, never up. Site scope only (src/ minus the sanctioned content dirs listed in scripts/design-audit.mjs).",
   "counts": {
     "font-size: off-scale 13px": 38,
     "font-size: below 10px floor": 0,
-    "font-size: other off-scale": 472,
-    "radius: off-system": 675,
+    "font-size: other off-scale": 471,
+    "radius: off-system": 674,
     "hex: token value hard-coded": 102,
-    "hex: off-palette": 752,
-    "colour: raw rgb()": 185,
-    "spacing: off-scale": 2139
+    "hex: off-palette": 745,
+    "colour: raw rgb()": 184,
+    "spacing: off-scale": 2136
   },
   "files": {
     "App.css": {"radius: off-system":2,"spacing: off-scale":8},
@@ -220,7 +220,7 @@
     "pages/lab/ResearchPage.jsx": {"font-size: other off-scale":1,"hex: off-palette":2,"spacing: off-scale":2},
     "pages/talks/Talks.jsx": {"font-size: other off-scale":1,"radius: off-system":1,"hex: token value hard-coded":4,"hex: off-palette":3,"colour: raw rgb()":2,"spacing: off-scale":10},
     "pages/utmaps/UtMapsFindings.jsx": {"spacing: off-scale":1},
-    "ripple/CheckinFlow.jsx": {"font-size: other off-scale":3,"radius: off-system":8,"hex: token value hard-coded":8,"hex: off-palette":27,"colour: raw rgb()":5,"spacing: off-scale":25},
+    "ripple/CheckinFlow.jsx": {"font-size: other off-scale":2,"radius: off-system":7,"hex: token value hard-coded":8,"hex: off-palette":20,"colour: raw rgb()":4,"spacing: off-scale":22},
     "ripple/RippleAvatar.jsx": {"hex: token value hard-coded":1,"hex: off-palette":9},
     "ripple/RippleName.jsx": {"font-size: other off-scale":2,"radius: off-system":2,"hex: off-palette":6,"colour: raw rgb()":2,"spacing: off-scale":4},
     "ripple/WelcomeFlow.jsx": {"font-size: other off-scale":1,"radius: off-system":1,"colour: raw rgb()":3,"spacing: off-scale":9},
