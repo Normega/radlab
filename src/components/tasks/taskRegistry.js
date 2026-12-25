@@ -39,9 +39,9 @@ export const TASKS = {
   // direction, Part B 48 rating trials, arms breath and vision_hold (watch, breathe normally, hold W/S) only, starting
   // rating order from slot bcat_rating_order.
   bcat_threshold_ab_pool: { name: 'BCAT two-part task (pool study)', previewable: true, runsInSessions: true, hidesSessionStepLabel: true, note: 'Part A + Part B · arms breath, vision_hold · slots bcat_arm, bcat_rating_order · not piloted' },
-  // The online rehearsal of the BCAT scanner task (src/games/BcatPilot/), two sessions a week apart. Condition from slots
-  // bcat_instruction and bcat_circle_position; the preview takes ?instruction=&circle=&demo=1&simulate=1 or a chooser.
-  bcat_pilot_1: { name: 'BCAT scanner pilot, session 1', previewable: true, runsInSessions: true, hidesSessionStepLabel: true, note: 'Threshold session · slots bcat_instruction, bcat_circle_position · not piloted' },
+  // The online rehearsal of the BCAT scanner task (src/games/BcatPilot/), two sessions a week apart. Condition from slot
+  // bcat_circle_position; the preview takes ?circle=&demo=1&simulate=1 or a chooser.
+  bcat_pilot_1: { name: 'BCAT scanner pilot, session 1', previewable: true, runsInSessions: true, hidesSessionStepLabel: true, note: 'Threshold session · slot bcat_circle_position · not piloted' },
   bcat_pilot_2: { name: 'BCAT scanner pilot, session 2', previewable: true, runsInSessions: true, hidesSessionStepLabel: true, note: 'Scanner-style runs · needs session 1 · not piloted' },
   pond_watch:     { name: 'Pond Watch', route: '/games/pond-watch',     runsInSessions: true },
   still_water:    { name: 'Still Water', route: '/games/still-water',    runsInSessions: true },

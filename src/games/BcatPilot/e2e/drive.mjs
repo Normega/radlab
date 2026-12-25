@@ -1,13 +1,13 @@
 // The scanner pilot in a real headless Chrome. Not part of `npm test`: it needs a running dev server with Supabase
 // pointed at nowhere (see BcatThreshold/e2e/drive.mjs):
 //   VITE_SUPABASE_URL=http://127.0.0.1:9 VITE_SUPABASE_ANON_KEY=offline npx vite --port 5199 --strictPort
-//   node src/games/BcatPilot/e2e/drive.mjs <outDir> <session 1|2> <guess|strict> <demo|full>
+//   node src/games/BcatPilot/e2e/drive.mjs <outDir> <session 1|2> <demo|full>
 // A scripted participant holds W and S in time, answers (right on 3 of 4 changes), and rates confidence. Every request
 // to another host is refused, so nothing can be sent anywhere. `full` runs in real time and reports the minutes.
 import puppeteer from 'puppeteer-core'
 import fs from 'node:fs'
 
-const [out, session, group, length] = [process.argv[2], process.argv[3] || '1', process.argv[4] || 'strict', process.argv[5] || 'demo']
+const [out, session, length] = [process.argv[2], process.argv[3] || '1', process.argv[4] || 'demo']
 const BASE = process.env.BCAT_BASE || 'http://localhost:5199'
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -21,10 +21,10 @@ await page.setRequestInterception(true)
 page.on('request', r => { const u = new URL(r.url()); if (['localhost', '127.0.0.1'].includes(u.hostname) || ['data:', 'blob:'].includes(u.protocol)) r.continue(); else { blocked.push(u.hostname); r.abort() } })
 page.on('pageerror', e => problems.push(e.message))
 page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|fonts/.test(m.text())) problems.push(m.text()) })
-await page.goto(`${BASE}/dev/bcat-threshold?step=bcat_pilot_${session}&instruction=${group}&circle=2${length === 'demo' ? '&demo=1' : ''}`, { waitUntil: 'domcontentloaded' })
+await page.goto(`${BASE}/dev/bcat-threshold?step=bcat_pilot_${session}&circle=2${length === 'demo' ? '&demo=1' : ''}`, { waitUntil: 'domcontentloaded' })
 const ui = () => page.evaluate(() => (window.__bcatPilot ? { ...window.__bcatPilot.ui, now: performance.now() } : null))
 const shots = new Set(), pages = [], waits = []
-const shot = async id => { if (!shots.has(id)) { shots.add(id); await page.screenshot({ path: `${out}/s${session}_${group}_${String(shots.size).padStart(2, '0')}_${id}.png` }) } }
+const shot = async id => { if (!shots.has(id)) { shots.add(id); await page.screenshot({ path: `${out}/s${session}_${String(shots.size).padStart(2, '0')}_${id}.png` }) } }
 const t0 = Date.now()
 let held = null, last = null, nChange = 0, waitFrom = null, status = null
 const hold = async k => { if (k === held) return; if (held) await page.keyboard.up(held); held = k; if (k) await page.keyboard.down(k) }
@@ -57,7 +57,7 @@ while (Date.now() - t0 < 60 * 60000) {
 }
 await sleep(500); await shot('done')
 const text = await page.evaluate(() => document.querySelector('.bt-readout')?.textContent ?? null)
-const report = { session, group, length, status, minutes: +((Date.now() - t0) / 60000).toFixed(1), pages, summary: text && JSON.parse(text), problems, blocked: [...new Set(blocked)], waits_ms: waits.map(Math.round) }
-fs.writeFileSync(`${out}/s${session}_${group}_${length}.json`, JSON.stringify(report, null, 1))
+const report = { session, length, status, minutes: +((Date.now() - t0) / 60000).toFixed(1), pages, summary: text && JSON.parse(text), problems, blocked: [...new Set(blocked)], waits_ms: waits.map(Math.round) }
+fs.writeFileSync(`${out}/s${session}_${length}.json`, JSON.stringify(report, null, 1))
 console.log(JSON.stringify(report))
 await browser.close()

@@ -7,7 +7,7 @@ import { buildSession2Plan } from './pilotPlan.js'
 import { runSession1, runSession2, outcomeOf, sameCount, ReplayError } from './pilotSession.js'
 import { createPilotSimulator } from './pilotSimulate.js'
 import { createPilotStore, createMemoryStore, classify, toRow, COLUMNS, loadSession, loadSession1 } from './pilotStore.js'
-import { studyCondition, tooSoon } from './pilotOptions.js'
+import { studyCondition, previewCondition, tooSoon } from './pilotOptions.js'
 import { READY, REMINDER, pausePage, recalIntroPage, runsIntroPage, runIntroPage } from './pilotTexts.js'
 import { questionDueMs, createPilotPresenter } from './pilotPresenter.js'
 import { createCompliance } from '../BcatThreshold/compliance.js'
@@ -169,20 +169,18 @@ test('outcomes and the count shown at a pause', () => {
   assert.deepEqual(sameCount([nc('same'), nc('slowed'), nc('same', { interrupted: true }), nc('same', { phase: 'practice' })]), { unchanged: 2, said_same: 1 })
 })
 
-test('the two groups differ only in the instruction and the count', () => {
-  const k = cfg.keys, c = { unchanged: 5, said_same: 3 }
-  const swap = s => JSON.stringify(s).replaceAll(REMINDER.strict, '#').replaceAll(REMINDER.guess, '#')
-  assert.equal(swap(READY.guess), swap(READY.strict))
-  assert.equal(swap(recalIntroPage('guess', k)), swap(recalIntroPage('strict', k)))
-  assert.equal(swap(runsIntroPage('guess')), swap(runsIntroPage('strict')))
-  assert.equal(pausePage('guess', c).paragraphs.length, 2)
-  assert.match(pausePage('strict', c).paragraphs[1], /stayed the same in 5 rounds\. You answered “same” in 3 of them/)
+test('everyone is told to answer "same" rather than guess, on every page that says how to answer', () => {
+  const k = cfg.keys, pages = [READY, recalIntroPage(k), runsIntroPage(), pausePage({ unchanged: 5, said_same: 3 }), pausePage({ unchanged: 0, said_same: 0 })]
+  for (const p of pages) { assert.ok(JSON.stringify(p).includes(REMINDER)); assert.doesNotMatch(JSON.stringify(p), /best guess/i) }
+  assert.match(pages[3].paragraphs[1], /stayed the same in 5 rounds\. You answered “same” in 3 of them/)
+  assert.equal(pages[4].paragraphs.length, 2)
   assert.match(runIntroPage({ run: 2, n: 3, arm: 'vision_hold' }, k).paragraphs[0], /do not breathe along/)
 })
 
 test('a study step without a valid drawn condition does not start', () => {
-  assert.deepEqual(studyCondition({ bcat_instruction: 'strict', bcat_circle_position: 3 }), { instruction: 'strict', circlePosition: 3 })
-  assert.ok(studyCondition(null).error); assert.ok(studyCondition({ bcat_instruction: 'strict' }).error); assert.ok(studyCondition({ bcat_instruction: 'x', bcat_circle_position: 1 }).error)
+  assert.deepEqual(studyCondition({ bcat_circle_position: 3 }), { circlePosition: 3 })
+  assert.ok(studyCondition(null).error); assert.ok(studyCondition({}).error); assert.ok(studyCondition({ bcat_circle_position: 4 }).error)
+  assert.equal(previewCondition('').choose, true); assert.equal(previewCondition('?circle=1').choose, false)
 })
 
 test('session 2 stays closed until five days after session 1', () => {

@@ -12,7 +12,7 @@ import { richParts, instructionPages, CONTINUE_HINT, CONTINUE, PRACTICE_FEEDBACK
   ANSWER_QUESTION, ANSWER_LABELS, ANSWER_PICTURE_ALT, DONE, DEVICE, ERRORS, FULLSCREEN, practiceRetryPage, endPage, RESTORING, SAVING, SAVE_FAILED,
 } from '../BcatThreshold/texts.js'
 import { supabase } from '../../lib/supabase'
-import { pilotConfig, PILOT_VERSION, INSTRUCTIONS } from './pilotConfig.js'
+import { pilotConfig, PILOT_VERSION, INSTRUCTION } from './pilotConfig.js'
 import { createPilotPresenter } from './pilotPresenter.js'
 import { createPilotSimulator } from './pilotSimulate.js'
 import { runSession1, runSession2, sameCount, ReplayError } from './pilotSession.js'
@@ -23,7 +23,7 @@ import { READY, PRACTICE_INTRO_1, CONFIDENCE_QUESTION, CONFIDENCE_LABELS, CONFID
 // The online rehearsal of the BCAT scanner task (pilotConfig.js says what each session is). This file is only the
 // screens: pilotSession.js is the order, pilotPresenter.js one trial, pilotStore.js the saving. Rendered by
 // BcatPilotSession1.jsx and BcatPilotSession2.jsx, one session-builder entry each.
-//   study step   condition from the slots bcat_instruction and bcat_circle_position; saves, or does not start
+//   study step   condition from the slot bcat_circle_position; saves, or does not start
 //   preview      /admin/tasks/preview/bcat_pilot_1 (or _2), nothing saved; session 2 then follows a simulated session 1
 
 const BASE = pilotConfig()
@@ -97,8 +97,7 @@ export default function BcatPilot({ sessionNumber, studyMode = false, userId = n
   const preview = !studyMode && !!supabaseClient?.isPreviewClient
   const [choice, setChoice] = useState(() => {
     if (studyMode) return studyCondition(assignments)
-    const c = previewCondition(window.location.search)
-    return c.instruction ? c : { ...c, choose: true }
+    return previewCondition(window.location.search)
   })
   const [view, setView] = useState({ kind: 'blank' })
   const [cue, setCue] = useState(null)
@@ -112,7 +111,6 @@ export default function BcatPilot({ sessionNumber, studyMode = false, userId = n
     let stopped = false
     const isCancelled = () => stopped
     const show = v => { if (!stopped) setView(v) }
-    const group = choice.instruction
     const sim = isSimMode || (preview && choice.simulate)
     const cfg = pilotConfig({ demo: preview && !!choice.demo })
     const db = studyMode && !isSimMode ? (supabaseClient ?? supabase) : null
@@ -148,10 +146,10 @@ export default function BcatPilot({ sessionNumber, studyMode = false, userId = n
         }
       }
       if (sessionNumber === 2) {
-        session1 = db ? await loadSession1(db, { userId, studyId }) : { rows: await simulatedSession1(cfg), result: { id: null }, instruction: group }
+        session1 = db ? await loadSession1(db, { userId, studyId }) : { rows: await simulatedSession1(cfg), result: { id: null }, instruction: INSTRUCTION }
         if (stopped) return
-        if (!session1 || !session1.rows.length || session1.instruction !== group) {
-          console.error('bcat pilot: no usable session 1 for this participant', session1 ? { recorded: session1.instruction, drawn: group } : null)
+        if (!session1 || !session1.rows.length || session1.instruction !== INSTRUCTION) {
+          console.error('bcat pilot: no usable session 1 for this participant', session1 ? { recorded: session1.instruction, expected: INSTRUCTION } : null)
           show({ kind: 'message', text: NO_SESSION_1, alert: true }); return
         }
       }
@@ -182,7 +180,7 @@ export default function BcatPilot({ sessionNumber, studyMode = false, userId = n
         if (stopped) return
       }
       await store.saveRun({ id: runId, root_run_id: root ? root.id : runId, resumed_from: saved.runs.at(-1)?.id ?? null, started_at: new Date().toISOString(),
-        kind: studyMode ? 'study' : sim ? 'simulated' : 'preview', session_number: sessionNumber, instruction: group,
+        kind: studyMode ? 'study' : sim ? 'simulated' : 'preview', session_number: sessionNumber, instruction: INSTRUCTION,
         circle_position: sessionNumber === 2 ? choice.circlePosition : null, seed, version: PILOT_VERSION, engine_version: cfg.engine_version, config_hash: hash,
         config: cfg, session1_result_id: session1?.result?.id ?? null, frame_period_ms: sim ? null : framePeriod, client: clientFacts(sim ? null : framePeriod), fullscreen: fullscreen.runFacts() })
       if (stopped) return
@@ -220,11 +218,11 @@ export default function BcatPilot({ sessionNumber, studyMode = false, userId = n
         },
         practiceFeedback: thenTrial(cell => ({ id: 'practice_feedback', paragraphs: [PRACTICE_FEEDBACK[cell]] })),
         practiceRetry: thenTrial(() => ({ id: 'practice_retry', ...practiceRetryPage('breath', cfg.keys) })),
-        ready: thenTrial(() => ({ id: 'ready', paragraphs: [READY[group]] })),
-        recalIntro: thenTrial(() => ({ id: 'recal_intro', ...recalIntroPage(group, cfg.keys) })),
-        runsIntro: thenTrial(() => ({ id: 'runs_intro', ...runsIntroPage(group) })),
+        ready: thenTrial(() => ({ id: 'ready', paragraphs: [READY] })),
+        recalIntro: thenTrial(() => ({ id: 'recal_intro', ...recalIntroPage(cfg.keys) })),
+        runsIntro: thenTrial(() => ({ id: 'runs_intro', ...runsIntroPage() })),
         runIntro: thenTrial(r => ({ id: 'run_intro', arm: r.arm, ...runIntroPage(r, cfg.keys) })),
-        pause: thenTrial(c => ({ id: 'pause', ...pausePage(group, c) })),
+        pause: thenTrial(c => ({ id: 'pause', ...pausePage(c) })),
       }
       const returnGate = createReturnGate({ fullscreen, isCancelled, showPage: gesture => page({ id: 'fullscreen_return', paragraphs: [FULLSCREEN.return], hint: FULLSCREEN.hint, gesture }) })
       const common = { cfg, seed, runId, isCancelled, restore, pages, saveTrial: r => store.saveTrial(r),
@@ -318,7 +316,6 @@ export default function BcatPilot({ sessionNumber, studyMode = false, userId = n
 
 // Preview only.
 function Chooser({ sessionNumber, initial, onStart }) {
-  const [instruction, setInstruction] = useState('guess')
   const [circlePosition, setPosition] = useState(initial.circlePosition)
   const [version, setVersion] = useState(initial.demo ? 'demo' : initial.simulate ? 'simulate' : 'full')
   const Choice = ({ label, value, options, onPick }) => (
@@ -330,10 +327,9 @@ function Chooser({ sessionNumber, initial, onStart }) {
     <Page>
       <p className="bt-counter">Preview · nothing is saved</p>
       <h2>BCAT scanner pilot, session {sessionNumber}</h2>
-      {Choice({ label: 'Instruction', value: instruction, onPick: setInstruction, options: INSTRUCTIONS.map(i => [i, i === 'guess' ? 'Best guess' : 'Same if guessing']) })}
       {sessionNumber === 2 && Choice({ label: 'Circle-alone run', value: circlePosition, onPick: setPosition, options: [1, 2, 3].map(p => [p, `Watch in part ${p}`]) })}
       {Choice({ label: 'Version', value: version, onPick: setVersion, options: [['full', 'Full session'], ['demo', 'Short demo'], ['simulate', 'Simulated']] })}
-      <div className="bt-actions"><button type="button" className="bt-btn" onClick={() => onStart({ instruction, circlePosition, demo: version === 'demo', simulate: version === 'simulate' })}>Start</button></div>
+      <div className="bt-actions"><button type="button" className="bt-btn" onClick={() => onStart({ circlePosition, demo: version === 'demo', simulate: version === 'simulate' })}>Start</button></div>
     </Page>
   )
 }

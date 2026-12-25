@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS public.bcat_pilot_runs (
   started_at         timestamptz NOT NULL,
   kind               text NOT NULL CHECK (kind IN ('study', 'preview', 'simulated')),
   session_number     smallint NOT NULL CHECK (session_number IN (1, 2)),
-  instruction        text NOT NULL CHECK (instruction IN ('guess', 'strict')),
+  instruction        text NOT NULL CHECK (instruction = 'strict'),
   circle_position    smallint CHECK (circle_position BETWEEN 1 AND 3),
   seed               bigint NOT NULL CHECK (seed BETWEEN 0 AND 4294967295),
   version            text NOT NULL,
