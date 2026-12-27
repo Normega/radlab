@@ -55,10 +55,17 @@ export function taskInfo(slug) {
 }
 
 // Whether a session step (a session_template_nodes row with its activity nested, as
-// StepDispatcher reads it) is a game step whose task hides the session's step label.
+// StepDispatcher reads it) is a game step whose task hides the session's step label, or one of
+// Breath Attention's long timed steps (BRE_TIMED_STEPS, below).
 export function hidesSessionStepLabel(node) {
   const activity = node?.activity ?? node?.activities
+  if (activity?.category === 'bre_task') return BRE_TIMED_STEPS.has(activity.subcategory)
   return activity?.category === 'game' && TASKS[activity.subcategory]?.hidesSessionStepLabel === true
 }
+
+// Breath Attention's two long timed steps (not games, so not in TASKS). "Step 16 of 18" stayed up for the
+// whole ~40-minute training and clip task, so a pilot tester read it as nearly done (Dec 26 notes; Norm,
+// Dec 27). The baseline step (3-min cross and ratings) gets the same treatment. The progress bar stays.
+const BRE_TIMED_STEPS = new Set(['bre_baseline', 'bre_main'])
 
 export const PREVIEWABLE_SLUGS = Object.keys(TASKS).filter(s => TASKS[s].previewable)

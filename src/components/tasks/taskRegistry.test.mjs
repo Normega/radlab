@@ -62,6 +62,11 @@ check('a non-game step with the same subcategory keeps it',
 check('a questionnaire step keeps it', hidesSessionStepLabel({ activity: { category: 'questionnaire', subcategory: 'sf2b-retest-intro' } }) === false)
 check('an unknown game keeps it', hidesSessionStepLabel(gameNode('not_a_game')) === false)
 check('no node, no activity: keeps it', hidesSessionStepLabel(null) === false && hidesSessionStepLabel({}) === false)
+const breNode = sub => ({ id: 'n', activity: { category: 'bre_task', subcategory: sub } })
+check('Breath Attention clip task hides it', hidesSessionStepLabel(breNode('bre_main')) === true)
+check('Breath Attention baseline hides it', hidesSessionStepLabel(breNode('bre_baseline')) === true)
+check('Breath Attention end screen keeps it', hidesSessionStepLabel(breNode('bre_end')) === false)
+check('a game step named bre_main keeps it', hidesSessionStepLabel(gameNode('bre_main')) === false)
 // SessionEntry gates its "Step k of n" line on it (and has no other copy of the line)
 const entry = src('../../pages/SessionEntry.jsx')
 check('SessionEntry imports hidesSessionStepLabel from the registry',

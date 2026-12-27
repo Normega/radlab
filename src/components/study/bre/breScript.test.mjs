@@ -109,3 +109,14 @@ test("the clip plan is Maya's picks, and the versions share the lead-in and wash
   }
   assert.deepEqual([...emotional].sort(), ['A1', 'A3', 'A4', 'A7', 'S4', 'S5', 'S6', 'S8'])
 })
+
+test('each breath-item heading names the stretch it asks about (Dec 27)', () => {
+  const ops = mainScript({ version: 'main', condition: 'em', sequence: 1 })
+  const stems = Object.fromEntries(ops.filter(o => o.id.startsWith('breath_')).map(o => [o.where, o.stem]))
+  assert.deepEqual(stems, {
+    practice: 'During the practice...',
+    neutral: 'During the two breaks after the first clips...',
+    b1: 'During the 3 minutes after these clips...',
+    b2: 'During the 3 minutes after these clips...',
+  })
+})

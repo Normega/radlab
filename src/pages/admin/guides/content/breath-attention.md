@@ -10,6 +10,7 @@ The RA PIN is not written here (this repository is public). Maya or Norm will gi
 - On the participant's computer, start the parallel helper (`parallel_server.py`, with `inpoutx64.dll` beside it). Open `http://localhost:8765/status` and check it shows `ok: true` **and** `dll: true`. If Chrome asks whether radlab.zone may access devices on your local network, click **Allow**. (If it was ever blocked, Connect will fail even though the status page opens: click the icon left of the address bar → Site settings → Local network access → Allow.) **Don't click inside the helper's black window** during a session: Windows freezes it while text is selected, and markers stop. If that happens, click in it and press Esc.
 - Headphones on the computer, **system volume at the study setting**, the same for everyone. Don't change it during a session.
 - Have the printed resource sheet, the Distress Protocol and the condition FAQs in the room.
+- Put a box of tissues within the participant's reach. Some of the clips are sad.
 
 ## Enroll the participant and start their session
 
