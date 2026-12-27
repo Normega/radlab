@@ -29,8 +29,8 @@ def birch(i, seed, bare):
     bm = bmesh.new()
     if bare: common.ball(bm, (0, 0, -5), (0.01, 0.01, 0.01))   # nothing to see: the leaf panel stays empty
     else:
-        for j in range(17):   # an airy crown of small clumps with sky between them
-            z = rnd.uniform(4.9, 9.7); w = 2.3 * math.sin((z - 4.2) / 5.9 * 3.1) ** 0.7 + 0.2; common.ball(bm, (rnd.uniform(-w, w), rnd.uniform(-1, 1), z), (rnd.uniform(.75, 1.15), 0.9, rnd.uniform(.55, .8)), 3, 0.28, j * 1.7 + seed)
+        for j in range(46):   # an airy crown: many small sprays hanging from the limbs, with sky between them
+            z = rnd.uniform(4.6, 9.8); w = 2.1 * math.sin((z - 4.0) / 6.0 * 3.1) ** 0.7 + 0.25; common.ball(bm, (rnd.uniform(-w, w), rnd.uniform(-1, 1), z), (rnd.uniform(.38, .62), 0.5, rnd.uniform(.3, .5)), 3, 0.3, j * 1.7 + seed)
     body = common.mesh_obj(sc, 'leaves', bm); common.fit([trunk, marks] + ([] if bare else [body]), height=10.0, width=7.0)
     if bare: body.scale = trunk.scale
     render(i, sc, 432, 648, dict(body=body, trunk=trunk, marks=marks))

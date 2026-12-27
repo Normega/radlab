@@ -1,7 +1,7 @@
 # Broadleaf plates (oak, maple, apple, blossom and the plain tree). The crown is built like the
 # pine's boughs: many leaf pads lying on a dome, each tilted out and down, so every pad has a lit
 # top and a shaded underside and the crown reads in layers.
-# Run: python3 broadleaf.py <outdir>   then pack.py <outdir> broadleaf.webp 576 648 round
+# Run: python3 broadleaf.py <outdir>   then pack.py <outdir> broadleaf.webp 720 648 round
 import bpy, bmesh, math, random, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector
@@ -25,6 +25,6 @@ for i, v in enumerate(VARIANTS):
         tilt = (Vector((n.x, n.y, 0)).normalized() * 0.55 + Vector((0, 0, 1))).normalized() if abs(n.z) < 0.98 else Vector((0, 0, 1))   # each pad faces up and a little outward
         q = tilt.to_track_quat('Z', 'Y').to_matrix()
         for vt in verts: vt.co = q @ vt.co + c - Vector((0, 0, 0.25 * (1 - n.z)))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); canopy = common.mesh_obj(sc, 'canopy', bm); common.fit([canopy], width=9.2); s0 = canopy.scale[0]; common.fit([trunk, canopy], height=10.0); s1 = min(s0, canopy.scale[0]); trunk.scale = canopy.scale = (s1, s1, s1)
-    M = common.stage(sc, 576, 648)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); canopy = common.mesh_obj(sc, 'canopy', bm); common.fit([trunk, canopy], height=10.0)   # the frame is wide enough for the widest crown, so every tree stands the same height
+    M = common.stage(sc, 720, 648)
     common.shot(sc, out, f'_light{i}.png', [(trunk, M['grey']), (canopy, M['grey'])], 64); common.shot(sc, out, f'_trunk{i}.png', [(trunk, M['white']), (canopy, M['black'])], 12); print('RENDER_OK', i, flush=True)

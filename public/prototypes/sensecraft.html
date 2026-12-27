@@ -892,7 +892,7 @@ function artGrade(c, e){ // over the finished scene: the sun's wash, and the cor
 // variant of grey panels (the body, then a trunk and whatever lies on top: snow or moss), lit from the right; the page lays colour on them, so envNow() still decides every hue. On with ?plates=1,
 // and under ?style=gouache unless ?plates=0. Until a sheet loads, or if it fails, the drawn pine stands.
 const PLATES_ON = QS.get('plates') === '1' || (STYLE === 'gouache' && QS.get('plates') !== '0');
-const PLATE = { pine: { src: 'pine.webp', w: 432, h: 648, n: 3, panels: 3 }, leaf: { src: 'broadleaf.webp', w: 576, h: 648, n: 3, panels: 2 },
+const PLATE = { pine: { src: 'pine.webp', w: 432, h: 648, n: 3, panels: 3 }, leaf: { src: 'broadleaf.webp', w: 720, h: 648, n: 3, panels: 2 },
   bare: { src: 'bare.webp', w: 576, h: 648, n: 3, panels: 2 }, rock: { src: 'rocks.webp', w: 432, h: 432, n: 6, panels: 2 },
   birch: { src: 'birch.webp', w: 432, h: 648, n: 3, panels: 3 }, palm: { src: 'palm.webp', w: 576, h: 648, n: 3, panels: 2 }, acacia: { src: 'acacia.webp', w: 576, h: 648, n: 2, panels: 2 },
   cactus: { src: 'cactus.webp', w: 432, h: 648, n: 3, panels: 1 }, bush: { src: 'bush.webp', w: 432, h: 432, n: 3, panels: 2 } };
@@ -916,7 +916,7 @@ function plateTint(p, vi, slot, cols, alphas, fogK, fogCol, dir){
 const PLATE_ROUND = { tree: [3.2, 2.4], bare: [3.2, 2.4], oak: [6, 2], maple: [3.4, 2], apple: [2.8, 1.4], blossom: [2.6, 1.6], jtree: [4, 2.4] };
 const PLATE_ROCK = { crag: 0, tor: 2, boulder: 4 };
 function drawPlate(c, o, sx, sy, k, e, fog, t, sway){
-  if (c !== ctx || e.icon) return false;
+  if (e.icon) return false; // the saved picture takes plates too: a tinted copy is its own canvas, so any canvas can be drawn on
   const L = lightNow(e), kind = o.kind, C = e.C || CLIMATES.summer, cold = e.cool > 0.5, sd = o.sd >>> 0, trunk = e.dark([96, 74, 58]), snowC = e.dark([252, 253, 255]);
   let p, vi, slot = kind, cols, alphas, pw, ph, shadow, after = null, rot = 0;
   if (kind === 'pine'){ p = PLATE.pine; vi = sd % 3; const h = k * (3.2 + o.v * 2.4) * 1.11; ph = h / p.tall; pw = ph * p.w / p.h; shadow = h * 0.36;
@@ -935,6 +935,7 @@ function drawPlate(c, o, sx, sy, k, e, fog, t, sway){
     if (cold && kind !== 'blossom'){ p = PLATE.bare; slot = 'bare'; const h = hh * 0.98; ph = h / p.tall; pw = ph * p.w / p.h; shadow = hh * 0.34; cols = [trunk, snowC]; alphas = [1, 0.9]; }
     else { p = PLATE.leaf; const h = hh * 1.15; ph = h / p.tall; pw = ph * p.w / p.h; shadow = hh * 0.42; const st = (sd >>> 3) % 3;
       cols = [kind === 'blossom' ? e.dark(C.blossom) : kind === 'maple' ? mix(e.tree2, e.tree, st * 0.2) : mix(e.tree, e.tree2 || e.tree, 0.3), trunk]; alphas = [1, 1]; slot = kind === 'blossom' ? 'blossom' : kind === 'maple' ? 'maple' + st : 'tree';
+      if (kind === 'jtree') after = () => { const r = mulberry32(sd + 9), vc = mix(e.dark([46, 96, 48]), e.bot, fog); for (let i = 0; i < 4; i++){ const dx = (r() - 0.5) * hh * 0.6, y0 = sy - hh * (0.52 + r() * 0.1); line(c, sx + dx, y0, sx + dx + Math.sin(t + i) * sway * hh * 0.05, y0 + hh * (0.2 + r() * 0.16), vc, Math.max(0.5, hh * 0.009)); } }; // vines hang from the crown
       if (kind === 'apple') after = () => { const r = mulberry32(sd + 5), fc = mix(e.dark(C.fruit), e.bot, fog); for (let i = 0; i < 6; i++) circ(c, sx + (r() - 0.5) * hh * 0.55, sy - hh * (0.55 + r() * 0.42), Math.max(0.8, hh * 0.03), fc); }; } }
   else if (kind in PLATE_ROCK){ p = PLATE.rock; vi = PLATE_ROCK[kind] + sd % 2; let w, h;
     if (kind === 'crag'){ w = k * (0.5 + o.v * 0.3) * 2.1; h = k * (0.9 + o.v * 1.1) * 1.05; } else if (kind === 'tor'){ w = k * (0.45 + o.v * 0.3) * 2.7; h = w * 0.9; } else { w = k * (0.5 + o.v * 0.5) * 2.1; h = w * 0.72; }
@@ -1923,7 +1924,10 @@ function drawPlace(c, w, h, t){
     for (let i = 0; i < 5; i++){ const px = x - u * 1.1 + i * u * 0.25, a = Math.sin(t * 1.6 + i * 0.8) * 0.12, len = u * (1 + i * 0.18);
       line(c, px, y - u * 3.8, px + Math.sin(a) * u * 0.6, y - u * 3.2, [70, 70, 70], 0.8 * s);
       line(c, px + Math.sin(a) * u * 0.6, y - u * 3.2, px + Math.sin(a) * (u * 0.6 + len), y - u * 3.2 + len, e.dark([200, 200, 196]), 4 * s); } }
-  if (O('oak')){
+  // with plates on, the great tree is the land's own plate stood close at the left edge
+  const greatK = e.ck === 'coldwet' ? ['pine', 0.27] : e.ck === 'hotdry' ? ['acacia', 0.3] : e.ck === 'hotwet' ? ['jtree', 0.2] : ['oak', 0.155];
+  if (O('oak') && PLATES_ON && drawPlate(c, { kind: greatK[0], v: 0.5, sd: 77 }, w * 0.1, h * 1.02, h * greatK[1], e, 0, t, 0.06)){ /* drawn */ }
+  else if (O('oak')){
     const r = R('oak'), x = w * 0.045, base = h * 1.02, top = h * 0.3;
     poly(c, [[x - 36 * s, base], [x - 16 * s, top], [x + 18 * s, top], [x + 46 * s, base]], e.dark([88, 66, 52]));
     const br = e.dark([88, 66, 52]); c.strokeStyle = css(br); c.lineCap = 'round';
@@ -1959,7 +1963,7 @@ function drawPlace(c, w, h, t){
     for (let i = 0; i < 5; i++){ const r = R('mw' + i), x = ((r() * w + t * (4 + i)) % (w + 400 * s)) - 200 * s, y = h * (0.54 + r() * 0.12); ell(c, x, y, 220 * s, 18 * s, [255, 255, 255], 0.12); }
     const r = R('dew'); for (let i = 0; i < 40; i++){ const x = r() * w, y = h * (0.82 + r() * 0.18); circ(c, x, y, 1.4 * s, [255, 255, 255], 0.8 * Math.max(0, Math.sin(t * 2 + i * 1.7))); }
   }
-  if (c === ctx) artGrade(c, e);
+  artGrade(c, e);
   drawWeather(c, e, t, true);
   drawWords(c, t, true);
   const vg = c.createRadialGradient(w / 2, h * 0.55, Math.min(w, h) * 0.4, w / 2, h * 0.55, Math.max(w, h) * 0.8);

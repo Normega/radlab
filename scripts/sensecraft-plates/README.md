@@ -15,7 +15,7 @@ cd scripts/sensecraft-plates && P=../../public/prototypes/sensecraft-plates && T
 for n in pine broadleaf bare rocks; do mkdir -p $T/$n && python3 $n.py $T/$n; done
 for n in birch palm acacia cactus bush; do mkdir -p $T/$n && python3 more.py $n $T/$n; done
 python3 pack.py $T/pine      $P/pine.webp      432 648 down
-python3 pack.py $T/broadleaf $P/broadleaf.webp 576 648 round
+python3 pack.py $T/broadleaf $P/broadleaf.webp 720 648 round
 python3 pack.py $T/bare      $P/bare.webp      576 648 thin
 python3 pack.py $T/rocks     $P/rocks.webp     432 432 flat
 python3 pack.py $T/birch     $P/birch.webp     432 648 round rawtop
