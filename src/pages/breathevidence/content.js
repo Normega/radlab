@@ -1,4 +1,4 @@
-// Content for /breathevidence, the BCAT-DDM planning page shared with Nansi.
+// Content for /breathevidence, the BCAT-DDM planning page shared with a student collaborator.
 // Kept apart from the layout so a session can update the plan without touching JSX.
 // Source of truth for every number here: docs/markdowns/bcat_ddm_plan.md (§6a–§6f, §7).
 // When a decision is made, move it from DECISIONS (status 'open') to 'decided' with the

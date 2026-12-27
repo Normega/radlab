@@ -1,4 +1,4 @@
-// /breathevidence: the BCAT-DDM planning page, shared with Nansi (BreathEvidenceRoute).
+// /breathevidence: the BCAT-DDM planning page, shared with a student collaborator (BreathEvidenceRoute).
 // Content lives in ./content.js; this file is layout only. The design schematic is drawn
 // from the real schedule generator, so it always shows the design the simulations evaluated.
 import { useMemo } from 'react'
