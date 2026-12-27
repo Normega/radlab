@@ -1,15 +1,15 @@
-# The rest of the plate set: birch, palm, acacia, cactus, bush.
+# The rest of the plate set: birch, palm, acacia, cactus (and prickly pear), bush, hoodoo, wall.
 # Run: python3 more.py <kind> <outdir>   then pack.py (see README for sizes)
 import bpy, bmesh, math, random, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Vector, Matrix
 import common
 kind, out = sys.argv[-2], sys.argv[-1]
-def render(i, sc, w, h, parts, top=(0.86, 1.0, 1.6)):
+def render(i, sc, w, h, parts, top=(0.86, 1.0, 1.6), scale=10.8):
     """parts: {'body': obj, 'trunk': obj or None, 'top': obj or None, 'topmode': 'normal'|'object'}"""
-    M = common.stage(sc, w, h, top=top); obs = [o for o in (parts.get('body'), parts.get('trunk'), parts.get('marks')) if o]
+    M = common.stage(sc, w, h, top=top, scale=scale); obs = [o for o in (parts.get('body'), parts.get('trunk'), parts.get('marks'), parts.get('extra')) if o]   # extra: lit like the rest, never in a mask
     common.shot(sc, out, f'_light{i}.png', [(o, M['grey']) for o in obs], 64)
-    if parts.get('trunk'): common.shot(sc, out, f'_trunk{i}.png', [(o, M['white'] if o is not parts.get('body') else M['black']) for o in obs], 12)
+    if parts.get('trunk'): common.shot(sc, out, f'_trunk{i}.png', [(o, M['white'] if o is parts['trunk'] or o is parts.get('marks') else M['black']) for o in obs], 12)
     if parts.get('marks'): common.shot(sc, out, f'_snow{i}.png', [(o, M['white'] if o is parts['marks'] else M['black']) for o in obs], 12)
     elif parts.get('snow'): common.shot(sc, out, f'_snow{i}.png', [(o, M['top'] if o is parts['body'] else M['black']) for o in obs], 12)
     print('RENDER_OK', kind, i, flush=True)
@@ -73,8 +73,31 @@ def bush(i, seed, n, hgt):
     sc = common.new_scene(); rnd = random.Random(seed); bm = bmesh.new()
     for j in range(n): x = (j / (n - 1) - 0.5) * 6.4 + rnd.uniform(-.4, .4); r = rnd.uniform(1.7, 2.4); common.ball(bm, (x, rnd.uniform(-1, 1), r * 0.78 + hgt * (1 - (x / 3.6) ** 2)), (r, r, r * 0.86), 4, 0.24, j * 1.9 + seed, floor=True)
     body = common.mesh_obj(sc, 'bush', bm); common.fit([body], width=9.8); render(i, sc, 432, 432, dict(body=body, snow=True), top=(0.66, 0.92, 1.3))
+def pear(i, seed):   # prickly pear: flat pads growing from one another
+    sc = common.new_scene(); rnd = random.Random(seed); bm = bmesh.new()
+    for cx, cz, r, tilt in [(0, 2.3, 2.4, 0.1), (-1.5, 5.0, 1.8, -0.45), (1.4, 5.3, 1.7, 0.4), (-2.1, 7.5, 1.3, -0.3), (2.3, 2.6, 1.3, 1.0), (1.9, 7.6, 1.1, 0.3)]:
+        vs = common.ball(bm, (0, 0, 0), (r * 0.8, 0.34, r), 3, 0.08, seed + cx); m = Matrix.Rotation(tilt, 3, Vector((0, 1, 0))) @ Matrix.Rotation(rnd.uniform(-.5, .5), 3, Vector((0, 0, 1)))
+        for vt in vs: vt.co = m @ vt.co + Vector((cx, 0, cz))
+    body = common.mesh_obj(sc, 'pear', bm); common.fit([body], height=10.0, width=6.6); render(i, sc, 432, 648, dict(body=body))
+def hoodoo(i, seed):   # a banded column of soft rock under a harder, darker cap
+    sc = common.new_scene(); rnd = random.Random(seed); bm = bmesh.new(); z = 0; r = 1.75
+    for j in range(6): hgt = rnd.uniform(1.2, 1.7); common.ball(bm, (rnd.uniform(-.12, .12), 0, z + hgt * 0.5), (r, r, hgt * 0.62), 3, 0.14, seed + j * 2.3, floor=(j == 0)); z += hgt * 0.9; r *= rnd.uniform(0.82, 0.93) if j % 2 else rnd.uniform(0.95, 1.06)
+    body = common.mesh_obj(sc, 'column', bm); bm = bmesh.new(); common.ball(bm, (rnd.uniform(-.15, .15), 0, z + 0.25), (r * 1.75, r * 1.6, 0.6), 3, 0.2, seed + 40)
+    cap = common.mesh_obj(sc, 'cap', bm); common.fit([body, cap], height=10.0); render(i, sc, 432, 648, dict(body=body, trunk=cap))
+def wall(i, seed):   # a run of dry-stone wall: three courses of fitted stones, snow lying on the top one only
+    sc = common.new_scene(); rnd = random.Random(seed); lower, upper = bmesh.new(), bmesh.new()
+    bmesh.ops.create_cube(lower, size=1.0)
+    for vt in lower.verts: vt.co = Vector((vt.co.x * 19.0, vt.co.y * 0.8 + 0.5, (vt.co.z + 0.5) * 3.6))   # a dark heart, so no sky shows between stones
+    for course in range(3):
+        bm = upper if course == 2 else lower; x = -10.0 + (0.9 if course % 2 else 0)
+        while x < 9.2:
+            wd = rnd.uniform(2.0, 3.4); common.ball(bm, (x + wd / 2, rnd.uniform(-.15, .15), 0.8 + course * 1.25), (wd * 0.6, 1.0, rnd.uniform(0.8, 0.92)), 2, 0.12, seed + x * 1.3 + course * 9, floor=(course == 0)); x += wd * 0.9
+    low = common.mesh_obj(sc, 'courses', lower, smooth=False); top = common.mesh_obj(sc, 'coping', upper, smooth=False)
+    common.fit([low, top], width=20.0); render(i, sc, 864, 216, dict(body=top, extra=low, snow=True), top=(0.6, 0.9, 1.2), scale=5.4)
+if kind == 'hoodoo': hoodoo(0, 3); hoodoo(1, 17)
+if kind == 'wall': wall(0, 6)
 if kind == 'birch': birch(0, 3, False); birch(1, 11, False); birch(2, 7, True)
 if kind == 'palm': palm(0, 4, 2.2); palm(1, 9, -1.9); palm(2, 15, 0.9)
 if kind == 'acacia': acacia(0, 2); acacia(1, 8)
-if kind == 'cactus': cactus(0, 1, [(-1, 4.0, 3.1), (1, 5.2, 2.6)]); cactus(1, 2, [(1, 4.4, 3.4)]); cactus(2, 3, [(-1, 5.4, 2.2), (1, 3.6, 2.0)])
+if kind == 'cactus': cactus(0, 1, [(-1, 4.0, 3.1), (1, 5.2, 2.6)]); cactus(1, 2, [(1, 4.4, 3.4)]); cactus(2, 3, [(-1, 5.4, 2.2), (1, 3.6, 2.0)]); pear(3, 8)
 if kind == 'bush': bush(0, 5, 4, 1.4); bush(1, 12, 5, 0.9); bush(2, 21, 3, 1.8)

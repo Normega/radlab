@@ -20,12 +20,12 @@ def _top(lo, hi, scale):   # white where a surface faces up, with a loose edge: 
         nt.links.new(g.outputs['Normal'], sep.inputs[0]); nt.links.new(nz.outputs[0], mul.inputs[0]); nt.links.new(sep.outputs[2], add.inputs[0]); nt.links.new(mul.outputs[0], add.inputs[1])
         nt.links.new(add.outputs[0], r.inputs[0]); nt.links.new(r.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], o.inputs[0])
     return fn
-def stage(sc, w, h, top=(0.86, 1.0, 1.6), sun=2.6):
-    """Camera, sun and sky for a frame 10.8 units tall whose foot sits at z = 0. Returns the materials."""
+def stage(sc, w, h, top=(0.86, 1.0, 1.6), sun=2.6, scale=10.8):
+    """Camera, sun and sky for a frame `scale` units tall (10.8 unless a low, wide thing needs less) whose foot sits at z = 0. Returns the materials."""
     bpy.ops.object.light_add(type='SUN'); s = bpy.context.object; s.data.energy = sun; s.data.angle = 0.2
     s.rotation_euler = Vector((0.62, -0.55, 0.56)).to_track_quat('Z', 'Y').to_euler()
     wd = bpy.data.worlds.new('w'); sc.world = wd; wd.use_nodes = True; bg = wd.node_tree.nodes['Background']; bg.inputs[0].default_value = (0.5, 0.52, 0.6, 1); bg.inputs[1].default_value = 0.5
-    bpy.ops.object.camera_add(location=(0, -30, 5.0), rotation=(math.radians(90), 0, 0)); cam = bpy.context.object; cam.data.type = 'ORTHO'; cam.data.sensor_fit = 'VERTICAL'; cam.data.ortho_scale = 10.8; sc.camera = cam
+    bpy.ops.object.camera_add(location=(0, -30, scale * 0.463), rotation=(math.radians(90), 0, 0)); cam = bpy.context.object; cam.data.type = 'ORTHO'; cam.data.sensor_fit = 'VERTICAL'; cam.data.ortho_scale = scale; sc.camera = cam
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.resolution_x = w * 2; sc.render.resolution_y = h * 2; sc.render.film_transparent = True
     sc.view_settings.view_transform = 'Standard'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
     return dict(grey=_mat('grey', _grey), white=_mat('white', _flat(1)), black=_mat('black', _flat(0)), top=_mat('top', _top(*top)))
