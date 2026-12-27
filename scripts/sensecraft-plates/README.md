@@ -13,7 +13,7 @@ sheets are committed under `public/prototypes/sensecraft-plates/`.
 pip install bpy pillow numpy          # Blender as a Python module
 cd scripts/sensecraft-plates && P=../../public/prototypes/sensecraft-plates && T=/tmp/plates
 for n in pine broadleaf bare rocks; do mkdir -p $T/$n && python3 $n.py $T/$n; done
-for n in birch palm acacia cactus bush hoodoo wall; do mkdir -p $T/$n && python3 more.py $n $T/$n; done
+for n in birch palm acacia cactus bush hoodoo wall flower props; do mkdir -p $T/$n && python3 more.py $n $T/$n; done
 python3 pack.py $T/pine      $P/pine.webp      432 648 down
 python3 pack.py $T/broadleaf $P/broadleaf.webp 720 648 round
 python3 pack.py $T/bare      $P/bare.webp      576 648 thin
@@ -25,6 +25,8 @@ python3 pack.py $T/cactus    $P/cactus.webp    432 648 flat
 python3 pack.py $T/bush      $P/bush.webp      432 432 round
 python3 pack.py $T/hoodoo    $P/hoodoo.webp    432 648 flat
 python3 pack.py $T/wall      $P/wall.webp      864 216 flat
+python3 pack.py $T/flower    $P/flower.webp    216 324 thin
+python3 pack.py $T/props     $P/props.webp     432 432 flat
 rm $P/*_check.png                     # pack.py writes a PNG beside each sheet for looking at; do not ship it
 ```
 
@@ -43,6 +45,8 @@ rm $P/*_check.png                     # pack.py writes a PNG beside each sheet f
 | `bush.webp` | two bushes, one sage | leaves, snow | bush, scrub, berry bush |
 | `hoodoo.webp` | two | column, cap | hoodoo |
 | `wall.webp` | one (a frame 5.4 units tall) | stones, snow | dry-stone wall |
+| `flower.webp` | five petals, daisy, cup, lavender spike | petals, stalk, centre | wild flowers and lavender, sheared about the foot to sway |
+| `props.webp` | beehive, cabin, two stone blocks | hive: straw, bands, door. cabin: walls, roof, windows. block: stone, top course, snow | the resting place |
 
 Every panel is grey light with its own cover. The light comes from the right; the page mirrors
 a plate when the moon lights the land. A frame is 10.8 units tall and the foot of the thing

@@ -888,7 +888,7 @@ function artGrade(c, e){ // over the finished scene: the sun's wash, and the cor
   const v = c.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.42, W / 2, H * 0.5, Math.hypot(W, H) * 0.62); v.addColorStop(0, 'rgba(24,16,44,0)'); v.addColorStop(1, `rgba(24,16,44,${STYLE === 'paper' ? 0.1 : 0.17})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
 }
 // ── plates: form and light rendered once in Blender, tinted here (scripts/sensecraft-plates) ──
-// Trees, bushes, cacti, rocks, hoodoos and walls have sheets; grass, flowers and animals stay drawn. A sheet holds a row per
+// Trees, bushes, cacti, rocks, hoodoos, walls, flowers and the place's props have sheets; grass and animals stay drawn. A sheet holds a row per
 // variant of grey panels (the body, then a trunk and whatever lies on top: snow or moss), lit from the right; the page lays colour on them, so envNow() still decides every hue. On with ?plates=1,
 // and under ?style=gouache unless ?plates=0. Until a sheet loads, or if it fails, the drawn pine stands.
 const PLATES_ON = QS.get('plates') === '1' || (STYLE === 'gouache' && QS.get('plates') !== '0');
@@ -896,7 +896,8 @@ const PLATE = { pine: { src: 'pine.webp', w: 432, h: 648, n: 3, panels: 3 }, lea
   bare: { src: 'bare.webp', w: 576, h: 648, n: 3, panels: 2 }, rock: { src: 'rocks.webp', w: 432, h: 432, n: 6, panels: 2 },
   birch: { src: 'birch.webp', w: 432, h: 648, n: 3, panels: 3 }, palm: { src: 'palm.webp', w: 576, h: 648, n: 3, panels: 2 }, acacia: { src: 'acacia.webp', w: 576, h: 648, n: 2, panels: 2 },
   cactus: { src: 'cactus.webp', w: 432, h: 648, n: 3, panels: 1 }, bush: { src: 'bush.webp', w: 432, h: 432, n: 3, panels: 2 },
-  hoodoo: { src: 'hoodoo.webp', w: 432, h: 648, n: 2, panels: 2 }, wall: { src: 'wall.webp', w: 864, h: 216, n: 1, panels: 2 } };
+  hoodoo: { src: 'hoodoo.webp', w: 432, h: 648, n: 2, panels: 2 }, wall: { src: 'wall.webp', w: 864, h: 216, n: 1, panels: 2 },
+  flower: { src: 'flower.webp', w: 216, h: 324, n: 4, panels: 3 }, props: { src: 'props.webp', w: 432, h: 432, n: 4, panels: 3 } };
 for (const p of Object.values(PLATE)){ Object.assign(p, { foot: 0.037, tall: 10 / 10.8, img: null, ok: false, tint: new Map(), tmp: null });
   if (PLATES_ON){ const im = new Image(); im.onload = () => { p.img = im; p.ok = true; }; im.onerror = () => { p.ok = false; }; im.src = 'sensecraft-plates/' + p.src; } }
 // one tinted copy per variant, colour slot and haze step, redrawn only when a colour moves; hazed copies are far off, so they are kept at half size
@@ -955,6 +956,20 @@ function drawPlate(c, o, sx, sy, k, e, fog, t, sway){
   const q = plateTint(p, vi, slot, cols, alphas, fog, e.bot, L.dir);
   if (rot){ c.save(); c.translate(sx, sy); c.rotate(rot); c.drawImage(q, -pw / 2, -ph * (1 - p.foot), pw, ph); c.restore(); } else c.drawImage(q, sx - pw / 2, sy - ph * (1 - p.foot), pw, ph);
   if (after) after(); return true; }
+// A flower from the sheet: petals, stalk and centre are tinted apart, so one plate makes every colour. It still moves:
+// the picture is sheared about its foot each frame, so the foot stays planted and the head swings by swayPx.
+// h is foot to the middle of the head; col is the petal colour before the light is put on it.
+function flowerPlate(c, x, y, h, col, e, swayPx, sd, fog = 0, spike = false){
+  const p = PLATE.flower; if (!PLATES_ON || e.icon || !p.ok || h < 5) return false;
+  const L = lightNow(e), vi = spike ? 3 : (sd >>> 0) % 3, pc = e.dark(col), ph = h * (spike ? 1.32 : 1.27) / p.tall, pw = ph * p.w / p.h;
+  const q = plateTint(p, vi, (spike ? 's' : 'f') + col.map(v => v >> 3).join('.'), [pc, e.dark([70, 120, 60]), spike ? pc : vi === 2 ? e.dark([60, 50, 40]) : e.dark([250, 220, 120])], [1, 1, 1], fog, e.bot, L.dir);
+  c.save(); c.translate(x, y); c.transform(1, 0, -swayPx / h, 1, 0, 0); c.drawImage(q, -pw / 2, -ph * (1 - p.foot), pw, ph); c.restore(); return true; }
+// A prop from the sheet (0 beehive, 1 cabin, 2 and 3 stone blocks), stood on (x, y), pw wide and ph tall, with a soft shadow.
+function propPlate(c, vi, x, y, pw, ph, e, cols, alphas, slot){
+  const p = PLATE.props; if (!PLATES_ON || e.icon || !p.ok) return false;
+  const L = lightNow(e), rx = pw * 0.42, ga = c.globalAlpha; c.globalAlpha = ga * (0.2 + 0.14 * L.k) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
+  c.beginPath(); c.ellipse(x - L.dir * rx * (0.3 + 0.4 * L.k), y, rx * (1 + 0.4 * L.k), rx * 0.13, 0, 0, 6.2832); c.fill(); c.globalAlpha = ga;
+  c.drawImage(plateTint(p, vi, slot, cols, alphas, 0, e.bot, L.dir), x - pw / 2, y - ph * (1 - p.foot), pw, ph); return true; }
 const GRASSY = /^(tuft|long|gold|dry|wild|lav|heather|fern|reed|rush|sedge|clover|moss)/;
 // how far a kind reaches from its foot, in units of k: measured once by drawing it, so the scratch area stays small
 function artExt(o, e, t){
@@ -1007,9 +1022,11 @@ function drawKindRaw(c, o, sx, sy, k, e, t, fog = 0, sway = 0.08){
     if (kind === 'gold') ell(c, sx + Math.sin(t * 1.3 + o.sd) * sway * hgt, sy - hgt, k * 0.03, k * 0.07, F2(mix(C.dry, [255, 255, 255], 0.15)));
   } else if (kind === 'wild'){
     const cols = flowerCols(e), fs = C === CLIMATES.hotwet ? 1.4 : C.snow ? 0.75 : 1;
-    for (let i = 0; i < 3; i++) flower(c, sx + (i - 1) * k * 0.12 * fs, sy, k * (0.22 + rr() * 0.16) * fs, mix(e.dark(cols[(o.sd + i) % cols.length]), e.bot, fog), e, Math.sin(t * 1.3 + o.sd + i) * sway * k * 0.3);
+    for (let i = 0; i < 3; i++){ const fx = sx + (i - 1) * k * 0.12 * fs, fh = k * (0.22 + rr() * 0.16) * fs, fc = cols[(o.sd + i) % cols.length], sw = Math.sin(t * 1.3 + o.sd + i) * sway * k * 0.3;
+      if (!flowerPlate(c, fx, sy, fh, fc, e, sw, o.sd + i, fog)) flower(c, fx, sy, fh, mix(e.dark(fc), e.bot, fog), e, sw); }
   } else if (kind === 'lav'){
     for (let i = 0; i < 6; i++){ const x = sx + (i - 2.5) * k * 0.06, hh = k * (0.3 + rr() * 0.12), sw = Math.sin(t * 1.2 + o.sd + i) * sway * k * 0.3;
+      if (flowerPlate(c, x, sy, hh, C.herb, e, sw, i, fog, true)) continue;
       line(c, x, sy, x + sw, sy - hh, F2([84, 120, 80]), Math.max(0.6, k * 0.02)); ell(c, x + sw, sy - hh, k * 0.025, k * 0.06, F2(C.herb)); }
   } else if (kind === 'heather'){
     for (let i = 0; i < 5; i++){ const x = sx + (i - 2) * k * 0.14, r = k * (0.1 + rr() * 0.06); circ(c, x, sy - r * 0.5, r, F2(mix(C.herb, [70, 50, 50], 0.3))); circ(c, x, sy - r * 0.9, r * 0.75, F2(C.herb)); }
@@ -1779,13 +1796,16 @@ function drawPlace(c, w, h, t){
   }
   if (O('house')){
     const x = w * 0.74, y = hy + h * 0.025, u = 18 * s;
-    c.fillStyle = css(e.dark([214, 200, 180])); c.fillRect(x - u, y - u * 1.2, u * 2, u * 1.2);
-    poly(c, [[x - u * 1.25, y - u * 1.2], [x + u * 1.25, y - u * 1.2], [x, y - u * 2.2]], e.dark(e.ck && e.ck.startsWith('hot') ? [196, 128, 88] : [150, 82, 70]));
-    c.fillStyle = css(e.dark([120, 90, 80])); c.fillRect(x + u * 0.5, y - u * 2.1, u * 0.3, u * 0.6);
-    const lit = 0.25 + e.d * 0.75;
-    c.fillStyle = css(mix([60, 60, 70], [255, 214, 120], lit)); c.fillRect(x - u * 0.6, y - u * 0.85, u * 0.45, u * 0.4); c.fillRect(x + u * 0.15, y - u * 0.85, u * 0.45, u * 0.4);
+    const lit = 0.25 + e.d * 0.75, roofC = e.dark(e.ck && e.ck.startsWith('hot') ? [196, 128, 88] : [150, 82, 70]);
+    const plated = propPlate(c, 1, x, y, u * 3.1, u * 3.1, e, [e.dark([214, 200, 180]), e.cool > 0.5 ? mix(roofC, [244, 246, 252], 0.85) : roofC, mix([60, 60, 70], [255, 214, 120], lit)], [1, 1, 1], 'cabin');
+    if (!plated){
+      c.fillStyle = css(e.dark([214, 200, 180])); c.fillRect(x - u, y - u * 1.2, u * 2, u * 1.2);
+      poly(c, [[x - u * 1.25, y - u * 1.2], [x + u * 1.25, y - u * 1.2], [x, y - u * 2.2]], e.dark(e.ck && e.ck.startsWith('hot') ? [196, 128, 88] : [150, 82, 70]));
+      c.fillStyle = css(e.dark([120, 90, 80])); c.fillRect(x + u * 0.5, y - u * 2.1, u * 0.3, u * 0.6);
+      c.fillStyle = css(mix([60, 60, 70], [255, 214, 120], lit)); c.fillRect(x - u * 0.6, y - u * 0.85, u * 0.45, u * 0.4); c.fillRect(x + u * 0.15, y - u * 0.85, u * 0.45, u * 0.4);
+      if (e.cool > 0.5) poly(c, [[x - u * 1.1, y - u * 1.35], [x + u * 1.1, y - u * 1.35], [x, y - u * 2.1]], [244, 246, 252], 0.85);
+    }
     if (e.d > 0.3){ const g = c.createRadialGradient(x, y - u * 0.6, 0, x, y - u * 0.6, u * 4); g.addColorStop(0, `rgba(255,200,110,${0.3 * e.d})`); g.addColorStop(1, 'rgba(255,200,110,0)'); c.fillStyle = g; c.fillRect(x - u * 4, y - u * 4.6, u * 8, u * 8); }
-    if (e.cool > 0.5) poly(c, [[x - u * 1.1, y - u * 1.35], [x + u * 1.1, y - u * 1.35], [x, y - u * 2.1]], [244, 246, 252], 0.85);
   }
   if (O('trees')){ const r = R('pf'); for (let i = 0; i < 7; i++) drawTree(c, Cl.treeK, w * (0.84 + i * 0.022) + r() * 6, hy + h * 0.035 + r() * h * 0.01, (40 + r() * 34) * s, e, t, 40 + i, 0.25); }
   if (O('mown')){
@@ -1865,6 +1885,7 @@ function drawPlace(c, w, h, t){
   if (O('lavender')){
     const r = R('lv');
     for (let row = 0; row < 4; row++) for (let i = 0; i < 14; i++){ const x = w * (0.03 + i * 0.014) + row * 6 * s, y = h * (0.64 + row * 0.022), hh = (12 + r() * 6) * s * (1 + row * 0.15), sw = Math.sin(t * 1.2 + i) * 2 * s;
+      if (flowerPlate(c, x, y, hh, Cl.herb, e, sw, i, 0, true)) continue;
       line(c, x, y, x + sw, y - hh, e.dark([84, 120, 80]), 1.4 * s); ell(c, x + sw, y - hh, 2.4 * s, 5 * s, e.dark(Cl.herb)); }
   }
   if (O('blossom')){
@@ -1880,6 +1901,7 @@ function drawPlace(c, w, h, t){
   if (O('sandstone')){
     const x = w * 0.1, y = h * 0.72, u = 30 * s, base = mix([212, 148, 96], Cl.rock, 0.35);
     [[-1.2, 0, 1.6, 1.2], [0.2, -0.3, 1.8, 1.7], [1.4, 0.1, 1.2, 0.9]].forEach(([dx, dy, ww, hh], i) => { const col = e.dark(mix(base, [0, 0, 0], i * 0.05));
+      if (propPlate(c, 2 + i % 2, x + (dx + ww / 2) * u, y + dy * u, ww * u / 0.86, hh * u / 0.87, e, [col, mix(col, [255, 236, 200], 0.35), [244, 246, 252]], [1, 1, e.cool > 0.5 ? 0.9 : 0], 'block' + i + (e.cool > 0.5 ? 's' : ''))) return;
       c.fillStyle = css(col); c.fillRect(x + dx * u, y + dy * u - hh * u, ww * u, hh * u);
       c.fillStyle = css(mix(col, [255, 236, 200], 0.35)); c.fillRect(x + dx * u, y + dy * u - hh * u, ww * u, hh * u * 0.2);
       if (e.cool > 0.5){ c.fillStyle = 'rgba(244,246,252,0.9)'; c.fillRect(x + dx * u, y + dy * u - hh * u - 3 * s, ww * u, 5 * s); } });
@@ -1895,7 +1917,7 @@ function drawPlace(c, w, h, t){
     }
   }
   if (O('apple')) drawTree(c, 'apple', w * 0.77, h * 0.71, 120 * s, e, t, 5);
-  if (O('hives')){ const x = w * 0.3, y = h * 0.77; skep(c, x, y, 22 * s, e); skep(c, x + 50 * s, y + 4 * s, 18 * s, e);
+  if (O('hives')){ const x = w * 0.3, y = h * 0.77; [[x, y, 22 * s], [x + 50 * s, y + 4 * s, 18 * s]].forEach(([hx, hy2, hs]) => { if (!propPlate(c, 0, hx, hy2, hs * 2.05, hs * 2.05, e, [e.dark([212, 172, 96]), e.dark([150, 112, 60]), [40, 30, 20]], [1, 1, 1], 'skep')) skep(c, hx, hy2, hs, e); });
     for (let i = 0; i < 9; i++){ const a = t * (1 + i * 0.13) + i; circ(c, x + 25 * s + Math.cos(a) * (30 + i * 4) * s, y - 30 * s + Math.sin(a * 1.3) * 16 * s, 1.8 * s, [50, 34, 10]); } }
   if (O('berries')){ const x = w * 0.28, y = h * 0.79, bk = px => px / 0.475;
     drawKind(c, { kind: 'berry', v: 0.5, sd: 61 }, x, y, bk(28 * s), e, t); drawKind(c, { kind: 'berry', v: 0.5, sd: 62 }, x + 54 * s, y + 6 * s, bk(24 * s), e, t); drawKind(c, { kind: 'berry', v: 0.5, sd: 63 }, x - 46 * s, y + 8 * s, bk(20 * s), e, t); }
@@ -1912,12 +1934,13 @@ function drawPlace(c, w, h, t){
   else if (O('moss')){ const r = R('ms');
     for (let i = 0; i < 9; i++){ const x = w * (i < 5 ? r() * 0.3 : 0.7 + r() * 0.3), y = h * (0.86 + r() * 0.12); ell(c, x, y, (30 + r() * 30) * s, (12 + r() * 8) * s, e.dark(e.cool > 0.5 ? [200, 210, 204] : [70, 126, 60])); ell(c, x - 6 * s, y - 5 * s, 16 * s, 4 * s, [255, 255, 255], 0.1); }
     for (let i = 0; i < 60; i++){ const x = r() * w, y = h * (0.82 + r() * 0.18); if (Math.abs(x / w - 0.5) < 0.1) continue; const hh = (24 + r() * 26) * s, sw = Math.sin(t * 1.1 + i) * 4 * s; line(c, x, y, x + sw, y - hh, e.dark(e.cool > 0.5 ? [150, 150, 130] : [84, 140, 66]), 1.4 * s); } }
-  if (opt('ground') === 'stone'){ const r = R('bd'); [[0.18, 0.9, 40], [0.84, 0.92, 52], [0.66, 0.84, 28]].forEach(([u, v, rr]) => { ell(c, w * u, h * v, rr * s, rr * 0.55 * s, e.dark([140, 136, 130])); ell(c, w * u - rr * 0.3 * s, h * v - rr * 0.25 * s, rr * 0.5 * s, rr * 0.18 * s, [255, 255, 255], 0.15); if (e.cool > 0.5) ell(c, w * u, h * v - rr * 0.4 * s, rr * 0.7 * s, rr * 0.18 * s, [244, 246, 252], 0.9); }); }
+  if (opt('ground') === 'stone'){ const r = R('bd'); [[0.18, 0.9, 40], [0.84, 0.92, 52], [0.66, 0.84, 28]].forEach(([u, v, rr], i) => { if (PLATES_ON && drawPlate(c, { kind: 'stone', v: 0.4, sd: 3 + i }, w * u, h * v + rr * 0.4 * s, rr * s * 3.1, e, 0, t, 0)) return; ell(c, w * u, h * v, rr * s, rr * 0.55 * s, e.dark([140, 136, 130])); ell(c, w * u - rr * 0.3 * s, h * v - rr * 0.25 * s, rr * 0.5 * s, rr * 0.18 * s, [255, 255, 255], 0.15); if (e.cool > 0.5) ell(c, w * u, h * v - rr * 0.4 * s, rr * 0.7 * s, rr * 0.18 * s, [244, 246, 252], 0.9); }); }
   if (O('trees')){ const r = R('pn'); [[0.22, 0.66], [0.27, 0.68], [0.93, 0.66]].forEach(([u, v], i) => drawTree(c, Cl.treeK, w * u + r() * 8, h * v, (90 + r() * 50) * s, e, t, 60 + i)); }
   if (O('flowers')){
     const r = R('fl'), cols = flowerCols(e), fs = e.ck === 'hotwet' ? 1.4 : 1;
     const n = e.cool > 0.5 ? 14 : 60;
-    for (let i = 0; i < n; i++){ const x = r() * w, y = h * (0.8 + r() * 0.2); if (Math.abs(x / w - 0.5) < 0.09) continue; flower(c, x, y, (12 + r() * 16) * s * fs * (0.7 + (y / h - 0.8) * 2), e.dark(cols[i % cols.length]), e, Math.sin(t * 1.3 + i) * 2 * s); }
+    for (let i = 0; i < n; i++){ const x = r() * w, y = h * (0.8 + r() * 0.2); if (Math.abs(x / w - 0.5) < 0.09) continue; const fh = (12 + r() * 16) * s * fs * (0.7 + (y / h - 0.8) * 2), sw = Math.sin(t * 1.3 + i) * 2 * s;
+      if (!flowerPlate(c, x, y, fh, cols[i % cols.length], e, sw, i)) flower(c, x, y, fh, e.dark(cols[i % cols.length]), e, sw); }
   }
   if (O('golden')){ const r = R('gd'); for (let i = 0; i < 70; i++){ const x = r() * w, y = h * (0.78 + r() * 0.22); if (Math.abs(x / w - 0.5) < 0.08) continue; const hh = (26 + r() * 28) * s, sw = Math.sin(t * 0.9 + i * 0.7) * 5 * s;
     line(c, x, y, x + sw, y - hh, e.dark(Cl.dry), 1.3 * s); ell(c, x + sw, y - hh, 2.4 * s, 6 * s, e.dark(mix(Cl.dry, [255, 255, 255], 0.15))); } }

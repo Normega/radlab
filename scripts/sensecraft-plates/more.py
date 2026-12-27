@@ -1,4 +1,4 @@
-# The rest of the plate set: birch, palm, acacia, cactus (and prickly pear), bush, hoodoo, wall.
+# The rest of the plate set: birch, palm, acacia, cactus (and prickly pear), bush, hoodoo, wall, flower, props.
 # Run: python3 more.py <kind> <outdir>   then pack.py (see README for sizes)
 import bpy, bmesh, math, random, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -94,6 +94,64 @@ def wall(i, seed):   # a run of dry-stone wall: three courses of fitted stones, 
             wd = rnd.uniform(2.0, 3.4); common.ball(bm, (x + wd / 2, rnd.uniform(-.15, .15), 0.8 + course * 1.25), (wd * 0.6, 1.0, rnd.uniform(0.8, 0.92)), 2, 0.12, seed + x * 1.3 + course * 9, floor=(course == 0)); x += wd * 0.9
     low = common.mesh_obj(sc, 'courses', lower, smooth=False); top = common.mesh_obj(sc, 'coping', upper, smooth=False)
     common.fit([low, top], width=20.0); render(i, sc, 864, 216, dict(body=top, extra=low, snow=True), top=(0.6, 0.9, 1.2), scale=5.4)
+def placed(bm, centre, radii, m, sub=3, rough=0.06, seed=0.0):   # a ball, turned by matrix m about the origin, then moved to centre
+    vs = common.ball(bm, (0, 0, 0), radii, sub, rough, seed)
+    for vt in vs: vt.co = m @ vt.co + Vector(centre)
+def stem(bm, top, lean, leaves=2, r=0.17):   # a slightly bowed stalk with leaves low on it
+    pts = [Vector((lean * (1 - (j / 5) ** 0.7), 0, top * j / 5)) for j in range(6)]
+    for a, b in zip(pts, pts[1:]): common.tube(bm, a, b, r, r * 0.9)
+    for j in range(leaves): sd = 1 if j % 2 else -1; z = top * (0.22 + j * 0.16); placed(bm, (lean * 0.6 + sd * 0.95, 0, z + 0.55), (1.15, 0.1, 0.36), Matrix.Rotation(-sd * 0.6, 3, Vector((0, 1, 0))), 2, 0.04, j)
+def flower(i, form):   # petals, then stalk, then centre: three layers the page tints apart, so one sheet makes every colour
+    sc = common.new_scene(); pet, stk, mid = bmesh.new(), bmesh.new(), bmesh.new(); face = Matrix.Rotation(math.radians(-22), 3, Vector((1, 0, 0)))   # the face tips up a little, so petals catch light
+    if form in ('star', 'daisy'):
+        n, pr = (5, (1.0, 0.16, 0.78)) if form == 'star' else (11, (0.95, 0.12, 0.3)); hz = 7.7; stem(stk, hz - 0.3, 0.5)
+        for j in range(n):
+            a = j * 6.2832 / n + 0.3; vs = common.ball(pet, (0, 0, 0), pr, 2, 0.05, j + i * 7); spin = Matrix.Rotation(a, 3, Vector((0, 1, 0)))
+            for vt in vs: vt.co = face @ (spin @ (vt.co + Vector((1.3, 0, 0)))) + Vector((0, 0, hz))
+        placed(mid, (0, -0.22, hz + 0.08), (0.62, 0.36, 0.62), face, 2, 0.04, 3)
+    elif form == 'cup':
+        hz = 8.3; stem(stk, hz - 1.0, -0.5)
+        for j in range(5):
+            a = j * 6.2832 / 5 + 0.2; vs = common.ball(pet, (0, 0, 0), (0.78, 0.2, 1.5), 2, 0.05, j); lean = Matrix.Rotation(0.3, 3, Vector((0, 1, 0))); spin = Matrix.Rotation(a, 3, Vector((0, 0, 1)))
+            for vt in vs: vt.co = spin @ (lean @ vt.co + Vector((0.62, 0, 0))) + Vector((0, 0, hz))
+        placed(mid, (0, 0, hz + 1.05), (0.4, 0.4, 0.5), Matrix.Identity(3), 2, 0.04, 3)
+    else:   # a lavender spike: whorls of buds up the top of a bare stalk
+        stem(stk, 6.0, 0.3, leaves=0, r=0.13)
+        for j in range(11): z = 5.2 + j * 0.44; r = 0.62 * (1 - j / 16); placed(pet, ((0.2 if j % 2 else -0.2), (-0.15 if j % 3 else 0.15), z), (r, r, 0.42), Matrix.Identity(3), 2, 0.1, j)
+        placed(mid, (0, 0, 10.0), (0.2, 0.2, 0.25), Matrix.Identity(3), 1, 0, 0)
+    body = common.mesh_obj(sc, 'petals', pet); trunk = common.mesh_obj(sc, 'stalk', stk); marks = common.mesh_obj(sc, 'centre', mid)
+    common.fit([body, trunk, marks], height=10.0, width=6.2); render(i, sc, 432, 648, dict(body=body, trunk=trunk, marks=marks))
+def boxm(bm, lo, hi):   # a plain box between two corners
+    res = bmesh.ops.create_cube(bm, size=1.0)
+    for vt in res['verts']: vt.co = Vector(((vt.co.x + 0.5) * (hi[0] - lo[0]) + lo[0], (vt.co.y + 0.5) * (hi[1] - lo[1]) + lo[1], (vt.co.z + 0.5) * (hi[2] - lo[2]) + lo[2]))
+    return res['verts']
+def turn(obs, deg):   # stand a prop at an angle, so two sides show
+    m = Matrix.Rotation(math.radians(deg), 3, Vector((0, 0, 1)))
+    for o in obs:
+        for vt in o.data.vertices: vt.co = m @ vt.co
+def skep(i):   # a straw beehive: coiled rings narrowing to a knob, every other ring darker, a dark door at the foot
+    sc = common.new_scene(); a, b, d = bmesh.new(), bmesh.new(), bmesh.new()
+    for j in range(6): r = 4.3 * (1 - (j / 6) ** 1.6 * 0.72); common.ball(b if j % 2 else a, (0, 0, 0.85 + j * 1.3), (r, r, 0.86), 3, 0.03, j, floor=(j == 0))
+    common.ball(a, (0, 0, 8.4), (0.8, 0.8, 0.75), 2, 0.05, 9); common.ball(d, (0, -4.25, 0.75), (0.8, 0.35, 0.62), 2, 0.02, 4)
+    body = common.mesh_obj(sc, 'straw', a); trunk = common.mesh_obj(sc, 'bands', b); marks = common.mesh_obj(sc, 'door', d)
+    common.fit([body, trunk, marks], height=9.4, width=9.4); render(i, sc, 432, 432, dict(body=body, trunk=trunk, marks=marks))
+def cabin(i):   # a small house stood at an angle: walls and chimney, a gabled roof, two windows
+    sc = common.new_scene(); wl, rf, wn = bmesh.new(), bmesh.new(), bmesh.new(); boxm(wl, (-3.6, -2.6, 0), (3.6, 2.6, 4.4)); boxm(wl, (1.6, 0.2, 5.0), (2.5, 1.1, 8.6))
+    vs = [rf.verts.new(p) for p in [(-4.3, -3.3, 4.2), (4.3, -3.3, 4.2), (4.3, 3.3, 4.2), (-4.3, 3.3, 4.2), (-4.3, 0, 7.9), (4.3, 0, 7.9)]]
+    for f in [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5), (0, 3, 2, 1)]: rf.faces.new([vs[j] for j in f])
+    bmesh.ops.recalc_face_normals(rf, faces=rf.faces)
+    boxm(wn, (-2.5, -2.68, 1.5), (-0.9, -2.5, 3.2)); boxm(wn, (0.9, -2.68, 1.5), (2.5, -2.5, 3.2)); boxm(wn, (3.5, -0.8, 1.5), (3.68, 0.8, 3.2))
+    body = common.mesh_obj(sc, 'walls', wl, smooth=False); trunk = common.mesh_obj(sc, 'roof', rf, smooth=False); marks = common.mesh_obj(sc, 'windows', wn, smooth=False)
+    turn([body, trunk, marks], 24); common.fit([body, trunk, marks], height=9.6, width=9.8); render(i, sc, 432, 432, dict(body=body, trunk=trunk, marks=marks))
+def block(i, seed):   # a squared block of bedded stone with a paler top course, and a layer the page shows as snow
+    sc = common.new_scene(); rnd = random.Random(seed); a, b, d = bmesh.new(), bmesh.new(), bmesh.new(); wd, hg = rnd.uniform(3.4, 4.2), rnd.uniform(6.0, 7.6)
+    for bm, lo, hi, ro in [(a, 0, hg * 0.8, 0.22), (b, hg * 0.8, hg, 0.16), (d, hg - 0.05, hg + 0.55, 0.3)]:
+        vs = boxm(bm, (-wd, -2.6, lo), (wd, 2.6, hi)); bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=3, use_grid_fill=True)
+        for vt in bm.verts: n = common._noise.noise_vector(vt.co * 0.5 + Vector((seed, 0, 0))); vt.co += Vector((n.x, n.y, n.z * 0.4)) * ro
+    body = common.mesh_obj(sc, 'block', a, smooth=False); trunk = common.mesh_obj(sc, 'course', b, smooth=False); marks = common.mesh_obj(sc, 'snow', d)
+    turn([body, trunk, marks], 9); common.fit([body, trunk, marks], height=9.4, width=9.6); render(i, sc, 432, 432, dict(body=body, trunk=trunk, marks=marks))
+if kind == 'flower': flower(0, 'star'); flower(1, 'daisy'); flower(2, 'cup'); flower(3, 'spike')
+if kind == 'props': skep(0); cabin(1); block(2, 3); block(3, 11)
 if kind == 'hoodoo': hoodoo(0, 3); hoodoo(1, 17)
 if kind == 'wall': wall(0, 6)
 if kind == 'birch': birch(0, 3, False); birch(1, 11, False); birch(2, 7, True)
