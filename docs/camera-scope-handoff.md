@@ -60,7 +60,7 @@ node src/games/shared/breath/cameraStress.mjs
 1. **Live view misses shallow breaths.** In `liveBreath.js` the threshold follows recent breath size, and only a detected breath can lower it. After large breaths it stays too high. Let it come down when regular smaller movement continues, without counting noise in holds. Pass mark: at least 22 of 24 shallow, still 8 of 8 paced, none in holds or the empty chair, stress test unchanged.
 2. **A better reference on the desktop.** Add the Polar H10 (about 200 samples/s, a real connection) beside the tag. `useH10Stream.js` and `/belt-scope` already read it. The H10 also measures chest movement, so it is a comparison and not airflow. Its packets are stamped on arrival with `Date.now()`; put them on the camera's `performance.now()` clock and measure the delay.
 3. **Warn before the test when the reference is weak**, and do not show a pass or fail against it when it is.
-4. **Record raw video for tuning, on this computer only.** Norm approved this on 2026-12-27, for local tuning only. See "Raw video" below.
+4. **Record raw video for tuning.** Norm approved this on 2026-12-27, for tuning on his desktop only. See "Raw video" below.
 5. **More recordings**: other clothes, light, distance, and people other than Norm. Set some aside before tuning, and report results only on those.
 6. **Back to Android.** Budget: under 20 ms a frame on the Pixel 6 (desktop was about 9 ms). Recheck orientation, wake lock, back gesture, and tag reception.
 
@@ -68,18 +68,18 @@ node src/games/shared/breath/cameraStress.mjs
 
 Why: saved files hold tile movement, so the tile tracker cannot be tuned from them. Video lets it be re-run on the same breaths after every change.
 
-Limits set by Norm: no video in the cloud, for privacy and for space.
+Limits: Norm's own video only, kept in one folder he chose, never handled by the website.
 
 - **Local build only.** Put the option behind `import.meta.env.DEV`, so it is not in the build that goes to dev.radlab.zone or radlab.zone. Check that it is missing from `dist/`.
 - **Off by default**, with a visible "Recording video" sign while it runs. No sound.
-- **Never uploaded.** No Supabase, no Vercel, no fetch of any kind.
-- **Save to a plain local folder outside the repository**, for example `C:\camera-scope-video`. Not the `I:` drive: that is Google Drive, so it uploads and the lab can see it. Avoid OneDrive folders too, and check whether Desktop and Documents are synced.
+- **Save to `I:\Shared drives\Behavioral Interoception\Dec2026\`**, with the movement files. Norm chose this on 2026-12-27. It is a Google shared drive, so files there upload to Google Drive and members of that drive can open them. Save videos nowhere else.
+- **No other upload.** The page itself sends nothing: no Supabase, no Vercel, no fetch of any kind.
 - **Never commit a video**, and never add one to a report or a shared page. Do not send frames to an outside service.
 - **Norm only for now.** Recording anyone else needs their consent and may need ethics approval. Ask Norm first.
 
 How:
 
-- Write to disk as it records, not into memory.
+- Write to disk as it records, not into memory. `I:` is a synced drive, so check that a long write there keeps up; if not, record to a local temporary file, move it to `I:` when the test ends, and delete the temporary file.
 - Save each frame's capture time beside the video. Video files do not keep the camera's own times reliably, and breath timing depends on them.
 - Compression smears the small movements being measured (shallow breaths were about 1.5 px). Use a high bitrate, then check it: the tracker's result from the video should match its result from the live camera. If it does not, save the 640 x 480 grey frames instead.
 - Expected size for a 9 minute test: about 0.3 GB at 5 Mbit/s, 1.4 GB at 20 Mbit/s, 2 GB for uncompressed grey frames at 12 frames/s. A 2 minute clip is enough for most tuning.
