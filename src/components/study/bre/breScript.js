@@ -15,16 +15,21 @@
 // 60 s segment is 60 s of strategy time however long the ratings between segments take.
 
 import { MARKERS as M } from '../../../lib/physioMarkers.js'
-import { BREATH_STEM } from './breItems.js'
+import { BREATH_STEMS } from './breItems.js'
+import { TRAINING_LIVE } from './breTraining.js'
 import { clipsFor } from './breClips.js'
 
 // On-screen text, verbatim from 06_Participant_Instructions_and_Scripts.md unless marked PLAN
 // (wording from the build plan §6b, not in the REB package: Maya to confirm).
 export const TEXT = {
-  screen3: 'For the next 3 minutes, please sit quietly with your eyes open and look at the cross in the centre of the screen. You do not need to do anything in particular. The screen will move on by itself.',
+  screen3: 'For the next 3 minutes, please sit quietly with your eyes open and look at the cross in the centre of the screen. You do not need to do anything in particular. After 3 minutes, the screen will move on by itself.',   // "After 3 minutes": Dec 27 (pilot notes: a tester expected something to move)
   screen4: 'Throughout the study you will be asked how you feel right now, using a scale from 1 (Not at all) to 7 (Extremely). Click the number that best describes how you feel at that moment. Try it now: How upset do you feel right now?',
   screen5: 'You will now hear a short recording describing a way of paying attention to your breathing. Please put on the headphones and listen carefully. You will use this approach during the breaks later in the session.',
-  screen6: 'Now practise this approach for 2 minutes. Keep your eyes open and look at the cross on the screen. A short reminder will play at the start.',
+  // Dec 27: says when the spoken reminders come, now that the practice prompts at 30, 60 and 90 s are on (a
+  // pilot tester found even the announced first reminder startling). Follows TRAINING_LIVE.prompts.
+  screen6: TRAINING_LIVE.prompts
+    ? 'Now practise this approach for 2 minutes. Keep your eyes open and look at the cross on the screen. Short spoken reminders will play at the start and every 30 seconds.'
+    : 'Now practise this approach for 2 minutes. Keep your eyes open and look at the cross on the screen. A short reminder will play at the start.',
   screen8: 'You will now watch some short film clips. After each clip there will be a break. During every break, please use the approach you just learned, keeping your eyes on the cross. You will be asked how you feel at several points. Some clips are neutral, and some are sad or anger-provoking. If at any point you want to pause or stop, tell the research assistant.',
   screen10: 'Please use your breathing approach for the next 3 minutes. You will be asked how you feel once a minute.',
   screen12: 'Thank you. You have finished the tasks. Please let the research assistant know you are done.',
@@ -101,7 +106,7 @@ function block(where, b) {
   ops.push(rating(`strat_${where}`, STRATEGY, where, ctx))
   ops.push(rating(`emo_${where}`, EMOTIONS, where, ctx))
   ops.push(rating(`appr_${where}`, APPRAISAL, where, ctx))
-  ops.push(rating(`breath_${where}`, BREATH, where, { ...ctx, stem: BREATH_STEM }))
+  ops.push(rating(`breath_${where}`, BREATH, where, { ...ctx, stem: BREATH_STEMS.recovery }))
   return ops
 }
 
@@ -119,13 +124,13 @@ export function mainScript({ version, condition, sequence }, plan) {
     { kind: 'segment', id: 'guided_practice', ms: DUR.practice, cue: true, markerOn: M.practice_on, markerOff: M.practice_off, block: 'training' },
     { kind: 'check', id: 'strategy_check', condition, audio: `bre_train_${condition}`, block: 'training' },
     rating('strat_practice', STRATEGY, 'practice', { intro: TEXT.practiceIntro, practice: true, block: 'training' }),
-    rating('breath_practice', BREATH, 'practice', { stem: BREATH_STEM, practice: true, block: 'training' }),
+    rating('breath_practice', BREATH, 'practice', { stem: BREATH_STEMS.practice, practice: true, block: 'training' }),
     { kind: 'text', id: 'questions', text: TEXT.questions },
     { kind: 'text', id: 'screen8', text: TEXT.screen8 },
     ...clipWithBreak('n1', c.n1, 'neutral'),
     ...clipWithBreak('n2', c.n2, 'neutral'),
     rating('emo_neutral', EMOTIONS, 'neutral', { block: 'neutral', emotion: 'neutral', clipIds: [c.n1, c.n2] }),
-    rating('breath_neutral', BREATH, 'neutral', { block: 'neutral', emotion: 'neutral', clipIds: [c.n1, c.n2], stem: BREATH_STEM }),
+    rating('breath_neutral', BREATH, 'neutral', { block: 'neutral', emotion: 'neutral', clipIds: [c.n1, c.n2], stem: BREATH_STEMS.neutral }),
     ...block('b1', c.b1),
     ...clipWithBreak('w', c.w, 'neutral'),
     ...block('b2', c.b2),

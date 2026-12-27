@@ -40,8 +40,17 @@ export const APPRAISAL = [
   { id: 'appr_return',     text: 'During the recovery period, how often did your thoughts return to the clips?', low: 'Never', high: 'Constantly' },
 ]
 
-/** After the neutral clips and after each recovery period. Each item begins "During the breaks...". */
-export const BREATH_STEM = 'During the breaks...'
+/**
+ * The heading above the breath items, after the practice, the two neutral clips and each recovery period.
+ * Dec 27 (pilot notes, Norm): one "During the breaks..." for all three left a tester unsure whether it meant
+ * every break so far or only the last ones, so each now names the stretch it asks about. Display only: the
+ * export labels come from `where`.
+ */
+export const BREATH_STEMS = Object.freeze({
+  practice: 'During the practice...',
+  neutral:  'During the two breaks after the first clips...',
+  recovery: 'During the 3 minutes after these clips...',
+})
 export const BREATH = [
   { id: 'breath_aware',    text: 'How aware were you of your breathing?', ...ANCHORS.notAtAll_extremely },
   { id: 'breath_explore',  text: 'How much did you explore different sensations of your breathing?', ...ANCHORS.notAtAll_extremely },
