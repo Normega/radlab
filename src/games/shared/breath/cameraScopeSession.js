@@ -22,7 +22,7 @@ export const STEPS = [
   { id: 'posture', kind: 'posture', seconds: 70, title: 'Breathe normally and change position when asked', say: 'Breathe normally. I will ask you to change position.',
     cues: [[15, 'Lean back'], [35, 'Sit forward'], [55, 'Sit up as before']] },
   { id: 'empty', kind: 'empty', seconds: 40, ready: 25, title: 'Empty chair', say: 'Leave the chair empty and step out of view.',
-    note: 'Drape a shirt over the chair if you can. Come back when you hear the finish tone.' },
+    note: 'Drape a shirt over the chair if you can. It takes about a minute. A chime then repeats until you come back and touch the screen.' },
 ]
 
 // Absolute times for one step that starts at t0 (ms).

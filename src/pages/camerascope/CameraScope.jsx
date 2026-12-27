@@ -18,6 +18,7 @@ import Card from '../../components/ui/Card'
 import Chip from '../../components/ui/Chip'
 import Field from '../../components/ui/Field'
 import GuidedRun from './GuidedRun'
+import { callBack } from './sounds.js'
 import Results from './Results'
 import BreathMap from './BreathMap'
 import LiveView from './LiveView'
@@ -53,6 +54,7 @@ export default function CameraScope() {
   const [simOn, setSimOn] = useState(false)
   const [live, setLive] = useState({ cam: null, tag: null, camT: 0, tagT: 0, now: 0 })
   const [audio, setAudio] = useState(null)
+  const [calling, setCalling] = useState(false)      // chiming for someone who left the chair
   const [result, setResult] = useState(null)
   const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -215,6 +217,15 @@ export default function CameraScope() {
     return () => window.removeEventListener('beforeunload', h)
   }, [unsaved])
 
+  // Call them back from the empty-chair step until the screen or a key is touched.
+  useEffect(() => {
+    if (!calling) return
+    const quiet = callBack(audio, voice), stop = () => setCalling(false)
+    window.addEventListener('pointerdown', stop, true)
+    window.addEventListener('keydown', stop, true)
+    return () => { quiet(); window.removeEventListener('pointerdown', stop, true); window.removeEventListener('keydown', stop, true) }
+  }, [calling, audio, voice])
+
   // ── The guided run ────────────────────────────────────────────────────────
   const begin = () => {
     if (!seesBreath && !window.confirm('The camera has not found your breathing yet. Check that your shoulders are in the outline. Start anyway?')) return
@@ -241,7 +252,7 @@ export default function CameraScope() {
     rec.current?.events.push({ t, kind, ...fields })
     if (kind === 'cue') simRef.current?.setPosture({ 'Lean back': 1, 'Sit forward': -0.8 }[fields.text] ?? 0)
   }
-  const onDone = (completed) => {
+  const onDone = (completed, ranOut) => {
     const r = rec.current
     rec.current = null
     leaveScreen()
@@ -273,6 +284,7 @@ export default function CameraScope() {
     cam.stop(); setSimOn(false)                          // the camera light goes off with the test
     setResult({ score, problem, file })
     setPhase('results')
+    if (ranOut) setCalling(true)
     window.scrollTo(0, 0)
   }
 
@@ -411,6 +423,9 @@ export default function CameraScope() {
           </Card>
         )}
 
+        {calling && (
+          <Card><p style={S.come} role="status">Finished. You can come back. Tap anywhere to stop the sound.</p></Card>
+        )}
         {phase === 'results' && (
           <Results {...result} saved={saved} onSave={save} onShare={share} canShare={canShare}
             onAgain={() => {
@@ -488,6 +503,7 @@ function LiveTrace({ read, color, min, label }) {
 }
 
 const S = {
+  come: { margin: 0, fontSize: 20, lineHeight: 1.4, fontWeight: 600, color: 'var(--tx)' },
   stack: { display: 'flex', flexDirection: 'column', gap: 16 },
   col: { display: 'flex', flexDirection: 'column', gap: 16 },
   row: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },

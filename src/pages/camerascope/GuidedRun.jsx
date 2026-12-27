@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Button from '../../components/ui/Button'
 import Chip from '../../components/ui/Chip'
 import { STEPS, GET_READY_S, blockFor } from '../../games/shared/breath/cameraScopeSession.js'
+import { tone, speak } from './sounds.js'
 
 // The timed part of Camera Scope: one step after another, with spoken prompts
 // and tones so nobody has to watch the screen. Live traces are not shown here,
@@ -10,7 +11,8 @@ import { STEPS, GET_READY_S, blockFor } from '../../games/shared/breath/cameraSc
 //   onBlock(block)            a finished step
 //   onStep(block | null)      the step that is running now (null while getting ready)
 //   onEvent(kind, fields, t)  prompts, on the performance.now() clock
-//   onDone(completed)         after the last step, or after Finish early
+//   onDone(completed, ranOut) after the last step, or after Finish early; ranOut = nobody
+//                             touched the screen, so they may be out of the room
 
 const MIN_KEEP_S = 20           // a step stopped sooner than this is dropped
 
@@ -36,7 +38,7 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
     speak(voice, index === 0 ? `First. ${s.say}` : s.say)
     cb.current.onStep(null)
 
-    const end = (t, last) => {
+    const end = (t, last, ranOut = false) => {
       if (over) return
       over = true
       clearInterval(id)
@@ -44,9 +46,7 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
       if (begun && seconds >= MIN_KEEP_S) cb.current.onBlock(t >= t1 ? block : blockFor(s, t0, t))
       cb.current.onEvent('step_end', { step: s.id }, t)
       if (last || index === STEPS.length - 1) {
-        for (let i = 0; i < 4; i++) setTimeout(() => tone(audio, 784, 0.5, 0.6), i * 900)     // heard from outside the room
-        setTimeout(() => speak(voice, 'Finished. You can come back.'), 3800)
-        cb.current.onDone(!last)
+        cb.current.onDone(!last, ranOut)
       } else setIndex(index + 1)
     }
     const tick = () => {
@@ -64,7 +64,7 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
         tone(audio, p.kind === 'release' ? 523 : 392); speak(voice, p.text)
         cb.current.onEvent(p.kind, { step: s.id, text: p.text }, p.t)
       }
-      if (now >= t1) { end(t1, false); return }
+      if (now >= t1) { end(t1, false, true); return }
       const v = { stage: begun ? 'go' : 'ready', left: Math.ceil(((begun ? t1 : t0) - now) / 1000), prompt: text, size: 0, phase: null }
       if (block.pacer && begun) {
         const i = Math.min(block.pacer.v.length - 1, Math.floor((now - t0) / 100))
@@ -117,32 +117,6 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
 }
 
 const clock = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`
-
-function tone(ctx, freq, gainTo = 0.25, seconds = 0.25) {
-  if (!ctx) return
-  try {
-    if (ctx.state !== 'running') ctx.resume?.()              // a call or a notification can suspend it
-    const osc = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime
-    osc.frequency.value = freq
-    gain.gain.setValueAtTime(0.0001, t)
-    gain.gain.exponentialRampToValueAtTime(gainTo, t + 0.02)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds)
-    osc.connect(gain); gain.connect(ctx.destination)
-    osc.start(); osc.stop(t + seconds + 0.01)
-  } catch { /* no sound is fine */ }
-}
-
-let speakId = 0
-function speak(on, text) {
-  if (!on || typeof window === 'undefined' || !window.speechSynthesis) return
-  try {
-    const synth = window.speechSynthesis, u = new SpeechSynthesisUtterance(text)
-    u.lang = navigator.language?.startsWith('en') ? navigator.language : 'en-US'      // Android can stay silent without one
-    clearTimeout(speakId)
-    // Chrome can drop a prompt that is queued in the same moment as a cancel.
-    if (synth.speaking || synth.pending) { synth.cancel(); speakId = setTimeout(() => synth.speak(u), 120) } else synth.speak(u)
-  } catch { /* the words are on screen too */ }
-}
 
 const SANS = '"DM Sans", system-ui, sans-serif', SERIF = '"DM Serif Display", Georgia, serif'
 const S = {
