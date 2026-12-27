@@ -13,8 +13,8 @@ import { Link, Outlet } from 'react-router-dom'
 // Unlike TalksRoute it shows a short panel instead of redirecting: login does not return people
 // to the page they asked for, so a bare redirect would strand a guest on the dashboard.
 const GUESTS = new Set([
-  '0b288dbb-3426-4995-8db8-190364783d17',   // Nansi Hassoun (UofT account)
-  'a110fc78-560c-451f-a35c-393a6b365f78',   // Nansi Hassoun (personal account)
+  '0b288dbb-3426-4995-8db8-190364783d17',   // student collaborator (UofT account)
+  'a110fc78-560c-451f-a35c-393a6b365f78',   // student collaborator (personal account)
 ])
 
 export default function BreathEvidenceRoute({ session, role, superAdmin }) {

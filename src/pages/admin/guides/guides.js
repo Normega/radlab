@@ -18,7 +18,7 @@ export const GUIDES = [
     slug: 'breath-attention',
     title: 'Breath Attention and Emotional Recovery: running a session',
     summary: 'Enrolling in the lab (SONA ID or test participant), unlocking the sensor hold, choosing the rig and the pulse count test, the RA panel during the films, and what to do when someone stops or withdraws.',
-    updated: '2026-12-21',
+    updated: '2026-12-27',
     load: () => import('./content/breath-attention.md?raw').then(m => m.default),
   },
 ]
