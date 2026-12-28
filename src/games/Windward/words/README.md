@@ -492,7 +492,8 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `recap.ownQuick` | body | sign | median | a typical breath took 2.6 seconds. three seconds a breath earns this kite. |
 | `recap.ownFew` | body | sign | n | 3 kites were finished. four finished kites earn this one. |
 | `recap.typical` | body | sign · kw | rest, in, pause, out | your typical kite: in 4.1 · pause 0.6 · out 4.4 · rest 0.8 s. |
-| `recap.noStamp` | label | sign |  | nothing is earned or counted in this round. |
+| `recap.noStamp` | label | sign |  | there is no stamp to earn in this one. |
+| `recap.saved` | label | sign |  | your kites are still saved. |
 | `recap.stamp` | chip | sign | row, n | long tail · earned at kite 5 |
 | `recap.count` | chip | sign | row, count | even kite · 4 rounds |
 | `recap.rank` | chip | sign · d8 | row, rank | tall top: adept |
@@ -521,9 +522,9 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | `s1.guided.1` | caption | km |  | hear that? bells, down from the fence line. |
 | `s1.guided.1quiet` | caption | km |  | see that figure up at the fence? there are bells on that line. |
 | `s1.guided.2` | caption | km |  | the pencil outline is a plan. the bead walks its four sides. |
-| `s1.guided.3` | caption | km |  | lay your kite over it. this round earns nothing. |
+| `s1.guided.3` | caption | km |  | lay your kite over it. this round is for practice. |
 | `s1.guided.title` | title | sign |  | one round with a plan |
-| `s1.guided.card` | body | sign |  | six even kites with the bead. nothing is earned or counted here. |
+| `s1.guided.card` | body | sign |  | six even kites with the bead, for practice. there is no stamp to earn. |
 | `s1.last.1` | caption | km |  | i've put the plan away. one more kite, any shape you like. |
 | `s1.last.title` | title | sign |  | one kite on your own |
 | `s1.close.1` | caption | km | kites | 25 kites went up from this yard today. |
@@ -817,7 +818,7 @@ In playing order. `data` lists what `say` needs; `seed (n)` means n variants. Th
 | id | place | by | data | text |
 |---|---|---|---|---|
 | `flight.title` | title | sign · d8 | which | your lively kite |
-| `flight.what` | body | sign |  | six kites with the bead. stitches show, and nothing is earned or counted. |
+| `flight.what` | body | sign |  | six kites with the bead. stitches show, and there is no stamp to earn. |
 | `flight.mark` | label | sign |  | mark the line if you like, or just begin. |
 | `flight.one` | button | ui |  | one round |
 | `flight.two` | button | ui |  | two rounds |
