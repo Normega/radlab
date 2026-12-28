@@ -140,7 +140,7 @@ export default [
 
   // --- a calm or lively flight
   ['flight.title', 'title', 'sign', (d) => `your ${d.which} kite`, { src: 'd8', eg: { which: 'lively' } }],
-  ['flight.what', 'body', 'sign', 'six kites with the bead. stitches show, and nothing is earned or counted.'],
+  ['flight.what', 'body', 'sign', 'six kites with the bead. stitches show, and there is no stamp to earn.'],
   ['flight.mark', 'label', 'sign', 'mark the line if you like, or just begin.'],
   ['flight.one', 'button', 'ui', 'one round'],
   ['flight.two', 'button', 'ui', 'two rounds'],

@@ -6,7 +6,7 @@ import { createFlow } from '../../controls/flow.js'
 import { derive, fact, factsFromAir, loadFor, nextStep, roundFor, flightFor, recapView } from '../../career/index.js'
 import { reach } from '../shell/dev/states.js'
 import { createPilot } from '../shell/dev/pilot.js'
-import { has } from '../../words/index.js'
+import { say, has } from '../../words/index.js'
 import { createSession, canShrink } from './session.js'
 import { cardFor } from '../places/parts/card.js'
 import { lastBreath } from '../shell/breath.js'
@@ -84,6 +84,19 @@ for (const [id, kind] of Object.entries(KINDS)) {
     })
   }
 }
+
+test('the practice round uses one of the six, never says it does not, and says kites are saved only when they are', () => {
+  const book = table('guided')
+  const before = book.look().day.sixLeft
+  const step = nextStep(book.look())
+  assert.deepEqual(cardFor(book.look(), step).lines[0], ['s1.guided.card'])
+  assert.doesNotMatch(say('s1.guided.card') + say('recap.noStamp'), /count/)
+  fly(book, step)
+  assert.equal(book.look().day.sixLeft, before - 1)
+  const view = recapView(book.look(), 'r1')
+  assert.deepEqual(recapOf(view, step, { saved: true }).small, [['recap.noStamp'], ['recap.saved']])
+  assert.deepEqual(recapOf(view, step).small, [['recap.noStamp']])
+})
 
 test('every step has a card, a break line and a stamp line with words', () => {
   for (const id of ['first', 'even', 'slow', 'guided', 'lastKite', 'level1', 'level2', 'changing', 'nine', 'cell', 'quicker', 'level3', 'heart', 'lastFlight', 'wind', 'heartDay', 'level4', 'level5', 'frames']) {
