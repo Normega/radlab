@@ -120,6 +120,12 @@
     width:min(736px,calc(100% - 32px));box-sizing:border-box;background:var(--paper);border-radius:12px;padding:16px;
     box-shadow:0 6px 24px rgba(20,10,30,0.2);font-family:Georgia,serif;color:var(--ink);}
   #sense.bare{background:transparent;box-shadow:none;}
+  #tune{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:12;width:min(560px,calc(100% - 32px));box-sizing:border-box;
+    background:var(--paper);border-radius:12px;padding:16px;box-shadow:0 6px 24px rgba(20,10,30,0.2);font-family:Georgia,serif;color:var(--ink);}
+  #tuneQ{margin:0 0 12px;font-size:16px;line-height:1.4;}
+  @media (max-width:760px){ #tune{bottom:calc(80px + env(safe-area-inset-bottom,0px));} } /* clear of the walk on button */
+  #tuneOpts{margin-bottom:8px;}
+  #tuneOpts .btn{flex:1;min-width:96px;}
   #senseTiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:16px;}
   .tile{appearance:none;-webkit-appearance:none;padding:0;border:2px solid transparent;border-radius:12px;background:none;cursor:pointer;
     aspect-ratio:1;overflow:hidden;display:block;min-width:0;box-shadow:0 2px 8px rgba(20,10,30,0.16);}
@@ -172,6 +178,7 @@
 <button id="onward" type="button" hidden>continue</button>
 <button id="rest" type="button" hidden>rest here</button>
 <button class="quiet" id="clrLeave" type="button" hidden>walk on</button>
+<div id="tune" hidden role="group" aria-labelledby="tuneQ"><p id="tuneQ"></p><div class="srow" id="tuneOpts"></div><div class="srow"><span class="sp"></span><button class="quiet" id="tuneSkip" type="button">just listen</button></div></div>
 <div id="fade"></div>
 
 <div class="panel" id="intro">
@@ -2196,7 +2203,7 @@ const crng = seg => mulberry32(SEED ^ hashStr('clearing:' + seg));
 const inClrDisc = (x, z, m = 0) => { const c = S.clearing; return !!c && c.seg === S.i && Math.hypot(x - c.cx, z - c.cz) < c.r + m; };
 const insideClr = () => { const c = S.clearing; return !!c && c.seg === S.i && Math.hypot(S.s - c.at, c.off) < c.r; };
 const clrEvent = (c, ev) => { if (c.events.length < 60) c.events.push(ev); };
-function clrNote(text){ const n = document.getElementById('walknote'); n.textContent = text; n.classList.add('on'); setTimeout(() => n.classList.remove('on'), 6000); }
+function clrNote(text, ms = 6000){ const n = document.getElementById('walknote'); n.textContent = text; n.classList.add('on'); clearTimeout(clrNote.h); clrNote.h = setTimeout(() => n.classList.remove('on'), ms); }
 function bedsVol(k, dur){ for (const key in AU.live){ const s = AU.live[key]; if (s) srcVol(s, s.spec.vol * k, dur); } }
 // one clip phrase played once from a world point, optionally with echoes:
 // each a delayed, darker, quieter copy off a wall. clrTick keeps the pans
@@ -2400,20 +2407,75 @@ function clrPointer(c2, c, R){ // where the walker is resting: a small dot, larg
   c2.strokeStyle = 'rgba(255,255,255,0.22)'; c2.lineWidth = 1; c2.beginPath(); c2.arc(p.x, p.y, R * (0.18 + 0.82 * ease(clamp(p.still || 0))), 0, 6.2832); c2.stroke();
   circ(c2, p.x, p.y, still ? 9 : 6, [255, 255, 255], 0.55);
 }
-const BAND = [ // Tune's Reverie, retuned to the walk's own D pentatonic
-  ['low drum', 'drum', 0.5, 1800, [[1, 0, 0, 1, 0, 1, 0, 0], [1, 0, 0, 0, 1, 0, 0, 1]]],
-  ['bass', 'bass', 0.5, 1400, [[73.42, 0, 0, 73.42, 0, 0, 110, 0], [73.42, 0, 0, 0, 98, 0, 110, 0]]],
-  ['drone', 'drone', 0.44, 900, null],
-  ['kalimba', 'pluck', 0.5, 9000, [[293.66, 0, 369.99, 0, 440, 0, 329.63, 0], [440, 0, 0, 369.99, 0, 293.66, 0, 493.88]]],
-  ['bells', 'bell', 0.46, 12000, [[0, 0, 0, 1174.66, 0, 0, 880, 0], [0, 880, 0, 0, 0, 739.99, 0, 0]]],
+// ── the sound garden (Norm, 2026-12-27). The band clearing now plays a composed song. On the way in the
+// walker is asked to notice whether they feel awake or sleepy; at the clearing they say so (that sets the
+// tempo), then how much energy they have and whether they feel more excited or more reflective (those two
+// choose the song). Tune's mechanic is unchanged: rest near a voice and it comes clear while the rest soften.
+// A song: voices with a part per section, written as bars of steps (see scripts/sensecraft-songs/SPEC.md).
+const SONGS = [
+  {"id":"low-reflective","title":"What stays","mood":"sad","energy":"low","tone":"reflective","key":"E minor","bpm":[53,60,67],"spb":2,"bar":8,"form":["A","A","B","A"],"voices":[{"name":"cello","kind":"bow","gain":0.5,"parts":{"A":"E2:4 . . . B2:2 . E3:2 . | C3:4 . . . G2:2 . E2:2 . | B2:4 . . . D3:2 . B2:2 . | A2:4 . . . E3:2 . C3:2 .","B":"G2:4 . . . D3:2 . B2:2 . | F#2:4 . . . A2:2 . D3:2 . | E2:3 . . G2 C3:4 . . . | B2:4 . . . F#2:2 . B2:2 ."}},{"name":"viola","kind":"bow","gain":0.38,"parts":{"A":". . G3:4 . . . B3:2 . | C4:2 . B3 C4 D4:2 . B3:2 . | . D4:3 . . B3:2 . G3:2 . | C4:2 . B3 A3 G3:2 . A3:2 .","B":"B3:4 . . . D4 B3 G3:2 . | A3:4 . . . F#3 A3 C4:2 . | B3:4 . . . G3 C4 E4:2 . | E4:2 . D4:2 . B3 D4 B3:2 ."}},{"name":"violin","kind":"bow","gain":0.5,"parts":{"A":"B4:3 . . A4 G4:2 . E4:2 . | G4:5 . . . . . E4 G4 | A4 B4:3 . . G4:2 . D4:2 . | E4:6 . . . . . . .","B":"D4:2 . G4:2 . B4:4 . . . | A4:3 . . F#4 A4:4 . . . | B4:2 . G4 B4 C5:4 . . . | B4:3 . . A4 F#4:4 . . ."}},{"name":"felt piano","kind":"piano","gain":0.4,"parts":{"A":". E3 B3 E4:2 . . D4 B3 | . G3 E4:2 . C4 . G3 . | . G3 B3 D4:2 . . G4 D4 | . E3 A3 C4 . G4 E4 C4","B":"G3+B3 . . D4 . . G4 . | F#3+A3 . . D4 . . F#4 . | E3+B3 . . G3 C4+E4 . . G4 | B3+F#4 . . D4 . F#3 . ."}},{"name":"far bell","kind":"bell","gain":0.28,"parts":{"A":"B5 . . . . . . . | . . . . E6 . . . | D6 . . . . . . . | . . . . B5 . G5 .","B":". . . . D6 . . . | . . . . . . A5 . | G5 . . . . . E6 . | . . . . F#5 . . ."}}]},
+  {"id":"low-excited","title":"Slow morning lilt","mood":"calm","energy":"low","tone":"excited","key":"A major","bpm":[58,66,74],"spb":3,"bar":6,"form":["A","A","B","A"],"voices":[{"name":"double bass","kind":"bass","gain":0.5,"parts":{"A":"A1:3 . . E2:2 . . | D2:3 . . A1:2 . . | C#2:3 . . A2:2 . E2 | E2:3 . . B1:2 . E2 | F#2:3 . . C#2:2 . . | D2:3 . . A1:2 . . | B1:3 . . E2:3 . . | A1:4 . . . E2:2 .","B":"D2:4 . . . A2:2 . | D2:4 . . . B2:2 . | C#2:3 . . G#2:2 . . | F#2:3 . . C#2:2 . . | B1:3 . . F#2:2 . B2 | C#2:3 . . A2:2 . . | D2:3 . . F#2:2 . . | E2:4 . . . B1:2 ."}},{"name":"harp","kind":"pluck","gain":0.4,"parts":{"A":". E4 A4 . C#5 A4 | . F#4 A4 . D4 F#4 | . A4 E4 . C#4 E4 | . G#4 B4 . E4 G#4 | . A4 F#4 . C#5 A4 | . F#4 A4 . D5 A4 | . F#4 B4 . G#4 E4 | . E4 A4 C#5 . .","B":"F#4 . A4 D5:2 . A4 | G#4 . B4 E5:2 . B4 | . E4 G#4 . B4 G#4 | . F#4 A4 C#5 A4 F#4 | . D4 F#4 . B4 F#4 | . E4 A4 . C#5 A4 | . A4 F#4 . D4 F#4 | . E4 A4 . G#4 B4"}},{"name":"marimba","kind":"marimba","gain":0.36,"parts":{"A":". . E3 A3 . C#4 | D4 . . A3 . F#3 | . . C#3 E3 . A3 | B3 . . G#3 E3 B3 | . . F#3 A3 . C#4 | D4 . . A3 . F#3 | B3 . D4 E4 . G#3 | A3 . . C#4 E4 .","B":". A3 . . F#3 D3 | . B3 . . G#3 E3 | E3 . . G#3 . B3 | A3 . . C#4 . . | . . D3 F#3 . B3 | C#4 . . A3 . E3 | . . D3 A3 . F#3 | B3 . . E3 G#3 B3"}},{"name":"flute","kind":"flute","gain":0.45,"parts":{"A":"C#5:3 . . E5:2 . F#5 | F#5:4 . . . E5 C#5 | E5:3 . . C#5:2 . B4 | B4:5 . . . . . | C#5:3 . . E5:2 . F#5 | A5:4 . . . F#5 E5 | D5:2 . F#5 E5:2 . B4 | A4:5 . . . . .","B":". . . . . . | . . . . . . | G#5:3 . . E5:2 . B4 | C#5:5 . . . . . | D5:2 . F#5 A5:2 . F#5 | B5:2 . A5 E5:2 . C#5 | F#5:4 . . . E5 D5 | E5:3 . . B4:2 . ."}},{"name":"warm pad","kind":"pad","gain":0.3,"parts":{"A":"A3+C#4+E4:6 . . . . . | A3+D4+F#4:6 . . . . . | A3+C#4+E4:6 . . . . . | G#3+B3+E4:6 . . . . . | A3+C#4+F#4:6 . . . . . | A3+D4+F#4:6 . . . . . | B3+D4+F#4:3 . . B3+E4+G#4:3 . . | A3+C#4+E4:6 . . . . .","B":"A3+D4+F#4:6 . . . . . | B3+E4+G#4:6 . . . . . | G#3+B3+E4:6 . . . . . | A3+C#4+F#4:6 . . . . . | B3+D4+F#4:6 . . . . . | A3+C#4+E4:6 . . . . . | A3+D4+F#4:6 . . . . . | A3+B3+E4:3 . . G#3+B3+E4:3 . ."}},{"name":"seed shaker","kind":"shaker","gain":0.25,"parts":{"A":"X . . x . x | x . . x . . | X . . x . x | x . . x x x | X . . x . x | x . . x . . | X . . x . x | x . . x . .","B":"x . . x . . | x . . x . x | x . . x . . | x . . x . x | X . . x . x | x . . x . x | X . . x . x | x . . x x x"}}]},
+  {"id":"mid-reflective","title":"Letters Kept","mood":"wistful","energy":"mid","tone":"reflective","key":"E dorian","bpm":[72,82,92],"spb":3,"bar":6,"form":["A","A","B","A"],"voices":[{"name":"cello","kind":"bow","gain":0.5,"parts":{"A":"E2:4 . . . G2:2 . | A2:4 . . . E2:2 . | G2:4 . . . B2:2 . | D3:3 . . A2:2 . F#2 | E2:3 . . B2:3 . . | A2:3 . . C#3:3 . . | B2:4 . . . F#2:2 . | E2:4 . . . B2:2 .","B":"G2:3 . . D3:3 . . | F#2:4 . . . A2:2 . | E2:3 . . B2:3 . . | B2:4 . . . F#2:2 . | G2:4 . . . B2:2 . | D3:3 . . A2:3 . . | A2:4 . . . C#3:2 . | B2:3 . . F#2:3 . ."}},{"name":"viola","kind":"bow","gain":0.38,"parts":{"A":"G4:6 . . . . . | E4:3 . . C#4:2 . E4 | D4:3 . . B3:2 . D4 | A3:3 . . F#4:3 . . | E4:3 . . G4:3 . . | C#4:2 . E4 A4:3 . . | F#4:3 . . D4:3 . . | B3:2 . A3 G3:3 . .","B":"B3:2 . D4 G4:3 . . | F#4:2 . E4 D4:2 . A3 | G3:2 . B3 E4:3 . . | D4:2 . C#4 B3:3 . . | D4:2 . G4 B4:3 . . | D4:3 . . A4:2 . F#4 | C#4:3 . . E4:3 . . | D4:3 . . F#4:3 . ."}},{"name":"flute","kind":"flute","gain":0.45,"parts":{"A":"B4:3 . . E5:2 . D5 | C#5:2 . B4 A4:3 . . | G4:2 . B4 D5:3 . . | F#5:2 . E5 D5:2 . A4 | B4:3 . . E5:2 . G5 | A5:3 . . G5 E5 C#5 | D5:2 . C#5 B4:2 . F#4 | G4:2 . F#4 E4:3 . .","B":". . . D5:2 . B4 | A4:4 . . . . . | . . . E5:2 . G5 | F#5:4 . . . . . | . . . G5:2 . B5 | A5:3 . . F#5:3 . . | E5:2 . C#5 E5:2 . A4 | D5:3 . . C#5:2 . A4"}},{"name":"harp","kind":"pluck","gain":0.38,"parts":{"A":"E3 B3 E4 . G4 . | A3 E4 A4 . C#4 . | G3 D4 G4 . B3 . | D3 A3 D4 . F#4 . | E3 B3 E4 . G4 B4 | A3 E4 A4 . . . | B3 F#4 B4 . D4 . | E3 B3 E4 . B3 .","B":"G3+D4 . . B3 D4 G4 | F#3+D4 . . A3 D4 F#4 | E3+B3 . . G3 B3 E4 | D3+B3 . . F#3 B3 D4 | G3+B3 . . D4 G4 B4 | D3+A3 . . F#3 A3 D4 | A3+E4 . . C#4 E4 A4 | B3+F#4 . . . B3 ."}},{"name":"bell","kind":"bell","gain":0.28,"parts":{"A":"B5 . . . . . | . . . E6 . . | D6 . . . . . | . . . F#6 . D6 | B5 . . . . . | . . . . . . | . . . F#6 . . | . . . B5 . E6","B":". . . . . . | . . . D6 . A5 | . . . . . . | . . . F#6 . B5 | . . . . . . | . . . . . . | . . . E6 . C#6 | F#6 . . . . ."}}]},
+  {"id":"mid-excited","title":"Open Gate Morning","mood":"happy","energy":"mid","tone":"excited","key":"F major","bpm":[88,99,111],"spb":2,"bar":8,"form":["A","B","A"],"voices":[{"name":"bass","kind":"bass","gain":0.5,"parts":{"A":"F2:3 . . C2 . F2:2 . E2 | D2:3 . . A2 . D2:2 . C2 | Bb1:3 . . F2 . D2:2 . . | C2:3 . . G2 . C2:2 . E2 | F2:3 . . C2 . F2:2 . G2 | A2:3 . . E2 . A2:2 . . | Bb2:3 . . Bb2 C3:3 . . C2 | F2:3 . . C2 . F2:3 . .","B":"Bb1:4 . . . F2:3 . . . | F2:4 . . . A2:3 . . . | G2:4 . . . D2:3 . . . | C2:4 . . . E2:2 . G2:2 . | Bb2:4 . . . F2:3 . . . | A2:4 . . . F2:3 . . . | Eb2:4 . . . G2:2 . Bb2:2 . | C3:3 . . G2 . C2:2 . E2"}},{"name":"hand drum","kind":"drum","gain":0.4,"parts":{"A":"X . . x . . x . | X . . x . x x . | X . . x . . x . | X . . x . x x x | X . . x . . x . | X . . x . x x . | X . . x X . . x | X . . x . x . .","B":"X . . . . x X . | X . . . . x x . | X . . . . x X . | X . . . x . x x | X . . . . x X . | X . . . . x x . | X . . . . x X . | X . . x . x x x"}},{"name":"shaker","kind":"shaker","gain":0.3,"parts":{"A":". x . X . x x X | . x . X . x . X | . x . X . x x X | . x . X . x . X | . x . X . x x X | . x . X . x . X | . x . X . x x X | . x . X . . . .","B":". . X . . . X . | . . X . . . X . | . . X . . . X . | . . X . . x X . | . x X . . x X . | . x X . . x X . | . x X . . x X . | . x X . x x X x"}},{"name":"marimba","kind":"marimba","gain":0.45,"parts":{"A":"C5 . A4 C5 . D5 . C5 | A4 . F4 . . . . . | D5 . Bb4 D5 . F5 . D5 | E5 . . C5 . G4 . . | A4 . C5 F5 . A5 . G5 | E5 . . C5 E5 . A4 . | Bb4 . D5 F5 E5 . C5 . | A4 . F4 . . . . .","B":". D4 F4 . . D4 Bb3 . | . C4 F4 . . C4 A3 . | . D4 G4 . . D4 Bb3 . | . E4 G4 . . E4 C4 . | . D4 F4 . . D4 Bb3 . | . C4 F4 . . C4 A3 . | . Eb4 G4 . . Eb4 Bb3 . | . E4 G4 . C5 E5 G5 ."}},{"name":"felt piano","kind":"piano","gain":0.4,"parts":{"A":". . . A3+C4+F4 . . A3+C4+F4 . | . . . F3+A3+D4 . A4 F4 D4 | . . . Bb3+D4+F4 . . Bb3+D4+F4 . | . . . G3+C4+E4 . . G3+Bb3+E4 . | . . . C4+F4+A4 . . C4+F4+A4 . | . . . C4+E4+A4 . . C4+E4 . | . . Bb3+D4+F4 . . . G3+C4+E4 . | . . . A3+C4+F4 . C4 D4 E4","B":"D5:3 . . F5:2 . D5:3 . . | C5:3 . . A4:3 . . . . | Bb4:3 . . D5:2 . G5:3 . . | E5:4 . . . . . C5 D5 | D5+F5:3 . . D5:2 . Bb5:3 . . | F5+A5:3 . . F5:2 . C5:3 . . | G5:3 . . Eb5:2 . Bb4:3 . . | C5:4 . . . . . . ."}},{"name":"reed organ","kind":"pad","gain":0.32,"parts":{"A":"A3+C4:8 . . . . . . . | A3+D4:8 . . . . . . . | Bb3+D4:8 . . . . . . . | G3+C4:4 . . . G3+Bb3:4 . . . | C4+F4:8 . . . . . . . | C4+E4:8 . . . . . . . | Bb3+D4:4 . . . C4+E4:4 . . . | C4+F4:6 . . . . . . .","B":"F3+Bb3+D4:5 . . . . Bb3+D4+F4:3 . . | A3+C4+F4:8 . . . . . . . | G3+Bb3+D4:5 . . . . Bb3+D4+G4:3 . . | G3+C4+E4:8 . . . . . . . | F3+Bb3+D4:5 . . . . Bb3+D4+F4:3 . . | A3+C4+F4:8 . . . . . . . | G3+Bb3+Eb4:5 . . . . Bb3+Eb4+G4:3 . . | G3+C4+E4:6 . . . . . . ."}}]},
+  {"id":"high-reflective","title":"Steady Uphill","mood":"stirring","energy":"high","tone":"reflective","key":"E dorian","bpm":[97,110,124],"spb":2,"bar":8,"form":["A","A2","B","C"],"voices":[{"name":"bass","kind":"bass","gain":0.5,"parts":{"A":"E2:3 . . E2:2 . . B1 D2 | G2:3 . . B2:2 . . G2 E2 | D2:3 . . D2:2 . . F#2 G2 | A2:3 . . E2:2 . . A1 B1","A2":"E2:3 . . E2:2 . . B1 D2 | G2:3 . . B2:2 . . G2 E2 | D2:3 . . D2:2 . . F#2 G2 | A2:3 . . E2:2 . . A1 B1","B":"C2:5 . . . . . E2 F#2 | G2:5 . . . . . F#2 G2 | A2:3 . . E2:3 . . A2 . | B2:3 . . F#2:2 . . B1 D2","C":"E2:3 . . E2:2 . . B1 D2 | G2:3 . . D2:2 . . F#2 G2 | A2:3 . . A2:2 . . E2 A2 | B2:3 . . B2:2 . . A2 F#2"}},{"name":"cello","kind":"bow","gain":0.4,"parts":{"A":"B2:4 . . . . E3 G3 B3 | D4:3 . . B3:3 . . . G3 | F#3:4 . . . A3:2 . F#3 . | E3:3 . . A3:3 . . . .","A2":"B2:4 . . . . E3 G3 B3 | D4:3 . . B3:3 . . . G3 | F#3:4 . . . A3:2 . F#3 . | E3:3 . . A3:3 . . . .","B":". E3 G3 C4:2 . . E3:2 . | . D3 G3 B3:2 . . D3:2 . | . E3 A3 C#4:2 . . E3:2 . | . F#3 B3 D4:2 . . F#3:2 .","C":"B2:4 . . . . E3 G3 B3 | D4:3 . . B3:3 . . . G3 | E3:3 . . A3:2 . C#4:3 . . | D4:4 . . . B3:4 . . ."}},{"name":"viola","kind":"bow","gain":0.5,"parts":{"A":"E4:3 . . F#4 G4:4 . . . | B4:5 . . . . A4 G4:2 . | A4:3 . . F#4:3 . . D4 E4 | E4:2 . C#4:4 . . . B3 D4","A2":"E4:3 . . F#4 G4:4 . . . | B4:5 . . . . A4 G4:2 . | A4:3 . . F#4:3 . . D4 E4 | E4:2 . C#4:3 . . E4 A4 B4","B":"C5:5 . . . . B4 G4 . | D4:4 . . . E4 G4:3 . . | C#4:4 . . . E4 A4:3 . . | B4:4 . . . A4 F#4:3 . .","C":"E4:3 . . F#4 G4:4 . . . | B4:5 . . . . A4 B4:2 . | A4:4 . . . E4:2 . F#4 A4 | B4:4 . . . F#4:4 . . ."}},{"name":"piano","kind":"piano","gain":0.35,"parts":{"A":". . G3+B3+E4 . . G3+B3+D4 . . | . . G3+B3+D4 . . B3+D4+G4 . . | . . F#3+A3+D4 . . A3+D4+F#4 . . | . . A3+C#4+E4 . . E3+A3+C#4 . .","A2":". . G3+B3+E4 . . G3+B3+D4 . . | . . G3+B3+D4 . . B3+D4+G4 . . | . . F#3+A3+D4 . . A3+D4+F#4 . . | . . A3+C#4+E4 . . E3+A3+C#4 . .","B":"G3+C4+E4 . . . . G3+B3+E4 . . | G3+B3+D4 . . . . B3+D4+G4 . . | A3+C#4+E4 . . . . E3+A3+C#4 . . | F#3+B3+D4 . . . . F#3+A3+D4 . .","C":". . G3+B3+E4 . . G3+B3+D4 . . | . . G3+B3+D4 . . B3+D4+G4 . . | . . A3+C#4+E4 . . C#4+E4+A4 . . | . . F#3+B3+D4 . . B3+D4+F#4 . ."}},{"name":"harp","kind":"pluck","gain":0.3,"parts":{"A2":". B5 . . E5 G5 B5 . | . B5 . . D5 G5 B5 . | . A5 . . D5 F#5 A5 . | . A5 . . C#5 E5 A5 .","B":". . G5 . E5 . . . | . . G5 . D5 . . B5 | . . A5 . E5 . . . | . . B5 . F#5 . D5 F#5","C":". B5 . . E5 G5 B5 . | . B5 . . D5 G5 B5 . | . A5 . . C#5 E5 A5 . | . B5 . . D5 F#5 B5 ."}},{"name":"hand drum","kind":"drum","gain":0.35,"parts":{"A":"X . . x . . x . | X . . x . x x . | X . . x . . x . | X . . x . . x x","A2":"X . . x . . x . | X . . x . x x . | X . . x . . x . | X . . x . . x x","B":"X . . . . . x . | X . . . . x . . | X . . . . . x . | X . . x . . x x","C":"X . . x . . x . | X . . x . x x . | X . . x . . x . | X . . x . x X x"}}]},
+  {"id":"high-excited","title":"Skipping Stones","mood":"joyful","energy":"high","tone":"excited","key":"F major","bpm":[110,124,139],"spb":3,"bar":6,"form":["A","A","B","A"],"voices":[{"name":"bass","kind":"bass","gain":0.5,"parts":{"A":"F2:2 . . C2:2 . . | F2:2 . . F2 . A2 | Bb2:2 . . D2 . C2 | F2:2 . . E2:2 . . | D2:2 . . D2 . C2 | Bb1:2 . . D2:2 . . | C2:2 . . E2:2 . G2 | F2:3 . . C2:2 . C2","B":"Bb1:4 . . . . F2 | Bb1:3 . . D2:2 . . | F2:4 . . . . C2 | F2:3 . . C2:2 . F2 | G2:3 . . D2:2 . G2 | A2:3 . . F2:2 . A2 | Bb2:3 . . F2:2 . Bb2 | C3:3 . . G2:2 . C2"}},{"name":"marimba","kind":"marimba","gain":0.5,"parts":{"A":"F5 . C5 D5 . F5 | A5 . G5 F5 . D5 | F5 . D5 F5 G5 F5 | C5 . . A4 C5 . | D5 . F5 A5 . C6 | Bb5 . G5 F5 . D5 | G5 . E5 C5 D5 E5 | F5 . . . C5 .","B":"Bb3 . D4 . F4 . | D4 . F4 . Bb4 . | A3 . C4 . F4 . | C4 . F4 . A4 . | Bb3 . D4 . G4 . | C4 . F4 . A4 . | D4 . F4 . Bb4 . | E4 . G4 C5 D5 E5"}},{"name":"kalimba","kind":"pluck","gain":0.35,"parts":{"A":". A4 C5 . A4 F4 | . C5 A4 . C5 . | . Bb4 D5 . Bb4 F4 | . F4 A4 C5 . F5 | . A4 D5 . A4 F4 | . D5 Bb4 . D5 . | . G4 C5 . G4 E4 | . C5 A4 G4 . E4","B":". . . . . . | . D5 . Bb4 . . | . . . . . . | . . . A4 . C5 | . D5 . G4 . D5 | . C5 . A4 . C5 | . D5 . Bb4 . F4 | . G4 . E4 . G4"}},{"name":"whistle","kind":"flute","gain":0.35,"parts":{"A":". . . . . . | . . . C5:3 . . | D5:6 . . . . . | C5:3 . . . . . | F5:6 . . . . . | F5:3 . . D5:3 . . | E5:6 . . . . . | F5:3 . . . . .","B":"D5:3 . . F5:2 . G5 | F5:4 . . . D5:2 . | C5:3 . . F5:2 . A5 | G5:2 . F5:4 . . . | Bb5:3 . . A5:2 . Bb5 | C6:4 . . . A5:2 . | Bb5:3 . . G5:2 . F5 | E5:3 . . G5:3 . ."}},{"name":"bell","kind":"bell","gain":0.25,"parts":{"A":". . . . . . | . . . C6 . . | . . . . . . | . . F6 . . A6 | . . . . . . | . . . F6 . . | . . . . . . | . . C6 . . G6","B":". . . . . . | . . . . . . | . . . . . . | . . . F6 . . | . . . . . . | C7 . . . . . | . . . . . . | . . G6 . . ."}},{"name":"shaker","kind":"shaker","gain":0.25,"parts":{"A":"X . x x . x | X . x x . x | X . x x . x | X . x x x x | X . x x . x | X . x x . x | X . x x . x | X . x x x x","B":"x . . x . x | x . . x . x | x . . x . x | x . . x . x | x . . x . x | x . . x . x | x . . x . x | x . x x x x"}},{"name":"hand drum","kind":"drum","gain":0.3,"parts":{"A":"X . . x . . | X . . x . x | X . . x . . | X . . x . x | X . . x . . | X . . x . x | X . . x . . | X . x x . x","B":". . . . . . | . . . . . . | . . . . . . | . . . . . . | X . . . . . | X . . x . . | X . . x . . | X . x x . x"}}]}
 ];
-function bandNote(B, v, f, t){
-  const au = AU.ctx, g = au.createGain(), o = au.createOscillator(); let pk = 0.5, at = 0.02, len = 0.9;
-  if (v.kind === 'drum'){ o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(52, t + 0.14); pk = 0.6; at = 0.005; len = 0.28; }
-  else { o.frequency.value = f; if (v.kind !== 'bell') o.type = 'triangle'; if (v.kind === 'pluck'){ at = 0.005; len = 0.5; } if (v.kind === 'bell'){ pk = 0.4; at = 0.006; len = 2.4;
-    const o2 = au.createOscillator(), g2 = au.createGain(); o2.frequency.value = f * 2.01; g2.gain.value = 0.28; o2.connect(g2); g2.connect(g); o2.start(t); o2.stop(t + len + 0.05); } }
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(pk, t + at); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-  o.connect(g); g.connect(v.g); o.start(t); o.stop(t + len + 0.05);
+const NOTE_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const noteHz = n => { const m = /^([A-G])([#b]?)(-?\d)$/.exec(n); return m ? 440 * Math.pow(2, (12 * (+m[3] + 1) + NOTE_SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) - 69) / 12) : 0; };
+const KIND_CLEAR = { drum: 1800, shaker: 12000, bass: 1400, pad: 2600, bow: 4200, flute: 6000, pluck: 9000, marimba: 7000, piano: 7000, bell: 12000 };
+function songCompile(song){ // every voice's notes laid along one pass of the form: step -> [{ f: [Hz], len, hit }]
+  const secLen = {}; song.voices.forEach(v => { for (const k in v.parts) if (v.parts[k]) secLen[k] = v.parts[k].split('|').length * song.bar; });
+  let total = 0; const at = song.form.map(k => { const a = total; total += secLen[k] || 0; return a; });
+  return { total, voices: song.voices.map(v => { const ev = new Map();
+    song.form.forEach((k, fi) => { const str = v.parts[k]; if (!str) return;
+      str.split('|').forEach((b, bi) => b.trim().split(/\s+/).forEach((tok, si) => { if (tok === '.' || !tok) return; const st = at[fi] + bi * song.bar + si;
+        if (tok === 'x' || tok === 'X'){ ev.set(st, { f: [1], len: 1, hit: tok === 'X' ? 2 : 1 }); return; }
+        const [ns, ls] = tok.split(':'), f = ns.split('+').map(noteHz).filter(Boolean); if (f.length) ev.set(st, { f, len: ls ? +ls : 1, hit: 0 }); })); });
+    return { name: v.name, kind: v.kind, rest: v.gain, clear: KIND_CLEAR[v.kind] || 6000, ev }; }) };
+}
+// which song: energy picks the row, excited or reflective the column; the tempo comes from awake or sleepy
+function songFor(energy, tone){ return SONGS.find(q => q.energy === energy && q.tone === tone) || SONGS.find(q => q.energy === energy) || SONGS[0]; }
+function bandNote(B, v, f, t, dur = 0.3, hit = 0){
+  const au = AU.ctx, g = au.createGain(), k = v.kind; let pk = 0.5, at = 0.02, len = 0.9, hold = 0; const oscs = [];
+  const osc = (type, fr, lvl, dest) => { const o = au.createOscillator(); o.type = type; o.frequency.value = fr; if (lvl === 1) o.connect(dest || g); else { const og = au.createGain(); og.gain.value = lvl; o.connect(og); og.connect(dest || g); } oscs.push(o); return o; };
+  if (k === 'drum'){ const o = osc('sine', 150, 1); o.frequency.setValueAtTime(hit === 2 ? 170 : 150, t); o.frequency.exponentialRampToValueAtTime(52, t + 0.14); pk = hit === 2 ? 0.7 : 0.45; at = 0.005; len = 0.28; }
+  else if (k === 'shaker'){ const n = au.createBufferSource(), hp = au.createBiquadFilter(); n.buffer = AU.noise; hp.type = 'highpass'; hp.frequency.value = 5200; n.connect(hp); hp.connect(g); n.start(t, Math.random() * 0.5); n.stop(t + 0.09); pk = hit === 2 ? 0.34 : 0.2; at = 0.003; len = 0.07; }
+  else if (k === 'bass'){ osc('triangle', f, 1); osc('sine', f * 2, 0.22); pk = 0.55; at = 0.012; hold = dur; len = 0.35; }
+  else if (k === 'pad'){ osc('triangle', f * 0.997, 0.6); osc('triangle', f * 1.003, 0.6); pk = 0.2; at = Math.min(0.5, dur * 0.4 + 0.08); hold = dur; len = 0.7; }
+  else if (k === 'bow'){ const lp = au.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(5200, f * 5); lp.Q.value = 0.6; lp.connect(g); const o = osc('sawtooth', f, 0.85, lp), l = au.createOscillator(), lg = au.createGain();
+    l.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.004, t + 0.35); l.connect(lg); lg.connect(o.frequency); oscs.push(l); pk = 0.42; at = 0.11; hold = dur; len = 0.28; }
+  else if (k === 'flute'){ const o = osc('sine', f, 1), l = au.createOscillator(), lg = au.createGain(); osc('triangle', f * 2, 0.1); l.frequency.value = 4.6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.005, t + 0.3); l.connect(lg); lg.connect(o.frequency); oscs.push(l);
+    pk = 0.4; at = 0.055; hold = dur; len = 0.16; }
+  else if (k === 'marimba'){ osc('sine', f, 1); const o2 = au.createOscillator(), g2 = au.createGain(); o2.frequency.value = f * 4; g2.gain.setValueAtTime(0.3, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.07); o2.connect(g2); g2.connect(g); oscs.push(o2); pk = 0.5; at = 0.004; len = 0.38; }
+  else if (k === 'piano'){ osc('triangle', f, 1); osc('sine', f * 2.0, 0.18); pk = 0.42; at = 0.006; len = 1.5; }
+  else if (k === 'bell'){ osc('sine', f, 1); osc('sine', f * 2.01, 0.28); pk = 0.34; at = 0.006; len = 2.4; }
+  else { osc('triangle', f, 1); pk = 0.5; at = 0.005; len = 0.5; } // pluck
+  const end = t + at + hold + len; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(pk, t + at); if (hold > 0) g.gain.setValueAtTime(pk, t + at + hold * 0.98); g.gain.exponentialRampToValueAtTime(0.001, end);
+  g.connect(v.g); oscs.forEach(o => { o.start(t); o.stop(end + 0.05); });
+}
+const TUNE_Q = [ // asked one at a time at the sound garden; each answer is one tap
+  ['awake', 'You were noticing whether you feel awake or sleepy. Which is closer?', [['sleepy', 'sleepy'], ['between', 'in between'], ['awake', 'awake']]],
+  ['energy', 'How much energy do you have right now?', [['low', 'a little'], ['mid', 'some'], ['high', 'a lot']]],
+  ['tone', 'And do you feel more excited, or more reflective?', [['excited', 'excited'], ['reflective', 'reflective']]],
+];
+function tuneAsk(c, i = 0){
+  const B = c.band, el = $id('tune'), q = TUNE_Q[i]; if (!q){ el.hidden = true; bandStart(c); return; }
+  $id('tuneQ').textContent = q[1]; const row = $id('tuneOpts'); row.textContent = '';
+  q[2].forEach(([val, label]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = label; b.onclick = () => { B.ans[q[0]] = val; tuneAsk(c, i + 1); }; row.appendChild(b); });
+  $id('tuneSkip').onclick = () => { B.skipped = true; el.hidden = true; bandStart(c); }; el.hidden = false; const first = row.querySelector('button'); if (first && HOVER) first.focus({ preventScroll: true });
+}
+function bandStart(c){ // the answers are in (or the walker chose to just listen): pick the song and tempo, stand the stones, begin
+  const B = c.band, au = AU.ctx; if (B.song || c.left || c.ended) return; const a = B.ans, cr = B.cr;
+  const song = B.song = songFor(a.energy || ['low', 'mid', 'high'][(cr() * 3) | 0], a.tone || (cr() < 0.5 ? 'excited' : 'reflective')); B.bpm = song.bpm[a.awake === 'sleepy' ? 0 : a.awake === 'awake' ? 2 : 1];
+  const K = songCompile(song), [bx, bz] = rayPoint(S.cur, c.at), n = K.voices.length; B.total = K.total; B.step = 60 / B.bpm / song.spb; B.born = S.t;
+  shuffle(K.voices, cr).forEach((v, i) => { const aa = S.cur.ang + (i - (n - 1) / 2) / ((n - 1) / 2) * Math.atan(0.4 * W / F) * (n > 5 ? 1.12 : 1), d = 7 + (i % 2) * 2.2;
+    Object.assign(v, { wx: bx + Math.sin(aa) * d, wz: bz + Math.cos(aa) * d, c: 0, pulse: 0, hits: [], dwell: 0, hgt: 0.75 + cr() * 0.35 }); B.v.push(v); });
+  clrEvent(c, { t: +S.t.toFixed(2), kind: 'tune', awake: a.awake || null, energy: a.energy || null, tone: a.tone || null, song: song.id, title: song.title, bpm: B.bpm, n, skipped: !!B.skipped });
+  if (au){ B.out = au.createGain(); B.out.gain.value = 0; B.out.connect(AU.master); B.out.gain.linearRampToValueAtTime(n > 5 ? 0.4 : 0.46, au.currentTime + 2.5);
+    B.v.forEach(v => { v.g = au.createGain(); v.g.gain.value = v.rest; v.lp = au.createBiquadFilter(); v.lp.type = 'lowpass'; v.lp.frequency.value = 520 + (v.clear - 520) * 0.5; v.lp.Q.value = 0.5; v.g.connect(v.lp);
+      if (au.createStereoPanner){ v.pn = au.createStereoPanner(); v.lp.connect(v.pn); v.pn.connect(B.out); } else v.lp.connect(B.out); });
+    B.next = au.currentTime + 0.3; B.n = 0; }
+  clrNote(HOVER ? 'Let the pointer rest near one of them.' : 'Rest a finger near one of them.');
 }
 Object.assign(ENC, {
   // the still pool: drops come further apart, then stop, and the sky settles in it (Opus E3)
@@ -2496,33 +2558,29 @@ Object.assign(ENC, {
       c2.globalAlpha = c.fogK; c2.imageSmoothingEnabled = true; c2.drawImage(q, 0, 0, W, H); c2.globalAlpha = 1; if (c.held && !c.left) clrPointer(c2, c, 105); },
     fact(q){ const n = q.events.filter(ev => ev.kind === 'clear').length; return n ? `The path ran into a clearing full of mist. You rested in ${n === 1 ? 'one place' : n + ' places'}, and the land came through where you did.` : q.stood >= 3 ? `You stood ${secs(q.stood)} in a clearing full of mist.` : 'You passed through a clearing full of mist.'; },
   },
-  // the band: five quiet voices; rest near one and it comes clear while the rest soften (Tune's mechanic)
+  // the band: a song by four to seven quiet voices; rest near one and it comes clear while the rest soften (Tune's mechanic)
   band: {
     weight: 3, needsSound: true, touch: true,
     gate: () => WANDER || hasOpt('flute') || hasOpt('strings') || hasOpt('chimes') || forcedEnc('band'),
-    place(c, cr){ const [bx, bz] = rayPoint(S.cur, c.at), B = c.band = { v: [], nodes: [], step: 60 / (60 + cr() * 10) / 2 };
-      shuffle(BAND, cr).forEach(([name, kind, rest, clear, pats], i) => { const aa = S.cur.ang + (i - 2) / 2 * Math.atan(0.4 * W / F), d = 7 + (i % 2) * 2.2, v = { name, kind, rest, clear, pat: pats ? pats[(cr() * pats.length) | 0] : null, wx: bx + Math.sin(aa) * d, wz: bz + Math.cos(aa) * d, c: 0, pulse: 0, hits: [], dwell: 0 };
-        v.hgt = 0.75 + cr() * 0.35; B.v.push(v); }); },
-    enter(c){ const au = AU.ctx, B = c.band; if (!au) return; bedsVol(0.25, 3);
-      B.out = au.createGain(); B.out.gain.value = 0; B.out.connect(AU.master); B.out.gain.linearRampToValueAtTime(0.5, au.currentTime + 3);
-      B.v.forEach(v => { v.g = au.createGain(); v.g.gain.value = v.rest; v.lp = au.createBiquadFilter(); v.lp.type = 'lowpass'; v.lp.frequency.value = 520; v.lp.Q.value = 0.5; v.g.connect(v.lp);
-        if (au.createStereoPanner){ v.pn = au.createStereoPanner(); v.lp.connect(v.pn); v.pn.connect(B.out); } else v.lp.connect(B.out);
-        if (v.kind === 'drone') [146.83, 220].forEach(f => { const o = au.createOscillator(), g = au.createGain(); o.frequency.value = f; g.gain.value = 0.14; o.connect(g); g.connect(v.g); o.start(); B.nodes.push(o); }); });
-      B.next = au.currentTime + 0.15; B.n = 0; },
-    hold(c){ clrNote(HOVER ? 'let the pointer rest near one of them' : 'rest a finger near one of them'); },
+    place(c, cr){ c.band = { v: [], nodes: [], ans: {}, cr, song: null }; },
+    enter(c){ bedsVol(0.25, 3); },
+    hold(c){ tuneAsk(c, 0); },
     reach: () => clamp(0.2 * Math.min(W, H), 64, 172),
     scr(v){ const [xx, zz] = toCam(v.wx, v.wz), [sx, sy] = toScr(xx, Math.max(zz, 1)); return [sx, sy - (v.hgt + 0.25) * F / Math.max(zz, 1), zz, sy]; },
-    key(c, dx){ const B = c.band, order = B.v.slice().sort((a, b) => this.scr(a)[0] - this.scr(b)[0]); c.kI = clamp((c.kI == null ? (dx > 0 ? -1 : order.length) : c.kI) + (dx || 0), 0, order.length - 1); const s = this.scr(order[c.kI]); c.ptr = { x: s[0], y: s[1], on: true, vel: 0, keyT: S.t }; },
+    key(c, dx){ const B = c.band; if (!B.v.length) return; const order = B.v.slice().sort((a, b) => this.scr(a)[0] - this.scr(b)[0]); c.kI = clamp((c.kI == null ? (dx > 0 ? -1 : order.length) : c.kI) + (dx || 0), 0, order.length - 1); const s = this.scr(order[c.kI]); c.ptr = { x: s[0], y: s[1], on: true, vel: 0, keyT: S.t }; },
     run(c, dt){ const au = AU.ctx, B = c.band; if (!au || !B.out) return; const now = au.currentTime, p = c.held && !c.left ? c.ptr : null, R = this.reach(); let A = 0;
-      while (B.next < now + 0.25){ B.v.forEach(v => { const f = v.pat && v.pat[B.n % 8]; if (f){ bandNote(B, v, f, B.next); v.hits.push(B.next); } }); B.next += B.step; B.n++; }
+      while (B.next < now + 0.25){ const st = B.n % B.total; B.v.forEach(v => { const ev = v.ev.get(st); if (ev){ ev.f.forEach(f => bandNote(B, v, f, B.next, ev.len * B.step, ev.hit)); v.hits.push(B.next); } }); B.next += B.step; B.n++; }
       B.v.forEach(v => { const s = this.scr(v), near = !!p && p.on && p.vel < 55 && Math.hypot(p.x - s[0], p.y - s[1]) < R; v.c = clamp(v.c + (near ? 0.9 : -0.5) * dt); if (near) v.dwell += dt; if (v.c > A) A = v.c;
         while (v.hits.length && v.hits[0] <= now){ v.hits.shift(); v.pulse = 1; } v.pulse = Math.max(0, v.pulse - 2.2 * dt); });
-      B.v.forEach(v => { const s = this.scr(v); v.g.gain.setTargetAtTime(v.rest * Math.max(0.14, 1 - 0.82 * (A - v.c)), now, 0.1); v.lp.frequency.setTargetAtTime(520 + v.c * (v.clear - 520), now, 0.08); if (v.pn) v.pn.pan.setTargetAtTime(clamp((s[0] / W - 0.5) * 1.6, -1, 1), now, 0.1); }); },
-    end(c){ const B = c.band, au = AU.ctx; B.v.forEach(v => { if (v.dwell >= 1) clrEvent(c, { t: +S.t.toFixed(2), kind: 'voice', id: v.name, s: +v.dwell.toFixed(1) }); });
-      if (au && B.out){ const o = B.out; o.gain.cancelScheduledValues(au.currentTime); o.gain.setTargetAtTime(0, au.currentTime, 0.8); B.out = null; setTimeout(() => { B.nodes.forEach(n => { try { n.stop(); } catch (err){ /* stopped */ } }); o.disconnect(); }, 4000); } },
-    draw(c2, e){ const c = S.clearing, B = c.band; if (c.state === 'ahead') return; this.run(c, Math.min(0.1, S.t - (c.drawT || S.t))); c.drawT = S.t;
+      // nobody near: the whole song plays, half open. One near: it opens fully and the rest duck and dull.
+      B.v.forEach(v => { const s = this.scr(v), open = clamp(0.5 + 0.5 * v.c - (A - v.c)); v.g.gain.setTargetAtTime(v.rest * Math.max(0.16, 1 - 0.8 * (A - v.c)), now, 0.1); v.lp.frequency.setTargetAtTime(520 + open * (v.clear - 520), now, 0.08); if (v.pn) v.pn.pan.setTargetAtTime(clamp((s[0] / W - 0.5) * 1.6, -1, 1), now, 0.1); }); },
+    end(c){ const B = c.band, au = AU.ctx; $id('tune').hidden = true; B.v.forEach(v => { if (v.dwell >= 1) clrEvent(c, { t: +S.t.toFixed(2), kind: 'voice', id: v.name, s: +v.dwell.toFixed(1) }); });
+      if (au && B.out){ const o = B.out; o.gain.cancelScheduledValues(au.currentTime); o.gain.setTargetAtTime(0, au.currentTime, 0.8); B.out = null; setTimeout(() => { o.disconnect(); }, 4000); } },
+    draw(c2, e){ const c = S.clearing, B = c.band; // on the way in, the question to carry: asked once, while the garden is still ahead
+      if (!B.asked && c.at - S.s < 34 && c.at - S.s > 4){ B.asked = true; clrNote('A sound garden is ahead. As you walk to it, notice: do you feel awake, or sleepy?', 12000); }
+      if (c.state === 'ahead' || !B.v.length) return; this.run(c, Math.min(0.1, S.t - (c.drawT || S.t))); c.drawT = S.t; const rise = ease(clamp((S.t - B.born) / 1.6));
       const col = e.pal ? mix([255, 236, 190], e.pal.rgb, 0.35) : [255, 236, 190]; c2.font = '14px system-ui, sans-serif'; c2.textAlign = 'center';
-      B.v.forEach(v => { const [sx, sy, zz, gy] = this.scr(v); if (zz < 1) return; const k = F / zz, hw = k * 0.17, top = gy - v.hgt * k, st = mix(e.dark([150, 146, 142]), e.bot, clamp((zz - 14) / 62) * 0.85);
+      B.v.forEach(v => { const [sx, sy, zz, gy] = this.scr(v); if (zz < 1) return; const k = F / zz, hw = k * 0.17, top = gy - v.hgt * k * rise, st = mix(e.dark([150, 146, 142]), e.bot, clamp((zz - 14) / 62) * 0.85);
         ell(c2, sx - hw * 1.2, gy, hw * 2.4, hw * 0.4, [44, 26, 62], 0.24); // each voice is a small standing stone
         c2.fillStyle = css(st); c2.beginPath(); c2.moveTo(sx - hw, gy); c2.quadraticCurveTo(sx - hw * 1.15, top + hw, sx - hw * 0.3, top); c2.quadraticCurveTo(sx + hw * 0.9, top - hw * 0.2, sx + hw, gy); c2.fill();
         c2.fillStyle = css(mix(st, [255, 240, 214], 0.3)); c2.beginPath(); c2.moveTo(sx + hw * 0.15, gy); c2.quadraticCurveTo(sx + hw * 0.5, top + hw, sx + hw * 0.2, top + hw * 0.1); c2.quadraticCurveTo(sx + hw * 0.9, top, sx + hw, gy); c2.fill();
@@ -2530,7 +2588,10 @@ Object.assign(ENC, {
         g.addColorStop(0, css(col, Math.min(0.9, a))); g.addColorStop(1, css(col, 0)); c2.fillStyle = g; c2.fillRect(sx - r, sy - r, r * 2, r * 2); circ(c2, sx, sy, 3 + 3 * v.c, [255, 255, 255], 0.8);
         if (v.c > 0.08){ c2.fillStyle = `rgba(255,255,255,${clamp(v.c * 1.6)})`; c2.fillText(v.name, sx, sy + r * 0.5 + 18); } });
       if (c.held && !c.left) clrPointer(c2, c, this.reach()); },
-    fact(q){ const vs = q.events.filter(ev => ev.kind === 'voice').map(ev => `the ${ev.id}`); return vs.length ? `In a clearing five instruments were playing softly. You rested near ${andList(vs)}, and each came clear while the others softened.` : q.stood >= 3 ? `You stood ${secs(q.stood)} in a clearing where five instruments were playing softly.` : 'You passed a clearing where instruments were playing softly.'; },
+    fact(q){ const vs = q.events.filter(ev => ev.kind === 'voice').map(ev => `the ${ev.id}`), tn = q.events.find(ev => ev.kind === 'tune'), num = ['', '', '', '', 'four', 'five', 'six', 'seven'];
+      if (!tn) return 'You passed a sound garden without waking it.';
+      const felt = tn.skipped ? '' : ` You came to it feeling ${tn.awake === 'between' ? 'neither awake nor sleepy' : tn.awake}, with ${tn.energy === 'low' ? 'a little' : tn.energy === 'mid' ? 'some' : 'a lot of'} energy, more ${tn.tone} than ${tn.tone === 'excited' ? 'reflective' : 'excited'}.`;
+      return `In a sound garden ${num[tn.n] || 'some'} instruments played "${tn.title}".${felt}` + (vs.length ? ` You rested near ${andList(vs)}, and each came clear while the others softened.` : q.stood >= 3 ? ` You stood ${secs(q.stood)} among them.` : ''); },
   },
 });
 // ── the rest of the approved catalogue (Norm, 2026-12-25: "build the rest of the approved
@@ -3485,6 +3546,7 @@ addEventListener('keydown', ev => {
   // between forks: hold space (or ↓) to stop, and ← → to look around while stopped
   if (WALKING()){
     { const ct = clrTouch(), E = ct && ENC[ct.enc]; if (E && E.key && ev.key.startsWith('Arrow')){ ev.preventDefault(); E.key(ct, ev.key === 'ArrowLeft' ? -1 : ev.key === 'ArrowRight' ? 1 : 0, ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0); return; } }
+    if (ev.key === ' ' && ev.target && ev.target.tagName === 'BUTTON' && !$id('tune').hidden) return; // answering the sound garden's question
     if (ev.key === ' ' || ev.key === 'ArrowDown'){ ev.preventDefault(); if (S.stay && !ev.repeat) unlatch(); else holdOn('key'); }
     if (ev.key === 'ArrowUp' && S.stay && !ev.repeat){ ev.preventDefault(); unlatch(); }
     if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight'){ ev.preventDefault(); LOOK.keys[ev.key] = true; }
@@ -3841,7 +3903,7 @@ resize(); initRoad();
 requestAnimationFrame(frame);
 
 // debug handle for headless checks (no tuning panel: this one has nothing to tune live yet)
-window.__sc = { S, T, AU, HOVER, FR, CLIMATES, ANIMALS, animalFor, sndSpec, callStarts, callSpans, phrases, spawnAnimal, walkFacts, cam, CLIPURL: CLIP, PRESET, climateKey, terrainKey, biomeName, get record(){ return S.record; }, get walk(){ return { mix: WALK_MIX, target: WALK_TARGET }; }, choose, jumpToPlace, envNow, deal,
+window.__sc = { S, T, AU, SONGS, songCompile, bandNote, HOVER, FR, CLIMATES, ANIMALS, animalFor, sndSpec, callStarts, callSpans, phrases, spawnAnimal, walkFacts, cam, CLIPURL: CLIP, PRESET, climateKey, terrainKey, biomeName, get record(){ return S.record; }, get walk(){ return { mix: WALK_MIX, target: WALK_TARGET }; }, choose, jumpToPlace, envNow, deal,
   SW, SW_SETS, INVITES, srng, planStops, revealSwatches, trySw, moveTry, finishStop, openElse, useElse, swapSense, sensePick, senseLine, makePrint, ELSE, get stop(){ return S.stop; }, get phase(){ return S.phase; },
   STYLE, LIGHT, ART, PLATE, PLATES_ON, lightNow, drawWalk, ENC, crng, maybeClearing, holdOn, holdOff, unlatch, get clearing(){ return S.clearing; },
   step(n = 1, dt = 1 / 30){ for (let i = 0; i < n; i++){ update(dt); } } };
