@@ -15,7 +15,7 @@ const ENDS = { calm: ['tense', 'relaxed'], energy: ['drowsy', 'alert'] }
 
 // The round, seen whole: six kites in the air, what the round added, and one way on.
 export default function Recap({ id, step, onDizzy }) {
-  const { state, say, next, finish, picked, sound } = useGame()
+  const { state, say, next, finish, picked, sound, saveProblem } = useGame()
   const title = useArrive()
   const hold = useHold(id)
   const view = recapView(state, id)
@@ -26,7 +26,7 @@ export default function Recap({ id, step, onDizzy }) {
   useEffect(() => { if (stamped) sound.play('stamp') }, [stamped, sound])
   if (!view) return null
   const more = voicedParts(state, id, step, view)
-  const { shape, lines, chips, small, answers } = recapOf(view, step, more)
+  const { shape, lines, chips, small, answers } = recapOf(view, step, { ...more, saved: !saveProblem })
   const who = teacherOf(step)
   const heard = stamped && view.count === 1 && earnLine(step)
   const six = view.kites.slice(-6)
