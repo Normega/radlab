@@ -1,0 +1,50 @@
+{
+  "id": "high-excited",
+  "title": "Skipping Stones",
+  "mood": "joyful",
+  "energy": "high",
+  "tone": "excited",
+  "key": "F major",
+  "bpm": [110, 124, 139],
+  "spb": 3,
+  "bar": 6,
+  "form": ["A", "A", "B", "A"],
+  "notes": "A light jig in 6/8. The marimba skips through a mostly pentatonic tune that climbs to a high C in bar five and tumbles home, while the kalimba fills the steps the tune leaves empty and the whistle draws slow arcs over the top. In the B section the whistle sings, the marimba drops low and plays three against the two of the bar, and the bass climbs G, A, B flat, C back into the dance. Shaker and a soft hand drum keep it bouncing without a heavy beat.",
+  "voices": [
+    { "name": "bass", "kind": "bass", "gain": 0.5,
+      "parts": {
+        "A": "F2:2 . . C2:2 . . | F2:2 . . F2 . A2 | Bb2:2 . . D2 . C2 | F2:2 . . E2:2 . . | D2:2 . . D2 . C2 | Bb1:2 . . D2:2 . . | C2:2 . . E2:2 . G2 | F2:3 . . C2:2 . C2",
+        "B": "Bb1:4 . . . . F2 | Bb1:3 . . D2:2 . . | F2:4 . . . . C2 | F2:3 . . C2:2 . F2 | G2:3 . . D2:2 . G2 | A2:3 . . F2:2 . A2 | Bb2:3 . . F2:2 . Bb2 | C3:3 . . G2:2 . C2"
+      } },
+    { "name": "marimba", "kind": "marimba", "gain": 0.5,
+      "parts": {
+        "A": "F5 . C5 D5 . F5 | A5 . G5 F5 . D5 | F5 . D5 F5 G5 F5 | C5 . . A4 C5 . | D5 . F5 A5 . C6 | Bb5 . G5 F5 . D5 | G5 . E5 C5 D5 E5 | F5 . . . C5 .",
+        "B": "Bb3 . D4 . F4 . | D4 . F4 . Bb4 . | A3 . C4 . F4 . | C4 . F4 . A4 . | Bb3 . D4 . G4 . | C4 . F4 . A4 . | D4 . F4 . Bb4 . | E4 . G4 C5 D5 E5"
+      } },
+    { "name": "kalimba", "kind": "pluck", "gain": 0.35,
+      "parts": {
+        "A": ". A4 C5 . A4 F4 | . C5 A4 . C5 . | . Bb4 D5 . Bb4 F4 | . F4 A4 C5 . F5 | . A4 D5 . A4 F4 | . D5 Bb4 . D5 . | . G4 C5 . G4 E4 | . C5 A4 G4 . E4",
+        "B": ". . . . . . | . D5 . Bb4 . . | . . . . . . | . . . A4 . C5 | . D5 . G4 . D5 | . C5 . A4 . C5 | . D5 . Bb4 . F4 | . G4 . E4 . G4"
+      } },
+    { "name": "whistle", "kind": "flute", "gain": 0.35,
+      "parts": {
+        "A": ". . . . . . | . . . C5:3 . . | D5:6 . . . . . | C5:3 . . . . . | F5:6 . . . . . | F5:3 . . D5:3 . . | E5:6 . . . . . | F5:3 . . . . .",
+        "B": "D5:3 . . F5:2 . G5 | F5:4 . . . D5:2 . | C5:3 . . F5:2 . A5 | G5:2 . F5:4 . . . | Bb5:3 . . A5:2 . Bb5 | C6:4 . . . A5:2 . | Bb5:3 . . G5:2 . F5 | E5:3 . . G5:3 . ."
+      } },
+    { "name": "bell", "kind": "bell", "gain": 0.25,
+      "parts": {
+        "A": ". . . . . . | . . . C6 . . | . . . . . . | . . F6 . . A6 | . . . . . . | . . . F6 . . | . . . . . . | . . C6 . . G6",
+        "B": ". . . . . . | . . . . . . | . . . . . . | . . . F6 . . | . . . . . . | C7 . . . . . | . . . . . . | . . G6 . . ."
+      } },
+    { "name": "shaker", "kind": "shaker", "gain": 0.25,
+      "parts": {
+        "A": "X . x x . x | X . x x . x | X . x x . x | X . x x x x | X . x x . x | X . x x . x | X . x x . x | X . x x x x",
+        "B": "x . . x . x | x . . x . x | x . . x . x | x . . x . x | x . . x . x | x . . x . x | x . . x . x | x . x x x x"
+      } },
+    { "name": "hand drum", "kind": "drum", "gain": 0.3,
+      "parts": {
+        "A": "X . . x . . | X . . x . x | X . . x . . | X . . x . x | X . . x . . | X . . x . x | X . . x . . | X . x x . x",
+        "B": ". . . . . . | . . . . . . | . . . . . . | . . . . . . | X . . . . . | X . . x . . | X . . x . . | X . x x . x"
+      } }
+  ]
+}

@@ -45,8 +45,8 @@ function shapeOf(view, step) {
 }
 
 // The lines of the recap, as facts. fell: where a voice fell, level 4. answers: the second
-// row of marks, for six scenes: { each, k, n }, or null.
-export function recapOf(view, step, { fell = null, logLine = null } = {}) {
+// row of marks, for six scenes: { each, k, n }, or null. saved: every kite so far is safely kept.
+export function recapOf(view, step, { fell = null, logLine = null, saved = false } = {}) {
   const { spec } = step
   const kind = KINDS[spec.kind]
   const scored = view.kites.filter((k) => k.scored)
@@ -78,7 +78,7 @@ export function recapOf(view, step, { fell = null, logLine = null } = {}) {
   if (view.newRank && spec.kind !== 'own' && view.count >= 2) chips.push(['recap.rank', { row: named, rank: view.newRank }])
   if (spec.kind === 'own' && view.counts && view.count) chips.push(['recap.explore', { count: view.count }])
   if (spec.kind === 'own' && view.newRank && view.count >= 2) chips.push(['recap.exploreRank', { rank: view.newRank }])
-  const small = !kind.earns && spec.kind !== 'own' ? [['recap.noStamp']] : []
+  const small = !kind.earns && spec.kind !== 'own' ? [['recap.noStamp'], ...(saved ? [['recap.saved']] : [])] : []
   if (step.spec.kind === 'rule' && view.typical) small.push(['recap.each'])
   if (view.stamp === null && view.held !== null && view.held !== undefined) small.push(['relay.held'])
   const { answers } = view

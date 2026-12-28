@@ -1,0 +1,40 @@
+{
+  "id": "low-reflective",
+  "title": "What stays",
+  "mood": "sad",
+  "energy": "low",
+  "tone": "reflective",
+  "key": "E minor",
+  "bpm": [53, 60, 67],
+  "spb": 2,
+  "bar": 8,
+  "form": ["A", "A", "B", "A"],
+  "notes": "A string trio with felt piano and a far bell in E natural minor. The violin sings a low falling tune that the viola answers whenever it rests, the cello walks down under them, and the B section lifts to G major and reaches its one high C before settling back. The A section closes on A minor and falls home to E minor, so the grief is held and never pushed.",
+  "voices": [
+    { "name": "cello", "kind": "bow", "gain": 0.5,
+      "parts": {
+        "A": "E2:4 . . . B2:2 . E3:2 . | C3:4 . . . G2:2 . E2:2 . | B2:4 . . . D3:2 . B2:2 . | A2:4 . . . E3:2 . C3:2 .",
+        "B": "G2:4 . . . D3:2 . B2:2 . | F#2:4 . . . A2:2 . D3:2 . | E2:3 . . G2 C3:4 . . . | B2:4 . . . F#2:2 . B2:2 ."
+      } },
+    { "name": "viola", "kind": "bow", "gain": 0.38,
+      "parts": {
+        "A": ". . G3:4 . . . B3:2 . | C4:2 . B3 C4 D4:2 . B3:2 . | . D4:3 . . B3:2 . G3:2 . | C4:2 . B3 A3 G3:2 . A3:2 .",
+        "B": "B3:4 . . . D4 B3 G3:2 . | A3:4 . . . F#3 A3 C4:2 . | B3:4 . . . G3 C4 E4:2 . | E4:2 . D4:2 . B3 D4 B3:2 ."
+      } },
+    { "name": "violin", "kind": "bow", "gain": 0.5,
+      "parts": {
+        "A": "B4:3 . . A4 G4:2 . E4:2 . | G4:5 . . . . . E4 G4 | A4 B4:3 . . G4:2 . D4:2 . | E4:6 . . . . . . .",
+        "B": "D4:2 . G4:2 . B4:4 . . . | A4:3 . . F#4 A4:4 . . . | B4:2 . G4 B4 C5:4 . . . | B4:3 . . A4 F#4:4 . . ."
+      } },
+    { "name": "felt piano", "kind": "piano", "gain": 0.4,
+      "parts": {
+        "A": ". E3 B3 E4:2 . . D4 B3 | . G3 E4:2 . C4 . G3 . | . G3 B3 D4:2 . . G4 D4 | . E3 A3 C4 . G4 E4 C4",
+        "B": "G3+B3 . . D4 . . G4 . | F#3+A3 . . D4 . . F#4 . | E3+B3 . . G3 C4+E4 . . G4 | B3+F#4 . . D4 . F#3 . ."
+      } },
+    { "name": "far bell", "kind": "bell", "gain": 0.28,
+      "parts": {
+        "A": "B5 . . . . . . . | . . . . E6 . . . | D6 . . . . . . . | . . . . B5 . G5 .",
+        "B": ". . . . D6 . . . | . . . . . . A5 . | G5 . . . . . E6 . | . . . . F#5 . . ."
+      } }
+  ]
+}

@@ -42,10 +42,10 @@ def build(v):
     def flat(val):
         def fn(nt, o): e = nt.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value = (val, val, val, 1); nt.links.new(e.outputs[0], o.inputs[0])
         return fn
-    def snowy(nt, o):   # snow lies where a surface faces up, with a loose edge
+    def snowy(nt, o):   # snow lies only on the flattest tops, with a loose edge, so green shows between
         g = nt.nodes.new('ShaderNodeNewGeometry'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.6
         mul = nt.nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = 0.5; add = nt.nodes.new('ShaderNodeMath'); add.operation = 'ADD'
-        r = nt.nodes.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position = 0.86; r.color_ramp.elements[1].position = 1.0; e = nt.nodes.new('ShaderNodeEmission')
+        r = nt.nodes.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position = 0.92; r.color_ramp.elements[1].position = 1.05; e = nt.nodes.new('ShaderNodeEmission')
         nt.links.new(g.outputs['Normal'], sep.inputs[0]); nt.links.new(nz.outputs[0], mul.inputs[0]); nt.links.new(sep.outputs[2], add.inputs[0]); nt.links.new(mul.outputs[0], add.inputs[1])
         nt.links.new(add.outputs[0], r.inputs[0]); nt.links.new(r.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], o.inputs[0])
     M = dict(grey=mat('grey', grey), white=mat('white', flat(1)), black=mat('black', flat(0)), snow=mat('snow', snowy))

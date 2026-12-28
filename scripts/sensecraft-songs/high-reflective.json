@@ -1,0 +1,56 @@
+{
+  "id": "high-reflective",
+  "title": "Steady Uphill",
+  "mood": "stirring",
+  "energy": "high",
+  "tone": "reflective",
+  "key": "E dorian",
+  "bpm": [97, 110, 124],
+  "spb": 2,
+  "bar": 8,
+  "form": ["A", "A2", "B", "C"],
+  "notes": "A 3+3+2 pulse in bass, drum and off-beat piano walks forward under a long viola line that climbs, falls back and keeps asking. The B section opens out onto a C major chord with the viola at its highest note, then the C natural lifts to C sharp as the harmony returns to the dorian A major; the last section climbs the bass E, G, A, B back to the start. The harp sits out the first section so each pass begins with room and gathers.",
+  "voices": [
+    { "name": "bass", "kind": "bass", "gain": 0.5,
+      "parts": {
+        "A":  "E2:3 . . E2:2 . . B1 D2 | G2:3 . . B2:2 . . G2 E2 | D2:3 . . D2:2 . . F#2 G2 | A2:3 . . E2:2 . . A1 B1",
+        "A2": "E2:3 . . E2:2 . . B1 D2 | G2:3 . . B2:2 . . G2 E2 | D2:3 . . D2:2 . . F#2 G2 | A2:3 . . E2:2 . . A1 B1",
+        "B":  "C2:5 . . . . . E2 F#2 | G2:5 . . . . . F#2 G2 | A2:3 . . E2:3 . . A2 . | B2:3 . . F#2:2 . . B1 D2",
+        "C":  "E2:3 . . E2:2 . . B1 D2 | G2:3 . . D2:2 . . F#2 G2 | A2:3 . . A2:2 . . E2 A2 | B2:3 . . B2:2 . . A2 F#2"
+      } },
+    { "name": "cello", "kind": "bow", "gain": 0.4,
+      "parts": {
+        "A":  "B2:4 . . . . E3 G3 B3 | D4:3 . . B3:3 . . . G3 | F#3:4 . . . A3:2 . F#3 . | E3:3 . . A3:3 . . . .",
+        "A2": "B2:4 . . . . E3 G3 B3 | D4:3 . . B3:3 . . . G3 | F#3:4 . . . A3:2 . F#3 . | E3:3 . . A3:3 . . . .",
+        "B":  ". E3 G3 C4:2 . . E3:2 . | . D3 G3 B3:2 . . D3:2 . | . E3 A3 C#4:2 . . E3:2 . | . F#3 B3 D4:2 . . F#3:2 .",
+        "C":  "B2:4 . . . . E3 G3 B3 | D4:3 . . B3:3 . . . G3 | E3:3 . . A3:2 . C#4:3 . . | D4:4 . . . B3:4 . . ."
+      } },
+    { "name": "viola", "kind": "bow", "gain": 0.5,
+      "parts": {
+        "A":  "E4:3 . . F#4 G4:4 . . . | B4:5 . . . . A4 G4:2 . | A4:3 . . F#4:3 . . D4 E4 | E4:2 . C#4:4 . . . B3 D4",
+        "A2": "E4:3 . . F#4 G4:4 . . . | B4:5 . . . . A4 G4:2 . | A4:3 . . F#4:3 . . D4 E4 | E4:2 . C#4:3 . . E4 A4 B4",
+        "B":  "C5:5 . . . . B4 G4 . | D4:4 . . . E4 G4:3 . . | C#4:4 . . . E4 A4:3 . . | B4:4 . . . A4 F#4:3 . .",
+        "C":  "E4:3 . . F#4 G4:4 . . . | B4:5 . . . . A4 B4:2 . | A4:4 . . . E4:2 . F#4 A4 | B4:4 . . . F#4:4 . . ."
+      } },
+    { "name": "piano", "kind": "piano", "gain": 0.35,
+      "parts": {
+        "A":  ". . G3+B3+E4 . . G3+B3+D4 . . | . . G3+B3+D4 . . B3+D4+G4 . . | . . F#3+A3+D4 . . A3+D4+F#4 . . | . . A3+C#4+E4 . . E3+A3+C#4 . .",
+        "A2": ". . G3+B3+E4 . . G3+B3+D4 . . | . . G3+B3+D4 . . B3+D4+G4 . . | . . F#3+A3+D4 . . A3+D4+F#4 . . | . . A3+C#4+E4 . . E3+A3+C#4 . .",
+        "B":  "G3+C4+E4 . . . . G3+B3+E4 . . | G3+B3+D4 . . . . B3+D4+G4 . . | A3+C#4+E4 . . . . E3+A3+C#4 . . | F#3+B3+D4 . . . . F#3+A3+D4 . .",
+        "C":  ". . G3+B3+E4 . . G3+B3+D4 . . | . . G3+B3+D4 . . B3+D4+G4 . . | . . A3+C#4+E4 . . C#4+E4+A4 . . | . . F#3+B3+D4 . . B3+D4+F#4 . ."
+      } },
+    { "name": "harp", "kind": "pluck", "gain": 0.3,
+      "parts": {
+        "A2": ". B5 . . E5 G5 B5 . | . B5 . . D5 G5 B5 . | . A5 . . D5 F#5 A5 . | . A5 . . C#5 E5 A5 .",
+        "B":  ". . G5 . E5 . . . | . . G5 . D5 . . B5 | . . A5 . E5 . . . | . . B5 . F#5 . D5 F#5",
+        "C":  ". B5 . . E5 G5 B5 . | . B5 . . D5 G5 B5 . | . A5 . . C#5 E5 A5 . | . B5 . . D5 F#5 B5 ."
+      } },
+    { "name": "hand drum", "kind": "drum", "gain": 0.35,
+      "parts": {
+        "A":  "X . . x . . x . | X . . x . x x . | X . . x . . x . | X . . x . . x x",
+        "A2": "X . . x . . x . | X . . x . x x . | X . . x . . x . | X . . x . . x x",
+        "B":  "X . . . . . x . | X . . . . x . . | X . . . . . x . | X . . x . . x x",
+        "C":  "X . . x . . x . | X . . x . x x . | X . . x . . x . | X . . x . x X x"
+      } }
+  ]
+}
