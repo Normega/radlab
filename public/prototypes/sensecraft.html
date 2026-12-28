@@ -898,7 +898,7 @@ function artGrade(c, e){ // over the finished scene: the sun's wash, and the cor
 // Trees, bushes, cacti, rocks, hoodoos, walls, flowers and the place's props have sheets; grass and animals stay drawn. A sheet holds a row per
 // variant of grey panels (the body, then a trunk and whatever lies on top: snow or moss), lit from the right; the page lays colour on them, so envNow() still decides every hue. On with ?plates=1,
 // and under ?style=gouache unless ?plates=0. Until a sheet loads, or if it fails, the drawn pine stands.
-const PLATES_ON = QS.get('plates') === '1' || (STYLE === 'gouache' && QS.get('plates') !== '0');
+const PLATES_ON = QS.get('plates') === '1' || (STYLE !== 'paper' && QS.get('plates') !== '0'); // on unless cut paper is chosen or ?plates=0 (Norm, 2026-12-28: a walk without them looked unfinished)
 const PLATE = { pine: { src: 'pine.webp', w: 432, h: 648, n: 3, panels: 3 }, leaf: { src: 'broadleaf.webp', w: 720, h: 648, n: 3, panels: 2 },
   bare: { src: 'bare.webp', w: 576, h: 648, n: 3, panels: 2 }, rock: { src: 'rocks.webp', w: 432, h: 432, n: 6, panels: 2 },
   birch: { src: 'birch.webp', w: 432, h: 648, n: 3, panels: 3 }, palm: { src: 'palm.webp', w: 576, h: 648, n: 3, panels: 2 }, acacia: { src: 'acacia.webp', w: 576, h: 648, n: 2, panels: 2 },
@@ -908,6 +908,21 @@ const PLATE = { pine: { src: 'pine.webp', w: 432, h: 648, n: 3, panels: 3 }, lea
 for (const p of Object.values(PLATE)){ Object.assign(p, { foot: 0.037, tall: 10 / 10.8, img: null, ok: false, tint: new Map(), tmp: null });
   if (PLATES_ON){ const im = new Image(); im.onload = () => { p.img = im; p.ok = true; }; im.onerror = () => { p.ok = false; }; im.src = 'sensecraft-plates/' + p.src; } }
 // one tinted copy per variant, colour slot and haze step, redrawn only when a colour moves; hazed copies are far off, so they are kept at half size
+// Every cast shadow goes through here, so the walker's answer to "Find a shadow. Look at its edge." can change how
+// all of them are drawn. (x, y) is the shadow's middle, already moved away from the light; a is its darkness.
+const shadowStyle = () => { const st = S.stop; if (st && S.phase === 'swatch' && st.try && SW[st.try] && SW[st.try].shadow) return SW[st.try].shadow; const p = sensePick('light'); return (p && SW[p.id] && SW[p.id].shadow) || null; };
+function shadowCast(c, x, y, rx, ry, dir, a, style = shadowStyle()){
+  const ga = c.globalAlpha, E = (dx, dy, kx, ky, al, col) => { c.globalAlpha = ga * Math.min(0.7, al); c.fillStyle = col || 'rgb(44,26,62)'; c.beginPath(); c.ellipse(x + dx, y + dy, Math.max(0.3, rx * kx), Math.max(0.2, ry * ky), 0.02 * dir, 0, 6.2832); c.fill(); };
+  if (!style) E(0, 0, 1, 1, a); else a *= 1.7; // a chosen shadow is drawn darker than the land's plain one, so its edge can be read
+  if (!style){ c.globalAlpha = ga; return; }
+  if (style === 'crisp') E(0, 0, 0.94, 0.9, a * 1.8, 'rgb(30,18,46)');                                     // one hard dark edge
+  else if (style === 'soft') for (let i = 0; i < 5; i++) E(0, 0, 1.55 - i * 0.26, 1.8 - i * 0.32, a * 0.36);    // no edge at all: it thins away
+  else if (style === 'twin'){ E(-dir * rx * 0.3, -ry * 0.3, 1, 1, a * 0.62); E(dir * rx * 0.2, ry * 0.35, 1, 1, a * 0.62); } // two lights, two shadows, darker where they cross
+  else if (style === 'fringe'){ E(-dir * rx * 0.12, ry * 0.3, 1.1, 1.35, a * 0.85, 'rgb(64,96,200)'); E(dir * rx * 0.07, -ry * 0.2, 1.04, 1.12, a * 0.75, 'rgb(214,120,60)'); E(0, 0, 0.94, 0.88, a * 1.2); } // a blue rim on the far side, a warm one on the near
+  else if (style === 'broken') for (let i = 0; i < 9; i++){ const an = i * 2.4, r = Math.sqrt((i + 0.5) / 9) * 0.86; E(Math.cos(an) * rx * r, Math.sin(an) * ry * r, 0.3 + (i % 3) * 0.06, 0.44, a * 1.3); } // let through in pieces, as under leaves
+  else if (style === 'long'){ E(-dir * rx * 1.35, 0, 2.3, 0.6, a * 0.7); E(-dir * rx * 0.5, 0, 1.4, 0.72, a * 0.5); } // low light: thin and stretched far
+  c.globalAlpha = ga;
+}
 function plateTint(p, vi, slot, cols, alphas, fogK, fogCol, dir){
   const fb = Math.min(3, Math.round(fogK / 0.85 * 3)), key = vi + '|' + slot + '|' + fb, sc = fb ? 0.5 : 1, w = Math.round(p.w * sc), h = Math.round(p.h * sc);
   const sig = cols.map(c => c.map(v => v >> 2).join(',')).join('|') + '|' + alphas.map(a => Math.round(a * 20)).join(',') + '|' + fogCol.map(v => v >> 2).join(',') + '|' + dir;
@@ -958,8 +973,7 @@ function drawPlate(c, o, sx, sy, k, e, fog, t, sway){
     pw = w / 0.92; ph = h / 0.9; shadow = w * 0.5; cols = [e.dark(C.rock), cold || kind !== 'boulder' ? snowC : e.dark([62, 128, 62])]; alphas = [1, cold ? 0.9 : kind === 'boulder' ? 0.95 : 0]; slot = kind + (cold ? 's' : ''); }
   else return false;
   if (!p.ok) return false;
-  if (k < H * 0.6){ const rx = shadow, ry = rx * 0.13, ga = c.globalAlpha; c.globalAlpha = ga * (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
-    c.beginPath(); c.ellipse(sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, 0.02 * L.dir, 0, 6.2832); c.fill(); c.globalAlpha = ga; }
+  if (k < H * 0.6){ const rx = shadow, ry = rx * 0.13; shadowCast(c, sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, L.dir, (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0))); }
   const q = plateTint(p, vi, slot, cols, alphas, fog, e.bot, L.dir);
   if (rot){ c.save(); c.translate(sx, sy); c.rotate(rot); c.drawImage(q, -pw / 2, -ph * (1 - p.foot), pw, ph); c.restore(); } else c.drawImage(q, sx - pw / 2, sy - ph * (1 - p.foot), pw, ph);
   if (after) after(); return true; }
@@ -974,8 +988,7 @@ function flowerPlate(c, x, y, h, col, e, swayPx, sd, fog = 0, spike = false){
 // A prop from the sheet (0 beehive, 1 cabin, 2 and 3 stone blocks), stood on (x, y), pw wide and ph tall, with a soft shadow.
 function propPlate(c, vi, x, y, pw, ph, e, cols, alphas, slot){
   const p = PLATE.props; if (!PLATES_ON || e.icon || !p.ok) return false;
-  const L = lightNow(e), rx = pw * 0.42, ga = c.globalAlpha; c.globalAlpha = ga * (0.2 + 0.14 * L.k) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
-  c.beginPath(); c.ellipse(x - L.dir * rx * (0.3 + 0.4 * L.k), y, rx * (1 + 0.4 * L.k), rx * 0.13, 0, 0, 6.2832); c.fill(); c.globalAlpha = ga;
+  const L = lightNow(e), rx = pw * 0.42; shadowCast(c, x - L.dir * rx * (0.3 + 0.4 * L.k), y, rx * (1 + 0.4 * L.k), rx * 0.13, L.dir, (0.2 + 0.14 * L.k) * (1 - 0.35 * (e.grey || 0)));
   c.drawImage(plateTint(p, vi, slot, cols, alphas, 0, e.bot, L.dir), x - pw / 2, y - ph * (1 - p.foot), pw, ph); return true; }
 const GRASSY = /^(tuft|long|gold|dry|wild|lav|heather|fern|reed|rush|sedge|clover|moss)/;
 // how far a kind reaches from its foot, in units of k: measured once by drawing it, so the scratch area stays small
@@ -996,8 +1009,7 @@ function drawKind(c, o, sx, sy, k, e, t, fog = 0, sway = 0.08){
   if (w <= 0 || h <= 0) return;
   const g = ART.l, lk = LIGHT ? L.k * (1 - fog) : 0, soft = STYLE === 'paper' ? 0.45 : 1;
   if (kind !== 'animal' && k < H * 0.6){ // one cast shadow, lying away from the light
-    const rx = k * big * (tall ? 1.2 : kind === 'boulder' ? 0.8 : 0.3), ry = rx * 0.13, ga = c.globalAlpha; c.globalAlpha = ga * (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
-    c.beginPath(); c.ellipse(sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, 0.02 * L.dir, 0, 6.2832); c.fill(); c.globalAlpha = ga; }
+    const rx = k * big * (tall ? 1.2 : kind === 'boulder' ? 0.8 : 0.3), ry = rx * 0.13; shadowCast(c, sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, L.dir, (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0))); }
   g.clearRect(x0, y0, w, h); ART.own = true; drawKindRaw(g, o, sx, sy, k, e, t, fog, sway); ART.own = false;
   g.globalCompositeOperation = 'source-atop';
   if (STYLE === 'gouache'){ const s = clamp(k / 70, 0.25, 1.8), p = g.createPattern(brushTile(), 'repeat'); g.save(); g.translate(sx, sy); g.scale(s, s); g.fillStyle = p; g.globalAlpha = 1 - fog * 0.6; g.fillRect((x0 - sx) / s, (y0 - sy) / s, w / s, h / s); g.restore(); }
@@ -1017,8 +1029,7 @@ function drawKindRaw(c, o, sx, sy, k, e, t, fog = 0, sway = 0.08){
   const rr = mulberry32(o.sd), F2 = col => mix(e.dark(col), e.bot, fog), snow = e.cool > 0.5, C = e.C || CLIMATES.summer, kind = o.kind;
   if (!e.icon && !ART.own && !FLAT_KINDS.has(kind) && k < H * 0.6 && k > 3){
     const big = /tree|oak|maple|birch|palm|acacia|pine|blossom|apple|bare/.test(kind), rx = k * (o.big || 1) * (big ? 1.2 : kind === 'tor' || kind === 'crag' || kind === 'boulder' ? 0.8 : 0.3), ry = rx * 0.13;
-    const ga = c.globalAlpha; c.globalAlpha = ga * 0.24 * (1 - fog) * (1 - 0.35 * (e.grey || 0)); c.fillStyle = 'rgb(44,26,62)';
-    c.beginPath(); c.ellipse(sx - rx * 0.42, sy + ry * 0.2, rx, ry, 0.02, 0, 6.2832); c.fill(); c.globalAlpha = ga; }
+    shadowCast(c, sx - rx * 0.42, sy + ry * 0.2, rx, ry, 1, 0.24 * (1 - fog) * (1 - 0.35 * (e.grey || 0))); }
   if (kind === 'animal'){ drawAnimal(c, o, sx, sy, k, e, t, fog); return; }
   if (kind === 'tuft'){
     bladeFan(c, sx, sy, k, 0.32 * k * (0.6 + o.v * 0.7), snow ? mix([120, 120, 110], e.bot, fog) : mix(e.grass, e.bot, fog), o, t, sway);
@@ -3030,9 +3041,14 @@ const SW = {
   even: { dom: 'light', label: 'even, with no edges' }, pool: { dom: 'light', label: 'one soft pool of light' },
   bars: { dom: 'light', label: 'slanted bars of light' }, dapple: { dom: 'light', label: 'many soft patches' },
   glint: { dom: 'light', label: 'small bright points in the dim' },
+  // shadows: the choices for "Find a shadow. Look at its edge." Each is a way of drawing every shadow in the land (shadowCast).
+  shCrisp: { dom: 'light', shadow: 'crisp', label: 'a dark shadow with one hard edge' }, shSoft: { dom: 'light', shadow: 'soft', label: 'a soft shadow with no edge' },
+  shTwin: { dom: 'light', shadow: 'twin', label: 'two overlapping shadows' }, shFringe: { dom: 'light', shadow: 'fringe', label: 'a shadow with a coloured rim' },
+  shBroken: { dom: 'light', shadow: 'broken', label: 'a shadow broken into pieces' }, shLong: { dom: 'light', shadow: 'long', label: 'a long thin shadow' },
 };
 const SW_SETS = { touch: ['sheen', 'fuzzy', 'weave', 'ridges', 'pitted'], // grain stays as the land's own faint stipple before any pick
-  sound: ['hum', 'hush', 'swell', 'patter', 'murmur'], light: ['even', 'pool', 'bars', 'dapple', 'glint'] };
+  sound: ['hum', 'hush', 'swell', 'patter', 'murmur'], light: ['even', 'pool', 'bars', 'dapple', 'glint'],
+  shadow: ['shCrisp', 'shSoft', 'shTwin', 'shFringe', 'shBroken', 'shLong'] }; // a set named for one invitation is that invitation's own choices
 // [id, the line, what the walker did (for the debrief), flags]
 const INVITES = {
   touch: [['hand', 'Feel what your hand is resting on.', 'feel what your hand was resting on'],
@@ -3077,6 +3093,11 @@ function drawTile(cnv, id, px){
   const d = Math.min(window.devicePixelRatio || 1, 2), g = cnv.getContext('2d'), sw = SW[id];
   cnv.width = cnv.height = Math.round(px * d); g.setTransform(d, 0, 0, d, 0, 0);
   if (!sw){ g.fillStyle = css(TILE_BASE, 0.35); g.fillRect(0, 0, px, px); return; }
+  if (sw.shadow){ // a small scene: sunlit ground, one little tree, and its shadow drawn this way
+    g.fillStyle = css([226, 214, 186]); g.fillRect(0, 0, px, px); const tx = px * 0.66, ty = px * 0.66;
+    shadowCast(g, tx - px * 0.24, ty + px * 0.01, px * 0.25, px * 0.075, 1, 0.42, sw.shadow);
+    g.strokeStyle = css([96, 74, 58]); g.lineWidth = Math.max(2, px * 0.05); g.lineCap = 'round'; g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx, ty - px * 0.3); g.stroke();
+    g.fillStyle = css([78, 122, 80]); g.beginPath(); g.arc(tx, ty - px * 0.4, px * 0.17, 0, 6.2832); g.fill(); g.fillStyle = css([110, 150, 96]); g.beginPath(); g.arc(tx + px * 0.05, ty - px * 0.44, px * 0.09, 0, 6.2832); g.fill(); return; }
   if (sw.dom === 'light'){ g.fillStyle = css(id === 'glint' ? [92, 88, 96] : [150, 145, 140]); g.fillRect(0, 0, px, px); LIGHT_TILE[id](g, px, px); return; }
   g.fillStyle = css(TILE_BASE); g.fillRect(0, 0, px, px);
   const n = sw.cells || 1, cw = px / n;
@@ -3143,6 +3164,7 @@ function groundEll(c, x, z, rx, rz, col, a){
 }
 const LIT = [255, 244, 214];
 function drawLightGround(c, e, lp, clipDisc){
+  if (SW[lp.id] && SW[lp.id].shadow) return; // a shadow choice changes the shadows, not the ground
   const id = lp.id, front = clipDisc ? 1e9 : senseFront(lp), kk = clipDisc ? 1 : senseK(lp), dimK = 1 + e.d * 0.6;
   const inF = (x, z) => clipDisc ? Math.hypot(x - clipDisc.cx, z - clipDisc.cz) < clipDisc.r - 0.3 : Math.hypot(x - lp.cx, z - lp.cz) < front && !inStopDisc(x, z, 0.2);
   const far = zz => 1 - clamp((zz - 14) / 20);
@@ -3171,7 +3193,10 @@ function drawStopPatch(c, e){
   poly(c, outer, grey, 0.55 * k); if (inner) poly(c, inner, grey, 0.95 * k);
   const id = st.try; if (!id || kept || !inner) return;
   c.save(); c.beginPath(); inner.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p[0], p[1])); c.closePath(); c.clip();
-  if (SW[id].dom === 'light'){ c.fillStyle = css(NIGHT, 0.16); c.fillRect(0, HY, W, H - HY); drawLightGround(c, e, { id }, st); }
+  if (SW[id].shadow){ // a staff stands in the patch and throws the shadow being tried; every other shadow in view changes with it
+    const [xx, zz] = toCam(...rayPoint(S.cur, st.at + 1.6)); if (zz > 1.2){ const [sx, sy] = toScr(xx, zz), k = F / zz, L = lightNow(e); c.restore(); c.globalAlpha = 1;
+      shadowCast(c, sx - L.dir * k * 0.7, sy, k * 0.85, k * 0.11, L.dir, 0.4); line(c, sx, sy, sx, sy - k * 1.25, e.dark([96, 74, 58]), Math.max(2, k * 0.07)); circ(c, sx, sy - k * 1.25, Math.max(2, k * 0.09), e.dark([120, 94, 72])); c.save(); } }
+  else if (SW[id].dom === 'light'){ c.fillStyle = css(NIGHT, 0.16); c.fillRect(0, HY, W, H - HY); drawLightGround(c, e, { id }, st); }
   else { const C0 = SW[id].dom === 'sound' ? 1.5 : 0.8, lo = mix(grey, [30, 18, 40], 0.4), hi = mix(grey, [255, 250, 240], 0.6), n = Math.ceil(st.r / C0) + 1, g0x = Math.floor(st.cx / C0), g0z = Math.floor(st.cz / C0), a0 = clamp((S.t - st.tryT) / 0.4);
     for (let iz = -n; iz <= n; iz++) for (let ix = -n; ix <= n; ix++){ const hh = cellHash(g0x + ix, g0z + iz + 911), x = (g0x + ix + (hh % 997) / 997) * C0, z = (g0z + iz + ((hh >>> 10) % 613) / 613) * C0;
       if (Math.hypot(x - st.cx, z - st.cz) > st.r) continue; const [xx, zz] = toCam(x, z); if (zz < 1.2) continue;
@@ -3264,12 +3289,12 @@ function planStops(){
 }
 function makeStop(seg, dom, at){
   const r = srng(seg), used = S.record.senses.map(q => q.inv).concat(S.invSeen || []), pool = INVITES[dom].filter(v => !used.includes(v[0]));
-  const inv = (pool.length ? pool : INVITES[dom])[(r() * (pool.length || INVITES[dom].length)) | 0];
+  const inv = INVITES[dom].find(v => v[0] === QS.get('inv')) || (pool.length ? pool : INVITES[dom])[(r() * (pool.length || INVITES[dom].length)) | 0], own = SW_SETS[inv[0]] ? inv[0] : null; // ?inv=shadow asks for one invitation
   (S.invSeen || (S.invSeen = [])).push(inv[0]);
-  let ids = SW_SETS[dom].slice(); if (inv[3] === 'quiet') ids[ids.indexOf('hush')] = 'quiet';
+  let ids = SW_SETS[own || dom].slice(); if (inv[3] === 'quiet') ids[ids.indexOf('hush')] = 'quiet';
   const [cx, cz] = rayPoint(S.cur, at);
   S.stopN = (S.stopN || 0) + 1;
-  return (S.stop = { n: S.stopN, seg, dom, set: dom === 'touch' ? 'touchA' : dom, inv, order: shuffle(ids, r), at, r: 4, cx, cz, state: 'ahead', tries: [], plays: [], try: null });
+  return (S.stop = { n: S.stopN, seg, dom, set: own || (dom === 'touch' ? 'touchA' : dom), inv, order: shuffle(ids, r), at, r: 4, cx, cz, state: 'ahead', tries: [], plays: [], try: null });
 }
 const WSEG = 64;
 function wanderSeg(k){ // the wander alternates: a grey patch, then a clearing where the land allows one
@@ -3319,6 +3344,7 @@ function revealSwatches(){
     else { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false'); b.setAttribute('aria-label', SW[id].label); b.tabIndex = i ? -1 : 0;
       const cv2 = document.createElement('canvas'); drawTile(cv2, id, px); b.appendChild(cv2); b.onclick = () => trySw(id); }
     SN.tiles.appendChild(b); });
+  SN.tiles.style.gridTemplateColumns = `repeat(${innerWidth < 520 ? (st.order.length > 5 ? 4 : 3) : st.order.length + 1},1fr)`;
   SN.el.className = ''; SN.tiles.hidden = false; SN.els.hidden = true; SN.alt.hidden = true;
   SN.go.textContent = 'This one'; SN.go.disabled = true; SN.go.hidden = false; SN.go.classList.add('on');
   const first = SN.tiles.querySelector('.tile'); if (first && lastPointer === 'mouse' && HOVER) first.focus({ preventScroll: true });
@@ -3409,7 +3435,7 @@ function senseLine(q){
   if (q.via === 'private') return `${head} You kept it to yourself, and the patch took the land's colours.`;
   if (q.via === 'word') return `${head} You gave it a word: “${q.word}”.`;
   if (q.via === 'own') return `${head} You made your own ${q.own && q.own.taps ? 'rhythm' : 'mark'} for it${q.word ? `, and a word: “${q.word}”` : ''}. ${q.dom === 'light' ? '' : SENSE_WHERE[q.dom]}`.trim();
-  return `${head} You chose this as closest. ${SENSE_WHERE[q.dom]}`;
+  return `${head} You chose this as closest. ${q.set === 'shadow' ? 'Every shadow in the land is drawn that way now.' : SENSE_WHERE[q.dom]}`;
 }
 function fillBrought(){
   const box = $id('broughtList'), rows = S.record.senses; box.innerHTML = ''; $id('brought').hidden = !rows.length;
