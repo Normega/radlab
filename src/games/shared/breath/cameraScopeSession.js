@@ -1,7 +1,6 @@
 // Camera Scope's guided session: the steps, their timing, the simulated person
 // for ?sim=1, and the saved file. Pure (no React), tested in breathEvents.test.mjs.
 
-import { pacedSchedule, pacedPhaseAt } from './tagScopeStream.js'
 import { encodeAccFrame, decodeE8sFrame } from './e8sSignal.js'
 import { CAMERA_ALGO_VERSION, GRID_HZ, borderTiles, createCombiner, learnFromGrid } from './cameraBreath.js'
 
@@ -25,24 +24,115 @@ export const STEPS = [
     note: 'Drape a shirt over the chair if you can. It takes about a minute. A chime then repeats until you come back and touch the screen.' },
 ]
 
-// Absolute times for one step that starts at t0 (ms).
-export function blockFor(step, t0, t1 = t0 + step.seconds * 1000) {
+// Short sessions with a pacer, about 3 to 4 minutes each. The pacer is the known
+// breathing. Every session opens with 30 s of normal breathing, and the parts of
+// the picture that breathe are learned from that alone, so no paced step is
+// scored with a choice of tiles that the same step made.
+//
+//   pace   steady: { bpm, size }   changing: { from, to (s), holds }
+//   quiet  no tones, for a step that must not be followed
+const CALM = { id: 'calm', kind: 'normal', seconds: 30, title: 'Breathe normally', say: 'Sit still and breathe normally.' }
+export const SETS = [
+  { id: 'steady', title: 'Steady pace', about: 'Normal breathing, then 6, 10 and 15 breaths a minute.', steps: [
+    CALM,
+    { id: 'pace6', kind: 'paced', seconds: 60, pace: { bpm: 6, size: 0.7 }, title: 'Follow the line, 6 a minute', say: 'Breathe with the line. Comfortable, not deep.' },
+    { id: 'pace10', kind: 'paced', seconds: 60, pace: { bpm: 10, size: 0.7 }, title: 'Follow the line, 10 a minute', say: 'A little faster. Breathe with the line.' },
+    { id: 'pace15', kind: 'paced', seconds: 60, pace: { bpm: 15, size: 0.7 }, title: 'Follow the line, 15 a minute', say: 'Faster again. Breathe with the line.' },
+  ] },
+  { id: 'changing', title: 'Changing pace', about: 'Breaths of different lengths and sizes in no order, with two 10-second holds. The main test.', steps: [
+    CALM,
+    { id: 'changing', kind: 'paced', seconds: 160, pace: { from: 2.5, to: 9, holds: true }, title: 'Follow the line as it changes', say: 'Follow the line. Its height is the size of the breath. Hold where it is flat.',
+      note: 'If you lose the line, pick it up again at the next breath.' },
+  ] },
+  { id: 'small', title: 'Small and quick', about: 'Large slow breaths, then small ones at 20 and 30 a minute.', steps: [
+    CALM,
+    { id: 'large6', kind: 'paced', seconds: 40, pace: { bpm: 6, size: 1 }, title: 'Large, slow breaths', say: 'Follow the line with large, slow breaths.' },
+    { id: 'small20', kind: 'paced', seconds: 45, pace: { bpm: 20, size: 0.35 }, title: 'Small breaths, 20 a minute', say: 'Small breaths with the line.' },
+    { id: 'small30', kind: 'paced', seconds: 40, pace: { bpm: 30, size: 0.25 }, title: 'Very small breaths, 30 a minute', say: 'Smaller and quicker, with the line.', note: 'Stop following if you feel lightheaded.' },
+  ] },
+  { id: 'controls', title: 'Checks that should fail', about: 'The line runs while you ignore it, you move during two holds, and the chair is empty. The camera should not agree with the line.', steps: [
+    CALM,
+    { id: 'ignore', kind: 'sham', quiet: true, seconds: 60, pace: { from: 2.5, to: 9 }, title: 'Close your eyes and ignore the line', say: 'Close your eyes. Breathe at your own pace. I will tell you when to open them.' },
+    { id: 'holdmove', kind: 'hold', seconds: 55, title: 'Two short holds, moving a little', say: 'Open your eyes. Breathe normally. I will ask for two short holds.',
+      holds: [[12, 24], [37, 49]], cues: [[16, 'Turn your head slowly'], [41, 'Move your hands']], note: 'Let go early if a hold is uncomfortable.' },
+    { id: 'emptyline', kind: 'empty', quiet: true, seconds: 40, ready: 25, pace: { bpm: 10, size: 0.7 }, title: 'Empty chair', say: 'Leave the chair empty and step out of view.',
+      note: 'Drape a shirt over the chair if you can. A chime repeats until you come back and touch the screen.' },
+  ] },
+  { id: 'full', title: 'Full test', about: 'The first test: normal, slow, holds, shallow, reading aloud, changing position, empty chair.', steps: STEPS },
+]
+export const stepById = (id) => SETS.flatMap(s => s.steps).find(s => s.id === id)
+export const setMinutes = (set) => Math.max(1, Math.round(set.steps.reduce((s, x) => s + x.seconds + (x.ready ?? GET_READY_S), 0) / 60))
+
+// ── The pacer ───────────────────────────────────────────────────────────────
+// A list of breaths: { t (ms, start of the in-breath), inMs, topMs (held full),
+// outMs, restMs (held empty), size (0-1) }. It is saved with the recording.
+export function steadyCues(t0, t1, { bpm, size = 1 }, inFrac = 0.4) {
+  const T = 60000 / bpm, out = []
+  for (let t = t0; t < t1 - 1; t += T) out.push({ t, inMs: inFrac * T, topMs: 0, outMs: (1 - inFrac) * T, restMs: 0, size })
+  return out
+}
+export function changingCues(t0, seconds, { from, to, holds = false }, seed = 1) {
+  let a = seed >>> 0
+  const rnd = () => {
+    a = (a + 0x6D2B79F5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const HOLD_S = 10, lengths = []
+  let left = seconds - (holds ? 2 * HOLD_S : 0)
+  while (left > to + from) { const T = from + (to - from) * rnd(); lengths.push(T); left -= T }
+  if (left > to) lengths.push(left / 2, left / 2); else lengths.push(left)
+  let bag = [], t = t0
+  const full = Math.floor(lengths.length / 3), empty = Math.floor(2 * lengths.length / 3)
+  return lengths.map((T, i) => {
+    if (!bag.length) bag = [0.4, 0.7, 1]
+    let size = bag.splice(Math.floor(rnd() * bag.length), 1)[0]
+    if (size === 1 && T < 4) size = 0.7                    // no large, fast breaths
+    if (holds && i === full) size = 0.7
+    const c = { t: Math.round(t), inMs: Math.round(400 * T), topMs: holds && i === full ? HOLD_S * 1000 : 0, outMs: Math.round(600 * T), restMs: holds && i === empty ? HOLD_S * 1000 : 0, size }
+    t += c.inMs + c.topMs + c.outMs + c.restMs
+    return c
+  })
+}
+// Where the pacer is at time t: { size (0-1), phase: 'in' | 'top' | 'out' | 'rest', cue }
+export function pacerAt(cues, t) {
+  let i = -1
+  while (i + 1 < cues.length && cues[i + 1].t <= t) i++
+  if (i < 0) return { size: 0, phase: 'rest', cue: -1 }
+  const c = cues[i], ease = (p) => 0.5 - 0.5 * Math.cos(Math.PI * p)
+  let x = t - c.t
+  if (x < c.inMs) return { size: c.size * ease(x / c.inMs), phase: 'in', cue: i }
+  x -= c.inMs
+  if (x < c.topMs) return { size: c.size, phase: 'top', cue: i }
+  x -= c.topMs
+  if (x < c.outMs) return { size: c.size * (1 - ease(x / c.outMs)), phase: 'out', cue: i }
+  return { size: 0, phase: 'rest', cue: i }
+}
+
+// Absolute times for one step that starts at t0 (ms). cues: a saved pacer, when
+// a recording is read back; otherwise it is made from the step and the seed.
+export function blockFor(step, t0, t1 = t0 + step.seconds * 1000, { seed = 1, cues = null } = {}) {
   const b = { id: step.id, kind: step.kind, t0, t1 }
   if (step.holds) b.holds = step.holds.map(([a, c]) => [t0 + a * 1000, t0 + c * 1000]).filter(h => h[0] < t1)
-  if (step.bpm) {
-    const sched = pacedSchedule({ startT: t0, bpm: step.bpm, durationS: step.seconds })
+  if (step.bpm) b.bpm = step.bpm
+  if (step.bpm || step.pace) {
+    const all = cues ?? (step.pace?.from ? changingCues(t0, step.seconds, step.pace, seed) : steadyCues(t0, t0 + step.seconds * 1000, step.pace ?? step))
+    b.cues = all.filter(c => c.t < t1)
     const t = [], v = []
-    for (let x = t0; x <= t1; x += 100) { t.push(x); v.push(pacedPhaseAt(sched, t0, x).size) }
-    b.bpm = step.bpm; b.pacer = { t, v }
+    for (let x = t0; x <= t1; x += 100) { t.push(x); v.push(pacerAt(b.cues, x).size) }
+    b.pacer = { t, v }
   }
   return b
 }
 
 // The one breathing trace used for scoring: which tiles breathe is learned from
-// the normal and paced steps only, then applied to the whole recording.
+// the normal step (or the paced ones, if there is no normal step), then applied
+// to the whole recording.
 // lost = times when too little of the person was tracked to say anything.
 export function cameraTrace(grid, blocks) {
-  const inBlock = (t) => blocks.some(b => (b.kind === 'normal' || b.kind === 'paced') && t >= b.t0 && t <= b.t1)
+  const calm = blocks.filter(b => b.kind === 'normal' && b.t1 - b.t0 >= 20000), from = calm.length ? calm : blocks.filter(b => b.kind === 'normal' || b.kind === 'paced')
+  const inBlock = (t) => from.some(b => t >= b.t0 && t <= b.t1)
   const idx = []
   grid.t.forEach((t, i) => { if (inBlock(t)) idx.push(i) })
   if (idx.length < GRID_HZ * 10) return null
@@ -59,14 +149,17 @@ export function cameraTrace(grid, blocks) {
 }
 
 // ── Saved file ──────────────────────────────────────────────────────────────
-// Movement numbers only: no picture, no sound. Times are ms from startT.
-export function buildSessionFile({ startT, wallMs, camInfo, grid, tag, blocks, events, meta, summary, live = [] }) {
+// Movement numbers only: no picture, no sound. Times are ms from startT. video says
+// which file beside this one holds the pictures, if they were kept, and when each
+// was taken. review is what the person said about each step before seeing a result.
+export function buildSessionFile({ startT, wallMs, camInfo, grid, tag, blocks, events, meta, summary, live = [], plan = null, review = null, video = null }) {
   const rel = (t) => Math.round((t - startT) * 10) / 10
   return JSON.stringify({
     format: FILE_FORMAT, algo: CAMERA_ALGO_VERSION,
     started_at: new Date(wallMs).toISOString(),
-    meta, camera: camInfo,
-    blocks: blocks.map(b => ({ id: b.id, kind: b.kind, bpm: b.bpm, t0: rel(b.t0), t1: rel(b.t1), holds: b.holds?.map(h => h.map(rel)) })),
+    meta, plan, review, camera: camInfo,
+    video: video && { ...video, t: video.t.map(rel) },
+    blocks: blocks.map(b => ({ id: b.id, kind: b.kind, bpm: b.bpm, t0: rel(b.t0), t1: rel(b.t1), holds: b.holds?.map(h => h.map(rel)), cues: b.cues?.map(c => ({ ...c, t: rel(c.t) })) })),
     events: events.map(e => ({ ...e, t: rel(e.t) })),
     tag: tag ? { t: tag.t.map(rel), x: tag.counts.map(c => c[0]), y: tag.counts.map(c => c[1]), z: tag.counts.map(c => c[2]), unit: 'g = count / 256' } : null,
     grid: {
@@ -95,7 +188,7 @@ export function createSimSession({ depthPx = 3, sizeMg = 45, seed = 11 } = {}) {
       const dt = last == null ? 0 : Math.min(0.2, (t - last) / 1000); last = t
       const holding = block?.holds?.some(([a, b]) => t >= a && t < b)
       const amp = block?.kind === 'shallow' ? 0.45 : 1
-      if (block?.pacer) {
+      if (block?.pacer && block.kind === 'paced') {
         const i = Math.min(block.pacer.v.length - 1, Math.max(0, Math.round((t - 350 - block.t0) / 100)))
         size += ((block.pacer.v[i] ?? 0) * 1.4 - size) * Math.min(1, dt * 12)
         phase = 0

@@ -85,6 +85,32 @@ for (const bpm of [5, 12, 25]) {
   ok(lost.state === 'unknown', 'losing sight of the person reads as unknown')
 }
 
+console.log('\n4b. Small breaths after large ones, and a wrong start')
+{
+  // 60 s at 6/min and size 1, then 60 s at 30/min and size 0.2, then 20 s still
+  const y = new Float64Array(140 * fs), up = (p) => 0.5 - 0.5 * Math.cos(2 * Math.PI * p)
+  for (let i = 0; i < y.length; i++) { const t = i / fs; y[i] = (t < 60 ? up(t / 10) : t < 120 ? 0.2 * up(t / 2) : 0) * 6 + 0.05 * Math.sin(i * 1.7) }
+  const count = (list, a, b) => list.filter(t => t >= a && t < b).length
+  const off = detectBreaths(lowpass0(y, 0.8, fs), fs, { depth: 3 }).inhales.map(i => i / fs)
+  ok(count(off, 0, 59) >= 6 && count(off, 60, 120) >= 28 && count(off, 122, 140) === 0, `after the fact: ${count(off, 0, 59)} large of 6, ${count(off, 60, 120)} small of 30, ${count(off, 122, 140)} while still`)
+  const live = createLiveBreath()
+  y.forEach((v, i) => live.push(i * 50, v))
+  const on = live.breaths.map(b => b.on / 1000)
+  ok(count(on, 60, 120) >= 26 && count(on, 122, 140) === 0, `live: ${count(on, 60, 120)} small of 30, ${count(on, 122, 140)} while still`)
+  for (const px of [6, 12, 25]) {                        // leaning while the size of a breath is being learned
+    const l = createLiveBreath()
+    for (let t = 0; t < 180; t += 0.05) l.push(t * 1000, 2 * up(t / 5) + px * Math.min(1, Math.max(0, (t - 5) / 1.5)))
+    ok(l.breaths.length >= 28, `a ${px} px lean at the start: ${l.breaths.length} of 33 breaths, not none`)
+  }
+  const late = createLiveBreath()
+  for (let t = 0; t < 120; t += 0.05) late.push(t * 1000, t < 15 ? 0.02 * Math.sin(t) : 3 * up(t / 5))
+  ok(late.breaths.length >= 15, `sitting still at the start: ${late.breaths.length} of 21 breaths`)
+  const still = createLiveBreath(), r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5 }
+  let seed = 3
+  for (let t = 0; t < 150; t += 0.05) still.push(t * 1000, t < 30 ? 3 * up(t / 5) : 0.15 * r() + 0.1 * Math.sin(t / 9))
+  ok(count(still.breaths.map(b => b.on / 1000), 32, 150) === 0, 'two minutes of stillness make no breaths')
+}
+
 console.log('\n5. A whole guided session, simulated person and tag')
 {
   const w = 200, h = 320, fps = 10

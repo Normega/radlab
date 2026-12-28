@@ -2,10 +2,12 @@
 // camera against a Minew E8S tag (lab only, LabOnlyRoute).
 //
 // One phone does both jobs: its front camera films the shoulders while Chrome
-// listens to the tag's Bluetooth broadcasts, so both are on one clock. A guided
-// session of about 9 minutes (normal, slow, holds, shallow, talking, posture
-// changes, empty chair) ends with a comparison on the phone and one file to
-// save. Video is read frame by frame and dropped; nothing is uploaded.
+// listens to the tag's Bluetooth broadcasts, so both are on one clock. Short
+// sessions of 3 to 4 minutes have the person follow a pacer, which is what the
+// camera is scored against; the first test of about 9 minutes is still here. Each
+// ends with questions about what happened, then the result and one file to save.
+// Video is read frame by frame and dropped; nothing is uploaded. In a local build
+// only, Norm can keep the frames of his own tests in one folder (grayRecorder.js).
 //
 // Tracking: src/games/shared/breath/cameraBreath.js. Breath detection and
 // scoring: breathEvents.js. Steps, file and simulation: cameraScopeSession.js.
@@ -17,9 +19,11 @@ import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import Chip from '../../components/ui/Chip'
 import Field from '../../components/ui/Field'
+import Checkbox from '../../components/ui/Checkbox'
 import GuidedRun from './GuidedRun'
 import { callBack } from './sounds.js'
 import Results from './Results'
+import StepNotes from './StepNotes'
 import BreathMap from './BreathMap'
 import LiveView from './LiveView'
 import { useCameraFrames } from '../../games/shared/breath/useCameraFrames'
@@ -29,14 +33,15 @@ import { fileStamp } from '../../games/shared/breath/beltScopeSignal.js'
 import { createCameraProcessor, createSimPerson } from '../../games/shared/breath/cameraBreath.js'
 import { createLiveBreath } from '../../games/shared/breath/liveBreath.js'
 import { scoreSession } from '../../games/shared/breath/breathEvents.js'
-import { STEPS, GET_READY_S, cameraTrace, buildSessionFile, createSimSession } from '../../games/shared/breath/cameraScopeSession.js'
+import { scorePacerSession } from '../../games/shared/breath/pacerScore.js'
+import { SETS, setMinutes, cameraTrace, buildSessionFile, createSimSession } from '../../games/shared/breath/cameraScopeSession.js'
 import { PLACEMENTS } from '../../games/shared/breath/tagScopeStream.js'
 
-const PAGE_VERSION = '1.0'
+const PAGE_VERSION = '2.0'
+const loadRecorder = import.meta.env.DEV ? () => import('./grayRecorder.js') : null      // never in the site's build
 const STATS_MS = 500
 const SIM_W = 280, SIM_H = 480, SIM_FPS = 12
 const LIVE_FOCUS_Y = 0.65        // keep the shoulders in view when the picture is cropped
-const TOTAL_MIN = Math.round(STEPS.reduce((s, x) => s + x.seconds + (x.ready ?? GET_READY_S), 0) / 60)
 const DISTANCES = ['50 cm', '70 cm', '1 m', 'more than 1 m']
 const emptyTag = () => ({ t: [], x: [], y: [], z: [], counts: [] })
 const addTag = (to, t, d) => { to.t.push(t); to.x.push(d.x); to.y.push(d.y); to.z.push(d.z); to.counts.push(d.counts) }
@@ -45,7 +50,12 @@ const leaveScreen = () => { if (document.fullscreenElement) document.exitFullscr
 
 export default function CameraScope() {
   const isSim = new URLSearchParams(useLocation().search).get('sim') === '1'
-  const [phase, setPhase] = useState('setup')            // setup | live | run | results
+  const [phase, setPhase] = useState('setup')            // setup | live | run | notes | results
+  const [setId, setSetId] = useState(SETS[0].id)
+  const [seed, setSeed] = useState(1)                     // makes the changing pace, new for each test
+  const [folder, setFolder] = useState(null)              // where frames are kept (local build only)
+  const [saveError, setSaveError] = useState(null)
+  const [busy, setBusy] = useState(false)
   const [facing, setFacing] = useState('user')
   const [voice, setVoice] = useState(true)
   const [placement, setPlacement] = useState('upper abdomen')
@@ -71,6 +81,7 @@ export default function CameraScope() {
   const simRef = useRef(null)
   const simCanvas = useRef(null)
   const videoRef = useRef(null)
+  const videoDone = useRef(null)                          // resolves once the kept frames are on disk
   const endRef = useRef(null)                             // ends the running test, set by GuidedRun
 
   // ── Incoming frames and tag packets ───────────────────────────────────────
@@ -88,6 +99,7 @@ export default function CameraScope() {
     }
     seen.current.cam = performance.now()
     const s = camProc.current.pushFrame(t, gray)
+    if (s) rec.current?.video?.push(t, gray, w, h)          // exactly the frames that were measured
     if (s?.ready) breath.current.push(s.t, s.v, s.held)
   }, [])
 
@@ -208,8 +220,10 @@ export default function CameraScope() {
     return () => document.removeEventListener('visibilitychange', h)
   }, [])
 
+  useEffect(() => () => { rec.current?.video?.close() }, [])
+
   // An unsaved result asks before the page closes.
-  const unsaved = phase === 'run' || (phase === 'results' && result?.file && !saved)
+  const unsaved = phase === 'run' || phase === 'notes' || (phase === 'results' && result?.file && !saved)
   useEffect(() => {
     if (!unsaved) return
     const h = (e) => { e.preventDefault(); e.returnValue = '' }
@@ -227,9 +241,10 @@ export default function CameraScope() {
   }, [calling, audio, voice])
 
   // ── The guided run ────────────────────────────────────────────────────────
-  const begin = () => {
+  const chosen = SETS.find(s => s.id === setId)
+  const begin = async () => {
     if (!seesBreath && !window.confirm('The camera has not found your breathing yet. Check that your shoulders are in the outline. Start anyway?')) return
-    if (!tagOn && !window.confirm('The tag is not connected, so there will be nothing to compare the camera with. Start anyway?')) return
+    if (setId === 'full' && !tagOn && !window.confirm('The tag is not connected, so there will be nothing to compare the camera with. Start anyway?')) return
     let ctx = null
     try {
       const AC = window.AudioContext || window.webkitAudioContext
@@ -237,12 +252,22 @@ export default function CameraScope() {
       ctx?.resume?.()
     } catch { ctx = null }
     setAudio(ctx)
+    const wallMs = performance.timeOrigin + performance.now(), old = camProc.current?.tracker
+    let video = null
+    setSaveError(null)
+    if (import.meta.env.DEV && folder && old) {
+      try { video = await (await loadRecorder()).openRecorder(folder, `camera_scope_${fileStamp(wallMs)}.gray`, old.w, old.h) } catch (err) {
+        setSaveError(`Video could not start (${err?.message || err}). Choose the folder again, or turn video off.`); setFolder(null)
+        return
+      }
+    }
+    setSeed(Math.floor(wallMs / 1000) % 1e9)
     const t = performance.now()
     if (camProc.current) {
       camProc.current = createCameraProcessor({ w: camProc.current.tracker.w, h: camProc.current.tracker.h, record: true })
       breath.current = createLiveBreath()
     }
-    rec.current = { startT: t, wallMs: performance.timeOrigin + t, tag: emptyTag(), blocks: [], events: [], perf: [] }
+    rec.current = { startT: t, wallMs, video, tag: emptyTag(), blocks: [], events: [], perf: [] }
     setResult(null); setSaved(false); setPhase('run')
     fillScreen()
   }
@@ -272,20 +297,47 @@ export default function CameraScope() {
       problem = `The comparison failed (${err?.message || err}). The recording is still in the file.`
     }
     let file = null
+    const live = breath.current?.breaths.slice() ?? []
+    const pacer = score && r.blocks.some(b => b.cues) ? scorePacerSession({ blocks: r.blocks, score, live }) : null
     if (r.blocks.length && proc) {
-      const slim = score && { ...score, blocks: score.blocks.map(({ trace: _trace, ...b }) => b) }
-      const text = buildSessionFile({
-        startT: r.startT, wallMs: r.wallMs, grid: proc.grid, tag: tagData, blocks: r.blocks, events: r.events, summary: slim, live: breath.current?.breaths ?? [],
-        camInfo: { ...(isSim ? { simulated: true } : cam.info()), cols: proc.tracker.cols, rows: proc.tracker.rows, tile: proc.tracker.tile, perf: r.perf },
+      const slim = score && { ...score, pacer, blocks: score.blocks.map(({ trace: _trace, camBad: _bad, ...b }) => b) }
+      const camInfo = { ...(isSim ? { simulated: true } : cam.info()), cols: proc.tracker.cols, rows: proc.tracker.rows, tile: proc.tracker.tile, perf: r.perf }
+      file = (review, video) => new File([buildSessionFile({
+        plan: { set: setId, seed }, review, video, camInfo,
+        startT: r.startT, wallMs: r.wallMs, grid: proc.grid, tag: tagData, blocks: r.blocks, events: r.events, summary: slim, live,
         meta: { page_version: PAGE_VERSION, placement, distance, note: note.trim() || null, completed, simulated: isSim, facing, user_agent: navigator.userAgent },
-      })
-      file = new File([text], `camera_scope_${fileStamp(r.wallMs)}.json`, { type: 'application/json' })
+      })], `camera_scope_${fileStamp(r.wallMs)}.json`, { type: 'application/json' })
     }
+    // Frames first, then a first copy of the numbers, before any question is answered.
+    videoDone.current = (async () => {
+      const video = r.video ? await r.video.close() : null
+      if (video && file) await keep(file(null, video))
+      return video
+    })()
+    videoDone.current.catch(() => {})                      // told apart in finishNotes
     cam.stop(); setSimOn(false)                          // the camera light goes off with the test
-    setResult({ score, problem, file })
-    setPhase('results')
+    setResult({ score, problem, pacer, blocks: r.blocks, build: file, file: null, video: null })
+    setPhase(r.blocks.length ? 'notes' : 'results')
     if (ranOut) setCalling(true)
     window.scrollTo(0, 0)
+  }
+
+  const keep = async (f) => (await loadRecorder()).writeFile(folder, f.name, f)
+  const finishNotes = async (review) => {
+    setBusy(true)
+    let video = null, error = null
+    try { video = await videoDone.current; error = video?.problem ?? null } catch (err) { error = `The folder did not take the file (${err?.message || err}). Save it below.` }
+    const f = result.build?.(review, video) ?? null
+    if (video && f) try { await keep(f); setSaved(true) } catch (err) { error = `The folder did not take the file (${err?.message || err}). Save it below.` }
+    setSaveError(error)
+    setResult(v => ({ ...v, file: f, video }))
+    setBusy(false); setPhase('results')
+    window.scrollTo(0, 0)
+  }
+  const toggleVideo = async (on) => {
+    setSaveError(null)
+    if (!on) { setFolder(null); return }
+    try { setFolder(await (await loadRecorder()).pickFolder()) } catch (err) { if (err?.name !== 'AbortError') setSaveError(err?.message || String(err)) }
   }
 
   const save = () => {
@@ -309,7 +361,7 @@ export default function CameraScope() {
     try { await navigator.clipboard.writeText(FLAG_URL); setCopied(true) } catch { setCopied(false) }
   }
 
-  const running = phase === 'run', watching = phase === 'live'
+  const running = phase === 'run', watching = phase === 'live', after = phase === 'notes' || phase === 'results'
   const aspect = isSim ? SIM_W / SIM_H : cam.size ? cam.size.width / cam.size.height : 0.75
   const focus = `50% ${watching ? 100 * LIVE_FOCUS_Y : 50}%`
   const mirror = !isSim && facing === 'user'
@@ -318,9 +370,9 @@ export default function CameraScope() {
 
   return (
     <PageShell width="sm" eyebrow={isSim ? 'Lab · simulated' : 'Lab'} title="Camera Scope"
-      intro="Can this phone’s camera see each breath? A guided test against the E8S tag.">
+      intro="Can an ordinary camera see each breath? Follow the line, and the camera is scored against it.">
       <div style={S.stack}>
-        {phase !== 'results' && (
+        {!after && (
           <Card as="section" title="1. Camera">
             <div style={S.col}>
               <div style={running ? S.thumb : watching ? S.full : { ...S.preview, aspectRatio: aspect }}>
@@ -333,7 +385,7 @@ export default function CameraScope() {
               </div>
               {cam.error && <p style={S.err} role="alert">{cam.error}</p>}
               <ul style={S.ul}>
-                <li>Put the phone upright on a stand, 50 to 70 cm away. It must not be held.</li>
+                <li>Put the phone or webcam on a stand, 50 to 70 cm away. It must not be held.</li>
                 <li>Fit your head and both shoulders inside the outline.</li>
                 <li>Face the light, and wear a top with some pattern or folds.</li>
               </ul>
@@ -351,15 +403,15 @@ export default function CameraScope() {
                 <>
                   <Button onClick={() => { setPhase('live'); fillScreen() }} disabled={!camReady}>Open live tracker</Button>
                   <LiveTrace read={() => camProc.current?.history(20000)} color="--pkd" min={0.8} label="Live movement seen by the camera" />
-                  <p style={S.hint}>{cameraWords(live.cam)}{live.cost ? ` ${Math.round(live.cost)} ms of work per frame.` : ''}</p>
+                  <p style={S.hint}>{cameraWords(live.cam, live.cost)}{live.cost ? ` ${Math.round(live.cost)} ms of work per frame.` : ''}</p>
                 </>
               )}
             </div>
           </Card>
         )}
 
-        {phase !== 'results' && (
-          <Card as="section" title="2. Tag">
+        {!after && (
+          <Card as="section" title="2. Tag (optional)">
             <div style={S.col}>
               {!isSim && !tagOn && (
                 <>
@@ -401,14 +453,24 @@ export default function CameraScope() {
           </Card>
         )}
 
-        {phase !== 'results' && (
+        {!after && (
           <Card as="section" title="3. Guided test">
             <div style={S.col}>
-              <p style={S.p}>About {TOTAL_MIN} minutes: normal breathing, slow breathing with a circle, two 15-second holds, shallow breaths, reading aloud, changing position, and an empty chair. Tones and a voice tell you when to change.</p>
-              <Field as="select" label="Distance from the phone" value={distance} onChange={e => setDistance(e.target.value)}>
+              <Field as="select" label="Session" value={setId} onChange={e => setSetId(e.target.value)} hint={chosen.about}>
+                {SETS.map(s => <option key={s.id} value={s.id}>{s.title}, about {setMinutes(s)} minutes</option>)}
+              </Field>
+              <p style={S.p}>Tones and a voice tell you when to change. Afterwards you can note anything that affected the signal.</p>
+              <Field as="select" label="Distance from the camera" value={distance} onChange={e => setDistance(e.target.value)}>
                 {DISTANCES.map(d => <option key={d} value={d}>{d}</option>)}
               </Field>
               <Field label="Note (optional)" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. grey t-shirt, window light" />
+              {import.meta.env.DEV && (
+                <div>
+                  <Checkbox checked={!!folder} onChange={e => toggleVideo(e.target.checked)}>Keep video of this test, your own only</Checkbox>
+                  <p style={S.hint}>{folder ? `Black and white, no sound, saved in ${folder.name} with the numbers. Files there upload to the shared drive.` : 'Choose the Dec2026 folder when asked. This option exists only when the page runs on this computer.'}</p>
+                </div>
+              )}
+              {saveError && <p style={S.err} role="alert">{saveError}</p>}
               <label style={S.check}>
                 <input type="checkbox" checked={voice} onChange={e => setVoice(e.target.checked)} style={S.box24} /> Spoken prompts
               </label>
@@ -418,7 +480,7 @@ export default function CameraScope() {
                 <Chip tone={tagLive ? 'success' : 'neutral'}>{tagLive ? 'Tag ready' : 'No tag yet'}</Chip>
               </div>
               <Button onClick={begin} disabled={!camReady}>Start the guided test</Button>
-              <p style={S.hint}>Video is measured on this phone and dropped straight away. Nothing is uploaded; you choose whether to save or share the numbers at the end.</p>
+              {!folder && <p style={S.hint}>Video is measured on this device and dropped straight away. The page uploads nothing; you choose whether to save or share the numbers at the end.</p>}
             </div>
           </Card>
         )}
@@ -426,8 +488,10 @@ export default function CameraScope() {
         {calling && (
           <Card><p style={S.come} role="status">Finished. You can come back. Tap anywhere to stop the sound.</p></Card>
         )}
+        {phase === 'notes' && !busy && <StepNotes blocks={result.blocks} onDone={finishNotes} />}
+        {phase === 'notes' && busy && <Card><p style={S.p} role="status">Saving.</p></Card>}
         {phase === 'results' && (
-          <Results {...result} saved={saved} onSave={save} onShare={share} canShare={canShare}
+          <Results {...result} saveError={saveError} saved={saved} onSave={save} onShare={share} canShare={canShare}
             onAgain={() => {
               if (result.file && !saved && !window.confirm('The file has not been saved. Discard it?')) return
               setPhase('setup')
@@ -439,16 +503,16 @@ export default function CameraScope() {
         <LiveView liveRef={breath} camRef={camProc} tagRef={tagLog} hasTag={tagLive} cameraOk={camLive} onClose={() => { leaveScreen(); setPhase('setup') }} />
       )}
       {running && (
-        <GuidedRun audio={audio} voice={voice} health={{ camera: camLive, turned: live.turned, tag: tagOn ? tagLive : null }}
+        <GuidedRun steps={chosen.steps} seed={seed} video={!!folder} audio={audio} voice={voice} health={{ camera: camLive, turned: live.turned, tag: tagOn ? tagLive : null }}
           onBlock={onBlock} onStep={onStep} onEvent={onEvent} onDone={onDone} endRef={endRef} />
       )}
     </PageShell>
   )
 }
 
-function cameraWords(s) {
+function cameraWords(s, cost) {
   if (!s) return 'Waiting for the first frames.'
-  const fps = Number.isFinite(s.fps) ? `${Math.round(s.fps)} frames a second. ` : ''
+  const fps = Number.isFinite(s.fps) ? `${Math.round(s.fps)} frames a second${s.fps < 18 && cost < 20 ? ', which is low. Try more light on you' : ''}. ` : ''
   if (!s.used || !Number.isFinite(s.sizePx)) return `${fps}Looking for breathing. Sit still for about 10 seconds.`
   if (s.sizePx < 0.6) return `${fps}Breaths are barely visible (${s.sizePx.toFixed(1)} px). Move closer or add light.`
   return `${fps}Breath size ${s.sizePx.toFixed(1)} px, from ${s.used} parts of the picture.`

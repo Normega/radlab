@@ -1,29 +1,52 @@
 // Re-score saved Camera Scope recordings with the code as it is now, so a change
 // to the algorithm can be judged on real people, not only on the simulation.
 //
-//   node src/games/shared/breath/cameraReplay.mjs <file.json> [more files]
+//   node src/games/shared/breath/cameraReplay.mjs <file.json> [more files] [--video]
 //
 // Uses only what needs no tag: the pacing circle, the holds, the empty chair, and
 // the live detector against the after-the-fact one. The file holds tile movement,
-// not pictures, so this covers everything after the tile tracker, not the tracker.
+// so this covers everything after the tile tracker. With --video, and the .gray
+// file beside the .json, the tracker is run again too, on the frames it saw, and
+// its result is compared with the one saved at the time.
 
 import fs from 'fs'
-import { STEPS, blockFor, cameraTrace } from './cameraScopeSession.js'
+import path from 'path'
+import { stepById, blockFor, cameraTrace } from './cameraScopeSession.js'
 import { scoreSession, matchOnsets, median } from './breathEvents.js'
 import { createLiveBreath } from './liveBreath.js'
+import { createCameraProcessor } from './cameraBreath.js'
+import { scorePacerSession } from './pacerScore.js'
 
 export function loadSession(text) {
   const d = JSON.parse(text)
   if (d.format !== 'camera-scope-1') throw new Error(`Not a Camera Scope file (${d.format})`)
   const n = d.grid.cols * d.grid.rows
   const ok = d.grid.lost.map(l => { const a = new Uint8Array(n).fill(1); for (const i of l) a[i] = 0; return a })
-  const blocks = d.blocks.map(b => ({ ...blockFor(STEPS.find(s => s.id === b.id), b.t0, b.t1), ...b }))
+  const blocks = d.blocks.map(b => ({ ...blockFor(stepById(b.id), b.t0, b.t1, { seed: d.plan?.seed, cues: b.cues }), ...b }))
   const mg = (v) => v.map(x => x * 1000 / 256)
   return {
     d, blocks,
     grid: { ...d.grid, ok, sway: d.grid.sway.map(v => v ?? NaN) },                      // still 1/100 px, as in the page
     tag: d.tag && { t: d.tag.t, x: mg(d.tag.x), y: mg(d.tag.y), z: mg(d.tag.z) },
   }
+}
+
+// Run the tracker again on the kept frames. → { grid, offPx: largest difference
+// from the saved grid in tiles tracked both times }
+export function retrack(d, file) {
+  const { w, h, frames, t } = d.video, size = w * h, cam = createCameraProcessor({ w, h, record: true })
+  const fd = fs.openSync(file, 'r'), bytes = Buffer.alloc(size), gray = new Float32Array(size)
+  try {
+    if (fs.fstatSync(fd).size !== frames * size) throw new Error(`${file} does not hold ${frames} frames of ${w} x ${h}`)
+    for (let i = 0; i < frames; i++) { fs.readSync(fd, bytes, 0, size, i * size); gray.set(bytes); cam.pushFrame(t[i], gray) }
+  } finally { fs.closeSync(fd) }
+  const g = cam.grid, off = []
+  for (let i = 0; i < Math.min(g.t.length, d.grid.t.length); i++) {
+    const lost = new Set(d.grid.lost[i])
+    for (let k = 0; k < g.up[i].length; k++) if (g.ok[i][k] && !lost.has(k)) off.push(Math.abs(g.up[i][k] - d.grid.up[i][k]) / 100)
+  }
+  off.sort((a, b) => a - b)
+  return { grid: { ...g, sway: g.sway.map(v => v ?? NaN) }, rows: [g.t.length, d.grid.t.length], offPx: { median: off[off.length >> 1], p99: off[Math.floor(0.99 * off.length)] } }
 }
 
 export function replay({ blocks, grid, tag }) {
@@ -37,7 +60,7 @@ export function replay({ blocks, grid, tag }) {
     const both = matchOnsets(r.camOnsets, inside, 800).length
     const row = { step: b.id, breaths: r.camOnsets.length, live: inside.length, liveMatched: both, unknownPct: Math.round(r.unknownPct) }
     if (b.holds) row.inHolds = r.holdBreathsCam
-    if (b.bpm) {
+    if (b.bpm && b.kind === 'paced') {
       const beat = 60000 / b.bpm, starts = Array.from({ length: Math.round((b.t1 - b.t0) / beat) }, (_, i) => b.t0 + i * beat)
       const pairs = matchOnsets(starts, r.camOnsets, 0.35 * beat)
       row.paced = `${pairs.length} of ${starts.length}`
@@ -47,17 +70,30 @@ export function replay({ blocks, grid, tag }) {
     return row
   })
   const tagHz = tag ? tag.t.length / ((tag.t[tag.t.length - 1] - tag.t[0]) / 1000) : null
-  return { rows, tagHz, tiles: camera.weights.used, sizePx: score.camera.depthPx }
+  return { rows, pacer: blocks.some(b => b.cues) ? scorePacerSession({ blocks, score, live: live.breaths }) : null, tagHz, tiles: camera.weights.used, sizePx: score.camera.depthPx }
 }
 
 if (process.argv[1]?.endsWith('cameraReplay.mjs')) {
-  const files = process.argv.slice(2)
+  const files = process.argv.slice(2).filter(a => a !== '--video'), video = process.argv.includes('--video')
   if (!files.length) { console.log('usage: node src/games/shared/breath/cameraReplay.mjs <file.json> [more files]'); process.exit(1) }
   for (const f of files) {
-    const s = loadSession(fs.readFileSync(f, 'utf8')), r = replay(s)
+    const s = loadSession(fs.readFileSync(f, 'utf8'))
     console.log(`\n${f}\n${s.d.meta.note || ''}`)
+    if (video && s.d.video) {
+      const again = retrack(s.d, path.join(path.dirname(f), s.d.video.file))
+      console.log(`tracked again from video: ${again.rows[0]} samples (${again.rows[1]} at the time), tiles differ by ${again.offPx.median.toFixed(3)} px (median), ${again.offPx.p99.toFixed(2)} px (99%)`)
+      s.grid = again.grid
+    } else if (video) console.log('No video was kept with this one.')
+    for (const [id, v] of Object.entries(s.d.review?.steps ?? {})) if (v.flags.length || v.note) console.log(`said about ${id}: ${[...v.flags, v.note].filter(Boolean).join('; ')}`)
+    if (s.d.review?.overall) console.log(`said overall: ${s.d.review.overall}`)
+    const r = replay(s)
     if (!r) { console.log('No part of the picture moved with breathing.'); continue }
     console.log(`breath ${r.sizePx.toFixed(1)} px, ${r.tiles} tiles, tag ${r.tagHz ? r.tagHz.toFixed(1) + '/s' : 'none'}`)
     console.table(r.rows)
+    if (r.pacer) {
+      const pct = (v) => (Number.isFinite(v) ? `${Math.round(100 * v)}%` : '-')
+      console.table(r.pacer.rows.filter(x => x.asked).map(x => ({ step: x.id, found: `${x.found} of ${x.asked}`, extra: x.extra, notSure: x.missed.filter(m => m.notSure).length, live: `${x.live.found}, ${x.live.extra} extra`, chance: pct(x.chance.mean), lagMs: x.lagMs, scatterMs: Math.round(x.scatterMs), intervalOff: Number.isFinite(x.intervalPct) ? `${x.intervalPct.toFixed(1)}%` : '-', sizeR: Number.isFinite(x.sizeR) ? x.sizeR.toFixed(2) : '-', followR: x.followR.toFixed(2) })))
+      for (const c of r.pacer.checks) console.log(`${c.pass ? 'met    ' : 'NOT MET'} ${c.label}: ${c.value} (${c.target})`)
+    }
   }
 }

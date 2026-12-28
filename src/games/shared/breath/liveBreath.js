@@ -26,14 +26,31 @@ const STILL_FRAC = 0.22
 const JUMP = 1.7               // times a normal breath, within 0.4 s
 const RECOVER_S = 1.2
 const HELD_MIN = 0.55          // share of the tracked picture needed
+const WAIT_S = 4               // no turn for this long: judge by the movement seen since
+const STUCK_S = 12             // no turn for this long: look again at how big a breath is
+const RELEARN_S = 16
+const MIN_SIZE = 0.3           // px; regular movement smaller than this is not a breath
 
-export function createLiveBreath({ learnS = 12, keepS = 90 } = {}) {
+// Size of a steady up-and-down in y, or NaN: at least three turns of half its range.
+function rhythmSize(y) {
+  const s = Float64Array.from(y).sort(), r = s[Math.floor(s.length * 0.93)] - s[Math.floor(s.length * 0.07)]
+  let lo = y[0], hi = y[0], dir = 0, turns = 0
+  for (const v of y) {
+    if (v < lo) lo = v
+    if (v > hi) hi = v
+    if (dir <= 0 && v - lo > 0.5 * r) { dir = 1; hi = v; turns++ }
+    else if (dir >= 0 && hi - v > 0.5 * r) { dir = -1; lo = v; turns++ }
+  }
+  return turns >= 3 ? r : NaN
+}
+
+export function createLiveBreath({ learnS = 12, keepS = 90, minSize = MIN_SIZE } = {}) {
   const step = 1000 / LIVE_HZ
   let lp = createBiquad('lowpass', 1.2, LIVE_HZ)
   let prevT = null, prevV = 0, next = null
   const T = [], Y = []                         // smoothed trace on the 20 Hz grid
   let start = null, depth = NaN, sizes = []
-  let dir = 0, from = 0, turn = null, badUntil = -Infinity
+  let dir = 0, from = 0, turn = null, badUntil = -Infinity, turnAt = 0, looked = 0
   let state = 'learning', reason = 'Learning your breathing', level = 0.5, lo = NaN, hi = NaN
   let cur = null, unknownMs = 0, totalMs = 0
   const breaths = []
@@ -60,10 +77,22 @@ export function createLiveBreath({ learnS = 12, keepS = 90 } = {}) {
       if (t - start < learnS * 1000) return
       const s = Float64Array.from(Y.slice(-learnS * LIVE_HZ)).sort()
       depth = s[Math.floor(s.length * 0.93)] - s[Math.floor(s.length * 0.07)]
-      sizes = [depth]; from = i; state = 'still'
+      sizes = [depth]; from = i; state = 'still'; turnAt = t
       return
     }
-    const A = Math.max(0.4 * depth, median(sizes))
+    // A lean, or stillness, while learning gives a wrong size that no breath could
+    // then correct. If nothing has turned for a while but something regular is
+    // moving, take the size of that.
+    if (t - turnAt > STUCK_S * 1000 && t - looked > 1000) {
+      looked = t
+      const size = rhythmSize(Y.slice(-RELEARN_S * LIVE_HZ))
+      if (size >= minSize) { depth = size; sizes = [size]; turnAt = t; badUntil = -Infinity }
+    }
+    let A = Math.max(0.4 * depth, median(sizes)), eased = false
+    if (i - from > WAIT_S * LIVE_HZ) {
+      const seen = Math.max(0.4 * depth, range(WAIT_S))
+      if (seen < A) { A = seen; eased = true }
+    }
     const back = Math.max(0, i - Math.round(0.4 * LIVE_HZ))
     if (held < HELD_MIN) lose(t, 'Lost sight of the shoulders')
     else if (Math.abs(y - Y[back]) > JUMP * Math.max(A, 0.7 * depth)) lose(t, 'Big movement')
@@ -80,8 +109,9 @@ export function createLiveBreath({ learnS = 12, keepS = 90 } = {}) {
       for (let q = k; q <= i; q++) if (want * (Y[q] - Y[k]) <= 0.1 * A) on = q
       on = Math.max(k, Math.round(on - 0.5 * (i - on)))   // back along the rise to where it left the baseline
       const at = T[on] - LAG_MS
+      if (eased) sizes = [A]
       if (turn != null && dir !== 0) {
-        sizes.push(Math.max(0.4 * A, Math.min(2 * A, Math.abs(Y[k] - turn))))
+        sizes.push(Math.max(0.4 * A, Math.min(2 * Math.max(A, depth), Math.abs(Y[k] - turn))))
         if (sizes.length > 6) sizes.shift()
       }
       if (want > 0) {
@@ -92,7 +122,7 @@ export function createLiveBreath({ learnS = 12, keepS = 90 } = {}) {
         }
         cur = { on: at, low: Y[k], peak: null, size: 0 }
       } else if (cur) { cur.peak = at; cur.size = Y[k] - cur.low }
-      turn = Y[k]; dir = want; from = i
+      turn = Y[k]; dir = want; from = i; turnAt = t
       break
     }
     state = range(STILL_S) < STILL_FRAC * A ? 'still' : dir > 0 ? 'inhale' : dir < 0 ? 'exhale' : 'still'

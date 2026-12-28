@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import Button from '../../components/ui/Button'
 import Chip from '../../components/ui/Chip'
-import { STEPS, GET_READY_S, blockFor } from '../../games/shared/breath/cameraScopeSession.js'
+import PacerLine from './PacerLine'
+import { GET_READY_S, blockFor, pacerAt } from '../../games/shared/breath/cameraScopeSession.js'
 import { tone, speak } from './sounds.js'
 
 // The timed part of Camera Scope: one step after another, with spoken prompts
@@ -16,24 +17,28 @@ import { tone, speak } from './sounds.js'
 
 const MIN_KEEP_S = 20           // a step stopped sooner than this is dropped
 
-export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEvent, onDone, endRef }) {
+//   steps, seed               what to run; the seed makes the changing pace
+//   video                     true while grey frames are being kept (local build only)
+export default function GuidedRun({ steps, seed, video, audio, voice, health, onBlock, onStep, onEvent, onDone, endRef }) {
   const [index, setIndex] = useState(0)
   const [view, setView] = useState({ stage: 'ready', left: GET_READY_S, prompt: null, size: 0, phase: null })
   const cb = useRef({ onBlock, onStep, onEvent, onDone })
   useEffect(() => { cb.current = { onBlock, onStep, onEvent, onDone } })
   const actRef = useRef({ skip: () => {}, finish: () => {} })
-  const step = STEPS[index]
+  const step = steps[index]
+  const [line, setLine] = useState(null)                   // { cues, startsAt } for a step with a line to follow
 
   useEffect(() => {
-    const s = STEPS[index]
+    const s = steps[index]
     const readyMs = (s.ready ?? GET_READY_S) * 1000
     const t0 = performance.now() + readyMs
     const t1 = t0 + s.seconds * 1000
-    const block = blockFor(s, t0)
+    const block = blockFor(s, t0, t1, { seed })
+    setLine(s.pace ? { cues: block.cues, startsAt: t0 } : null)
     const prompts = [
       ...(s.holds || []).flatMap(([a, b]) => [{ t: t0 + a * 1000, text: 'Hold your breath', kind: 'hold' }, { t: t0 + b * 1000, text: 'Breathe normally', kind: 'release' }]),
       ...(s.cues || []).map(([a, text]) => ({ t: t0 + a * 1000, text, kind: 'cue' })),
-    ]
+    ].sort((p, q) => p.t - q.t)
     let begun = false, over = false, next = 0, text = null, lastPhase = null
     speak(voice, index === 0 ? `First. ${s.say}` : s.say)
     cb.current.onStep(null)
@@ -43,9 +48,9 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
       over = true
       clearInterval(id)
       const seconds = (t - t0) / 1000
-      if (begun && seconds >= MIN_KEEP_S) cb.current.onBlock(t >= t1 ? block : blockFor(s, t0, t))
+      if (begun && seconds >= MIN_KEEP_S) cb.current.onBlock(t >= t1 ? block : blockFor(s, t0, t, { seed }))
       cb.current.onEvent('step_end', { step: s.id }, t)
-      if (last || index === STEPS.length - 1) {
+      if (last || index === steps.length - 1) {
         cb.current.onDone(!last, ranOut)
       } else setIndex(index + 1)
     }
@@ -67,10 +72,9 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
       if (now >= t1) { end(t1, false, true); return }
       const v = { stage: begun ? 'go' : 'ready', left: Math.ceil(((begun ? t1 : t0) - now) / 1000), prompt: text, size: 0, phase: null }
       if (block.pacer && begun) {
-        const i = Math.min(block.pacer.v.length - 1, Math.floor((now - t0) / 100))
-        v.size = block.pacer.v[i]
-        v.phase = (now - t0) % (60000 / s.bpm) < 0.4 * 60000 / s.bpm ? 'in' : 'out'
-        if (v.phase !== lastPhase) { lastPhase = v.phase; tone(audio, v.phase === 'in' ? 523 : 392) }
+        const p = pacerAt(block.cues, now), at = `${p.cue}${p.phase}`
+        v.size = p.size; v.phase = p.phase
+        if (at !== lastPhase) { lastPhase = at; if (!s.quiet && (p.phase === 'in' || p.phase === 'out')) tone(audio, p.phase === 'in' ? 523 : 392) }
       }
       setView(v)
     }
@@ -81,14 +85,15 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
     }
     endRef.current = actRef.current.finish
     return () => { over = true; clearInterval(id) }
-  }, [index, audio, voice, endRef])
+  }, [index, steps, seed, audio, voice, endRef])
 
   const go = view.stage === 'go'
   return (
     <div style={S.overlay} role="dialog" aria-label="Guided self-test">
       <div style={S.top}>
-        <span style={S.count}>Step {index + 1} of {STEPS.length}</span>
+        <span style={S.count}>Step {index + 1} of {steps.length}</span>
         <span style={S.chips}>
+          {video && <Chip tone="error">Recording video</Chip>}
           <Chip tone={health.camera ? 'success' : 'error'}>{health.camera ? 'Camera on' : health.turned ? 'Turn the phone back' : 'Camera lost'}</Chip>
           {health.tag != null && <Chip tone={health.tag ? 'success' : 'warning'}>{health.tag ? 'Tag heard' : 'Tag quiet'}</Chip>}
         </span>
@@ -98,6 +103,7 @@ export default function GuidedRun({ audio, voice, health, onBlock, onStep, onEve
         <h2 style={S.title}>{step.title}</h2>
         {step.note && <p style={S.note}>{step.note}</p>}
         {step.text && <p style={S.reading}>{step.text}</p>}
+        {step.pace && line && <PacerLine cues={line.cues} startsAt={line.startsAt} />}
         {step.bpm && (
           <div style={S.circleBox}>
             <div style={S.ring} />

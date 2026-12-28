@@ -6,7 +6,9 @@
 // The detector is a state machine with no high-pass filter: an inhale starts
 // when the trace rises by a set share of recent breath size within a few
 // seconds, an exhale when it falls by the same. Slow drift never moves that
-// fast, so drift, long pauses and holds do not make breaths. Both signals go
+// fast, so drift, long pauses and holds do not make breaths. When nothing has
+// turned for a few seconds the share is taken of the movement seen since, so small
+// breaths are found after large ones. Both signals go
 // through the same code, so a difference between them is a difference in the
 // signals.
 //
@@ -15,7 +17,7 @@
 import { lowpass0, filtfilt } from './cameraBreath.js'
 import { createBandpass, covariance3, topEigen3 } from './beltScopeSignal.js'
 
-export const EVENTS_VERSION = 'events-1.0'
+export const EVENTS_VERSION = 'events-2.0'
 export const EVENT_HZ = 20
 export const SMOOTH_HZ = 0.8
 
@@ -72,9 +74,11 @@ export function markJumps(y, fs, depth, factor = 1.6) {
 
 // y uniform at fs, inhale up. depth = typical breath size from a reference
 // stretch; the threshold never falls below frac * floor * depth, so the noise
-// left in a hold cannot shrink it to nothing.
+// left in a hold cannot shrink it to nothing. After waitS without a turn, recent
+// size gives way to the range seen in that time: otherwise only a detected breath
+// could lower the threshold, and small breaths after large ones were never found.
 // → { inhales: [i], exhales: [i], breaths: [{ on, peak, off, depth }] } in samples
-export function detectBreaths(y, fs, { depth, bad = null, frac = 0.3, windowS = 3, floor = 0.5 } = {}) {
+export function detectBreaths(y, fs, { depth, bad = null, frac = 0.3, windowS = 3, floor = 0.5, waitS = 4 } = {}) {
   const w = Math.round(windowS * fs)
   const inhales = [], exhales = [], ev = []
   let recent = [depth], st = -1, last = 0, ext = null
@@ -85,15 +89,22 @@ export function detectBreaths(y, fs, { depth, bad = null, frac = 0.3, windowS = 
     const dir = st < 0 ? 1 : -1                       // looking for a rise, or a fall
     for (let q = s; q <= i; q++) if (dir * y[q] <= dir * y[k]) k = q
     const rise = dir * (y[i] - y[k])
-    const A = Math.max(median(recent), floor * depth)
+    let A = Math.max(median(recent), floor * depth), eased = false
+    if (i - last > waitS * fs) {
+      let lo = Infinity, hi = -Infinity
+      for (let q = i - Math.round(waitS * fs); q <= i; q++) { if (y[q] < lo) lo = y[q]; if (y[q] > hi) hi = y[q] }
+      const seen = Math.max(floor * depth, hi - lo)
+      if (seen < A) { A = seen; eased = true }
+    }
     if (rise > frac * A && i - last > 0.3 * fs) {
       let on = k
       for (let q = k; q <= i; q++) if (dir * (y[q] - y[k]) <= 0.1 * A) on = q
       on = Math.max(k, Math.round(on - 0.5 * (i - on)))   // back along the rise to where it left the baseline
       if (dir > 0) { inhales.push(on); ev.push({ type: 'in', i: on, v: y[k] }) }
       else { exhales.push(on); ev.push({ type: 'ex', i: on, v: y[k] }) }
+      if (eased) recent = [A]
       if (ext != null) {
-        recent.push(Math.max(0.4 * A, Math.min(2 * A, Math.abs(y[k] - ext))))
+        recent.push(Math.max(0.4 * A, Math.min(2 * Math.max(A, depth), Math.abs(y[k] - ext))))
         if (recent.length > 5) recent.shift()
       }
       ext = y[k]; st = -st; last = i
@@ -185,31 +196,39 @@ export function scoreSession({ blocks, camera, tag }) {
   const tr = tag ? tagTrace(tag, a0, a1) : null
   const sources = { cam: camera, tag: tr }
   const normal = blocks.find(b => b.kind === 'normal') || active[0]
-  const paced = blocks.find(b => b.pacer)
+  const paced = blocks.find(b => b.pacer && b.kind === 'paced')
+  const s0 = Math.min(...blocks.map(b => b.t0)), s1 = Math.max(...blocks.map(b => b.t1))
+  const at = (i) => s0 + i * 1000 / fs
 
   const prep = {}
   for (const key of ['cam', 'tag']) {
     const s = sources[key]
     if (!s || s.t.length < 30) continue
-      const cut = (b) => {
-      const g = toGrid(s.t, s.v, b.t0, b.t1, fs)
-      for (const t of s.lost || []) {
-        const i = Math.round((t - b.t0) * fs / 1000)
-        for (let q = Math.max(0, i - 3); q <= Math.min(g.bad.length - 1, i + 3); q++) g.bad[q] = 1
-      }
-      return { ...g, y: lowpass0(g.y, SMOOTH_HZ, fs) }
+    const g = toGrid(s.t, s.v, s0, s1, fs)
+    for (const t of s.lost || []) {
+      const i = Math.round((t - s0) * fs / 1000)
+      for (let q = Math.max(0, i - 3); q <= Math.min(g.bad.length - 1, i + 3); q++) g.bad[q] = 1
+    }
+    const whole = lowpass0(g.y, SMOOTH_HZ, fs)
+    const cut = (b, a = whole) => {
+      const i0 = Math.round((b.t0 - s0) * fs / 1000)
+      return a.subarray(i0, i0 + Math.floor((b.t1 - b.t0) * fs / 1000) + 1)
     }
     // direction from the pacer: which way did the trace go on the in-breath?
     let polarity = 1, pacerR = NaN, pacerLagMs = NaN
     if (paced) {
-      const g = cut(paced), p = toGrid(paced.pacer.t, paced.pacer.v, paced.t0, paced.t1, fs)
+      const y = cut(paced), p = toGrid(paced.pacer.t, paced.pacer.v, paced.t0, paced.t1, fs)
       const skip = Math.round(4 * fs)                           // settling in to the pacer
-      const m = bestLag(p.y.subarray(skip), g.y.subarray(skip), fs, 2000, { signed: true, minMs: -1000 })
+      const m = bestLag(p.y.subarray(skip), y.subarray(skip), fs, 2000, { signed: true, minMs: -1000 })
       pacerR = m.r; pacerLagMs = m.lagMs
-      if (m.r < 0) polarity = -1
+      if (m.r < 0 && key === 'tag') polarity = -1            // the camera knows up from down; a wrong sign there is a fault to report
     }
-    const depth = typicalDepth(cut(normal).y, fs)
-    prep[key] = { cut, polarity, depth, pacerR, pacerLagMs }
+    const depth = typicalDepth(cut(normal), fs)
+    // The whole recording in one pass, as a live detector would meet it. Starting
+    // afresh at each step hid that small breaths after large ones were missed.
+    const y = whole.map(v => v * polarity), jump = markJumps(y, fs, depth)
+    const bad = g.bad.map((v, i) => v | jump[i])
+    prep[key] = { cut, polarity, depth, pacerR, pacerLagMs, y, bad, d: detectBreaths(y, fs, { depth, bad }) }
   }
   if (!prep.cam) return null
 
@@ -217,21 +236,19 @@ export function scoreSession({ blocks, camera, tag }) {
     const row = { id: b.id, kind: b.kind, t0Ms: b.t0, t1Ms: b.t1, seconds: (b.t1 - b.t0) / 1000 }
     const det = {}
     for (const key of Object.keys(prep)) {
-      const p = prep[key], g = p.cut(b)
-      const y = g.y.map(v => v * p.polarity)
-      const jump = markJumps(y, fs, p.depth)
-      const bad = g.bad.map((v, i) => v | jump[i])
-      const d = detectBreaths(y, fs, { depth: p.depth, bad })
-      det[key] = { y, bad, d, at: (i) => b.t0 + i * 1000 / fs }
+      const p = prep[key]
+      det[key] = { y: p.cut(b, p.y), bad: p.cut(b, p.bad) }
     }
-    const n = det.cam.y.length
+    const n = det.cam.y.length, here = (ms) => ms >= b.t0 && ms <= b.t1
     const both = new Uint8Array(n)
     for (let i = 0; i < n; i++) both[i] = det.cam.bad[i] | (det.tag ? det.tag.bad[i] : 0)
     row.unknownPct = 100 * both.reduce((a, v) => a + v, 0) / Math.max(1, n)
     const inside = (ms) => ms > b.t0 + EDGE_MS && ms < b.t1 - EDGE_MS && !both[Math.min(n - 1, Math.max(0, Math.round((ms - b.t0) * fs / 1000)))]
     const on = {}
-    for (const key of Object.keys(det)) on[key] = det[key].d.inhales.map(det[key].at)
+    for (const key of Object.keys(det)) on[key] = prep[key].d.inhales.map(at).filter(here)
     row.camOnsets = on.cam; row.tagOnsets = on.tag || null
+    row.camBreaths = prep.cam.d.breaths.map(x => ({ on: at(x.on), size: x.depth })).filter(x => here(x.on))
+    row.camBad = Array.from(det.cam.bad)                      // 1 = the camera could not tell, at EVENT_HZ from t0Ms
     row.trace = {
       t: Array.from({ length: Math.floor(n / 2) }, (_, i) => b.t0 + 2 * i * 1000 / fs),
       cam: Array.from({ length: Math.floor(n / 2) }, (_, i) => det.cam.y[2 * i]),

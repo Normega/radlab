@@ -12,6 +12,20 @@ For a Claude Code session on Norm's desktop. Read this, then `CLAUDE.md`, then t
 - Page: `/camera-scope` (lab login). `?sim=1` runs a simulated person.
 - Nothing is uploaded. Each test is a `camera_scope_*.json` that Norm saves.
 
+## Update, 2026-12-28 (desktop session)
+
+Norm chose the pacer as the main ground truth, short sessions, and saved video. Reviewed by Claude and, separately, Fable.
+
+- **Fixed: small breaths after large ones**, in `liveBreath.js` and in `breathEvents.js`. The scorer had the same fault and hid it by starting afresh at each step, so "24 shallow" below was partly the restart. In one continuous pass both now find 23 or 24 (the tag's own rhythm in that step is 32/min, so about 24 is right).
+- **Fixed: a lean in the first 12 s stopped the live view for good.** It now looks again at how big a breath is.
+- **Tiles are learned from the normal step only**, so a paced step cannot choose its own tiles. The camera's trace is never flipped to suit the pacer.
+- **New sessions** of 3 to 4 minutes (`SETS` in `cameraScopeSession.js`): steady pace, changing pace, small and quick, checks that should fail. The first 9-minute test is still there as "Full test".
+- **New scoring** (`pacerScore.js`): each breath within 1 s or a quarter of its length, whichever is smaller, after one constant delay per step. Each score comes with its chance level. Steady fast pacing is matched by luck 90% of the time or more and only tests the count; the changing pace is about 40% by luck and is the main test.
+- **Notes before the result**: Norm marks what happened in each step before seeing the score. Flagged steps stay in the file and in the score, and the replay prints the notes beside it.
+- **Video**: built as below, as uncompressed grey frames (`.gray` beside the `.json`). `cameraReplay.mjs <file.json> --video` runs the tracker again on them.
+- **Next**: Norm records a few sessions for tuning. Then freeze the code and record sessions that are scored once. 59 of 59, or 177 of 181, gives 95% confidence of at least 95% found.
+- **Open**: a second reference (Polar H10 or belt), to tell Norm's slips from the camera's. Not built.
+
 ## First run on a person
 
 File: `I:\Shared drives\Behavioral Interoception\Dec2026\camera_scope_20261227-111052.json`. Keep recordings out of the repository.
@@ -60,7 +74,7 @@ node src/games/shared/breath/cameraStress.mjs
 1. **Live view misses shallow breaths.** In `liveBreath.js` the threshold follows recent breath size, and only a detected breath can lower it. After large breaths it stays too high. Let it come down when regular smaller movement continues, without counting noise in holds. Pass mark: at least 22 of 24 shallow, still 8 of 8 paced, none in holds or the empty chair, stress test unchanged.
 2. **A better reference on the desktop.** Add the Polar H10 (about 200 samples/s, a real connection) beside the tag. `useH10Stream.js` and `/belt-scope` already read it. The H10 also measures chest movement, so it is a comparison and not airflow. Its packets are stamped on arrival with `Date.now()`; put them on the camera's `performance.now()` clock and measure the delay.
 3. **Warn before the test when the reference is weak**, and do not show a pass or fail against it when it is.
-4. **Record raw video for tuning.** Norm approved this on 2026-12-27, for tuning on his desktop only. See "Raw video" below.
+4. **Record raw video for tuning.** Done 2026-12-28. Norm approved this on 2026-12-27, for tuning on his desktop only. See "Raw video" below.
 5. **More recordings**: other clothes, light, distance, and people other than Norm. Set some aside before tuning, and report results only on those.
 6. **Back to Android.** Budget: under 20 ms a frame on the Pixel 6 (desktop was about 9 ms). Recheck orientation, wake lock, back gesture, and tag reception.
 

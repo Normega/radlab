@@ -23,6 +23,8 @@ const CASES = {
   'Slow, 5 a minute': { bpm: 5 },
   'Fast, 24 a minute': { bpm: 24 },
   'Two 15 s holds': { holds: [25, 55] },
+  'Small after large': { grow: t => (t < 45 ? 1.6 : 0.4), bpm: 14 },
+  'Leaning early on': { lift: t => 10 * Math.min(1, Math.max(0, (t - 14) / 1.5)) },
   'Swaying 6 px': { pose: t => ({ side: 6 * wave(t, 0.11) + 2 * wave(t, 0.31) }) },
   'Swaying, plain shirt': { plain: true, pose: t => ({ side: 6 * wave(t, 0.11) + 2 * wave(t, 0.31) }) },
   'Phone shaking 2 px': { pose: t => ({ shakeX: 1.5 * wave(t, 0.23), shakeY: 2 * wave(t, 0.17) + 0.6 * wave(t, 0.9) }) },
@@ -93,7 +95,7 @@ for (const [name, c] of Object.entries(CASES)) {
   let jitter = seed
   const gap = () => { if (!c.uneven) return 1 / fps; jitter = (jitter * 16807) % 2147483647; const r = jitter / 2147483647; return r < 0.05 ? 0.4 : 0.033 + 0.1 * r }
   for (let t = 0; t < seconds; t += gap()) {
-    const g = person.frame({ up: (c.px || 3) * b.at(t), ...c.pose?.(t) })
+    const g = person.frame({ up: (c.px || 3) * (c.grow?.(t) ?? 1) * b.at(t) + (c.lift?.(t) ?? 0), ...c.pose?.(t) })
     const s = cam.pushFrame(t * 1000, g)
     if (s?.ready) live.push(s.t, s.v, s.held)
     old.push(t * 1000, g)

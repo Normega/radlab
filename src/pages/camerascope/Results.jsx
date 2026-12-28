@@ -2,25 +2,25 @@ import { useEffect, useRef } from 'react'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import Chip from '../../components/ui/Chip'
-import { STEPS } from '../../games/shared/breath/cameraScopeSession.js'
+import { stepById, pacerAt } from '../../games/shared/breath/cameraScopeSession.js'
 
-const titleOf = (id) => STEPS.find(s => s.id === id)?.title ?? id
+const titleOf = (id) => stepById(id)?.title ?? id
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-export default function Results({ score, problem, file, saved, onSave, onShare, canShare, onAgain }) {
-  const checks = score?.checks ?? []
+export default function Results({ score, problem, pacer, blocks, video, saveError, file, saved, onSave, onShare, canShare, onAgain }) {
+  const checks = [...(pacer?.checks ?? []), ...(score?.checks ?? []).filter(c => !pacer?.checks.length || !['hold', 'empty'].includes(c.id))]
   const missed = checks.filter(c => !c.pass).length
   const hasTag = !!score?.tag
   return (
     <>
-      <Card as="section" title={problem ? 'No result this time' : missed === 0 && hasTag ? 'The camera kept up with the tag' : 'What the camera saw'}>
+      <Card as="section" title={problem ? 'No result this time' : pacer ? (missed === 0 ? 'The camera kept up with you' : 'What the camera saw') : missed === 0 && hasTag ? 'The camera kept up with the tag' : 'What the camera saw'}>
         <div style={S.col}>
           {problem && <p style={S.p}>{problem}</p>}
-          {!problem && !hasTag && <p style={S.p}>There was no usable tag signal, so breaths could not be compared. The traces below show the camera alone.</p>}
+          {!problem && !hasTag && !pacer && <p style={S.p}>There was no usable tag signal, so breaths could not be compared. The traces below show the camera alone.</p>}
           {checks.length > 0 && (
             <ul style={S.list}>
               {checks.map(c => (
-                <li key={c.id} style={S.item}>
+                <li key={c.label} style={S.item}>
                   <span style={S.itemWords}>
                     <span style={S.itemLabel}>{c.label}</span>
                     <span style={S.hint}>{c.value} (target: {c.target})</span>
@@ -30,6 +30,8 @@ export default function Results({ score, problem, file, saved, onSave, onShare, 
               ))}
             </ul>
           )}
+          {pacer && <p style={S.hint}>A miss can be yours or the camera’s. The targets are proposals.</p>}
+          {saveError && <p style={S.err} role="alert">{saveError}</p>}
           {hasTag && <p style={S.hint}>The tag is the comparison here, not proof. The targets are the plan’s proposals for a person sitting still.</p>}
           {file && (
             <div style={S.row}>
@@ -38,15 +40,15 @@ export default function Results({ score, problem, file, saved, onSave, onShare, 
               <Button variant="quiet" onClick={onAgain}>Run again</Button>
             </div>
           )}
-          {file && <p style={S.hint}>{saved ? `Saved ${file.name}. ` : ''}The file holds movement numbers and tag readings, with no picture or sound ({(file.size / 1e6).toFixed(1)} MB).</p>}
+          {file && <p style={S.hint}>{saved ? `Saved ${file.name}. ` : ''}{video ? `Video: ${video.file}, ${video.frames} frames, no sound. Both files are in the folder you chose.` : `The file holds movement numbers and tag readings, with no picture or sound (${(file.size / 1e6).toFixed(1)} MB).`}</p>}
         </div>
       </Card>
 
-      {score?.blocks.map(b => (
+      {score?.blocks.map((b, i) => (
         <Card as="section" key={b.id} title={titleOf(b.id)}>
           <div style={S.col}>
-            <Trace block={b} camDepth={score.camera.depthPx} tagDepth={score.tag?.depthMg} hasTag={hasTag && b.kind !== 'empty'} />
-            <p style={S.p}>{describe(b)}</p>
+            <Trace block={b} camDepth={score.camera.depthPx} tagDepth={score.tag?.depthMg} hasTag={hasTag && b.kind !== 'empty'} cues={blocks?.[i]?.cues} row={pacer?.rows[i]} />
+            <p style={S.p}>{describe(b, pacer?.rows[i])}</p>
           </div>
         </Card>
       ))}
@@ -55,16 +57,21 @@ export default function Results({ score, problem, file, saved, onSave, onShare, 
         <p style={S.hint}>
           A normal breath moved the picture {score.camera.depthPx.toFixed(1)} px
           {score.tag ? ` and the tag ${Math.round(score.tag.depthMg)} mg` : ''}.
-          {score.camera.polarity < 0 ? ' The camera trace ran upside down against the circle, which usually means it followed something other than the shoulders.' : ''}
+          {score.camera.pacerR < 0 ? ' The camera trace ran upside down against the pacer, which usually means it followed something other than the shoulders.' : ''}
         </p>
       )}
     </>
   )
 }
 
-function describe(b) {
+function describe(b, row) {
   const unknown = b.unknownPct >= 1 ? ` ${Math.round(b.unknownPct)}% was marked unknown.` : ''
   if (b.kind === 'empty') return `Camera: ${plural(b.camCount, 'breath')}.${unknown}`
+  if (row?.asked) {
+    const unsure = row.missed.filter(m => m.notSure).length
+    return `${row.found} of ${row.asked} matched the line, ${row.missed.length} missed${unsure ? ` (${unsure} while the camera could not tell)` : ''}, ${row.extra} extra.`
+      + `${row.found ? ` Breaths began ${(row.lagMs / 1000).toFixed(1)} s after the line.` : ''} As it happened: ${row.live.found} found, ${row.live.extra} extra.${unknown}`
+  }
   const hold = b.kind === 'hold' ? ` During the holds, the camera saw ${b.holdBreathsCam}${b.holdBreathsTag != null ? ` and the tag ${b.holdBreathsTag}` : ''}.` : ''
   if (b.tagCount == null) return `Camera: ${plural(b.camCount, 'breath')}.${hold}${unknown}`
   const timing = Number.isFinite(b.onsetMs)
@@ -73,7 +80,9 @@ function describe(b) {
 }
 
 // Camera and tag, each scaled by its own normal breath, on one time axis.
-function Trace({ block, camDepth, tagDepth, hasTag }) {
+// The line that was followed is drawn behind the camera's trace; a red mark under
+// it is a paced breath the camera missed.
+function Trace({ block, camDepth, tagDepth, hasTag, cues, row }) {
   const ref = useRef(null)
   useEffect(() => {
     const cv = ref.current
@@ -91,9 +100,17 @@ function Trace({ block, camDepth, tagDepth, hasTag }) {
       ctx.fillStyle = col('--bg')
       for (let i = 0; i < t.length; i++) if (bad[i]) ctx.fillRect(x(t[i]), 0, W / t.length + 1, H)
       const lane = hasTag ? 72 : 144
+      if (cues?.length) {
+        ctx.strokeStyle = col('--pkbs'); ctx.lineWidth = 4
+        ctx.beginPath()
+        for (let q = 0; q <= W; q += 2) { const y = 4 + (lane - 8) * (1 - 0.9 * pacerAt(cues, block.t0Ms + q / W * (block.t1Ms - block.t0Ms)).size); if (q) ctx.lineTo(q, y); else ctx.moveTo(q, y) }
+        ctx.stroke()
+        ctx.fillStyle = col('--err-tx')
+        if (block.kind === 'paced') for (const m of row?.missed ?? []) ctx.fillRect(x(m.t), lane - 4, 12, 4)
+      }
       const line = (v, depth, top, name, color, onsets) => {
-        const s = Float64Array.from(v).sort(), mid = s[Math.floor(s.length / 2)]
-        const range = Math.max(1.5 * depth, 1.1 * (s[Math.floor(s.length * 0.97)] - s[Math.floor(s.length * 0.03)]))
+        const s = Float64Array.from(v).sort(), lo = s[Math.floor(s.length * 0.01)], hi = s[Math.floor(s.length * 0.99)], mid = (lo + hi) / 2
+        const range = Math.max(1.5 * depth, 1.1 * (hi - lo))
         const y = (q) => top + lane / 2 - Math.max(-0.5, Math.min(0.5, (q - mid) / range)) * (lane - 8)
         ctx.strokeStyle = col('--bds'); ctx.lineWidth = 1
         ctx.beginPath()
@@ -114,7 +131,7 @@ function Trace({ block, camDepth, tagDepth, hasTag }) {
     draw()
     window.addEventListener('resize', draw)
     return () => window.removeEventListener('resize', draw)
-  }, [block, camDepth, tagDepth, hasTag])
+  }, [block, camDepth, tagDepth, hasTag, cues, row])
   return <canvas ref={ref} style={S.canvas} role="img" aria-label={`Breathing traces for ${titleOf(block.id)}, inhale upwards, with a line at each inhale`} />
 }
 
@@ -123,6 +140,7 @@ const S = {
   row: { display: 'flex', gap: 8, flexWrap: 'wrap' },
   p: { fontSize: 16, lineHeight: 1.5, color: 'var(--tx)', margin: 0 },
   hint: { fontSize: 14, lineHeight: 1.5, color: 'var(--tx2)', margin: 0, overflowWrap: 'anywhere' },
+  err: { fontSize: 14, lineHeight: 1.5, color: 'var(--err-tx)', margin: 0 },
   list: { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' },
   item: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '8px 0', borderBottom: '1px solid var(--bd)' },
   itemWords: { display: 'flex', flexDirection: 'column', minWidth: 0 },
