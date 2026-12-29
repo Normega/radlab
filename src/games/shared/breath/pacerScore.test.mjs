@@ -54,7 +54,11 @@ console.log('\n2. Following, missing, adding, ignoring')
   }
   ok(most < 0.8 && sum < 0.55, `someone breathing at their own pace matches ${Math.round(100 * sum)}% on average, ${Math.round(100 * most)}% at most in 40 tries`)
   const bad = new Uint8Array(20 * 170); bad.fill(1, Math.round(b.cues[5].t / 50), Math.round(b.cues[5].t / 50) + 20)
-  ok(scorePaced(b, follow.filter((_, i) => i !== 5), { bad }).missed[0].notSure, 'a miss while the camera could not tell is marked as such')
+  const blind = scorePaced(b, follow.filter((_, i) => i !== 5), { bad }), sighted = scorePaced(b, follow.filter((_, i) => i !== 5))
+  ok(blind.missed.length === 0 && blind.leftOut.includes(b.cues[5].t) && blind.judged < n && blind.found === blind.judged, `a breath the camera could not see is left out, not missed: ${blind.found} of ${blind.judged} judged, ${n} asked`)
+  ok(sighted.missed.length === 1 && sighted.judged === n, 'the same breath missing in plain sight is a miss')
+  const all = scorePaced(b, follow, { bad: new Uint8Array(20 * 170).fill(1) })
+  ok(all.judged === 0 && all.found === 0, 'with nothing usable, nothing is judged')
   const sizes = follow.map((on, i) => ({ on, size: b.cues[i].size * (0.9 + 0.2 * rnd()) }))
   ok(scorePaced(b, follow, { breaths: sizes }).sizeR > 0.85, 'larger paced breaths rank as larger')
 }
@@ -71,6 +75,20 @@ console.log('\n3. The edges of a step')
   ok(run(null).found === n && run(null).extra === 0, 'a breath begun just before the step counts')
   ok(run({ on: last, peak: last + 1500 }).live.found === n, 'a last breath that has turned counts, live')
   ok(run({ on: last, peak: null }).live.found === n - 1, 'one still rising does not')
+}
+
+console.log('\n4. Signal that was left out cannot pass for accuracy')
+{
+  const b = blockFor(stepById('positions'), 10000, undefined, { seed: 3 }), on = b.cues.map(c => c.t + 300), N = Math.round((b.t1 - b.t0) / 50)
+  const run = (camBad, live = on) => scorePacerSession({ blocks: [b], score: { camera: { onsets: on.filter(t => !camBad[Math.round((t - b.t0) / 50)]), breaths: [] }, blocks: [{ trace: { t: b.pacer.t, cam: b.pacer.v }, camOnsets: on, camBad }] }, live: live.map(x => ({ on: x })) })
+  const mark = (spans) => { const v = new Uint8Array(N); for (const [a, z] of spans) v.fill(1, a * 20, z * 20); return v }
+  const some = run(mark([[21, 27], [51, 54]])), most = run(mark([[10, 100]])), pass_ = (r, id) => r.checks.find(c => c.id === id).pass
+  ok(pass_(some, 'found') && pass_(some, 'usable') && Math.abs(some.rows[0].usable - 141 / 150) < 0.01, `9 s of 150 left out: ${some.checks[0].value}, ${some.checks[1].value}`)
+  ok(!pass_(most, 'usable') && !pass_(run(new Uint8Array(N).fill(1)), 'found'), 'too little signal fails its own check, and none at all fails both')
+  const m = some.rows[0].moves
+  ok(m.length === 4 && m[0].backS === 7 && m[1].backS === 4 && m[2].backS === 0, `back ${m[0].backS} and ${m[1].backS} s after the first two moves; the third never lost track`)
+  const lost = run(mark([[21, 50]])).rows[0].moves[0]
+  ok(lost.backS === null && lost.judged < lost.asked, 'a move it does not recover from before the next is marked so')
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

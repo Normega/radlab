@@ -5,9 +5,12 @@
 // not know. Pure, React-free. Tests: breathEvents.test.mjs
 //
 //   const live = createLiveBreath()
-//   live.push(t, v, held) → state after this sample
+//   live.push(t, v, held, why) → state after this sample. why: null, or the reason
+//                the signal cannot be used now (signalQuality.js). The breath under
+//                way is then dropped, not finished, and nothing is counted.
 //   live.state   'learning' | 'inhale' | 'exhale' | 'still' | 'unknown'
 //   live.level   0-1, how full the current breath is (for drawing)
+//   live.gaps    [[from, to]] ms, when it could not tell
 //   live.breaths [{ on, peak, end, inhaleS, exhaleS, size }]   finished breaths
 //
 // The trace is smoothed with a 1.2 Hz low-pass (about 0.19 s behind). An inhale
@@ -53,20 +56,26 @@ export function createLiveBreath({ learnS = 12, keepS = 90, minSize = MIN_SIZE }
   let dir = 0, from = 0, turn = null, badUntil = -Infinity, turnAt = 0, looked = 0
   let state = 'learning', reason = 'Learning your breathing', level = 0.5, lo = NaN, hi = NaN
   let cur = null, unknownMs = 0, totalMs = 0
-  const breaths = []
+  const breaths = [], gaps = []
 
   const range = (seconds) => {
     let a = Infinity, b = -Infinity
     for (let i = Math.max(0, Y.length - Math.round(seconds * LIVE_HZ)); i < Y.length; i++) { if (Y[i] < a) a = Y[i]; if (Y[i] > b) b = Y[i] }
     return b - a
   }
-  function lose(t, why) {
-    badUntil = t + RECOVER_S * 1000
+  function lose(t, why, recoverS = RECOVER_S) {
+    badUntil = Math.max(badUntil, t + recoverS * 1000)
     state = 'unknown'; reason = why
     dir = 0; cur = null; turn = null; lo = NaN; hi = NaN
   }
 
-  function sample(t, v, held) {
+  function gap(t) {
+    const g = gaps[gaps.length - 1]
+    if (g && t - g[1] <= 1.5 * step) g[1] = t
+    else { gaps.push([t, t]); if (gaps.length > 400) gaps.shift() }
+  }
+
+  function sample(t, v, held, why) {
     const y = lp.step(v)
     T.push(t); Y.push(y)
     if (T.length > keepS * LIVE_HZ) { T.shift(); Y.shift(); from = Math.max(0, from - 1) }
@@ -74,6 +83,7 @@ export function createLiveBreath({ learnS = 12, keepS = 90, minSize = MIN_SIZE }
     if (start == null) { start = t; from = 0 }
     totalMs += step
     if (!Number.isFinite(depth)) {
+      if (why) { start = t; gap(t); return }                // learn the size of a breath from still sitting
       if (t - start < learnS * 1000) return
       const s = Float64Array.from(Y.slice(-learnS * LIVE_HZ)).sort()
       depth = s[Math.floor(s.length * 0.93)] - s[Math.floor(s.length * 0.07)]
@@ -94,9 +104,10 @@ export function createLiveBreath({ learnS = 12, keepS = 90, minSize = MIN_SIZE }
       if (seen < A) { A = seen; eased = true }
     }
     const back = Math.max(0, i - Math.round(0.4 * LIVE_HZ))
-    if (held < HELD_MIN) lose(t, 'Lost sight of the shoulders')
+    if (why) lose(t, why, 0.001)
+    else if (held < HELD_MIN) lose(t, 'Lost sight of the shoulders')
     else if (Math.abs(y - Y[back]) > JUMP * Math.max(A, 0.7 * depth)) lose(t, 'Big movement')
-    if (t < badUntil) { unknownMs += step; from = i; return }
+    if (t < badUntil) { unknownMs += step; gap(t); from = i; return }
     if (state === 'unknown') { state = 'still'; from = i }
 
     // look for a turn
@@ -137,14 +148,14 @@ export function createLiveBreath({ learnS = 12, keepS = 90, minSize = MIN_SIZE }
   }
 
   return {
-    push(t, v, held = 1) {
+    push(t, v, held = 1, why = null) {
       if (prevT == null || t - prevT > 1500) {          // first sample, or a hole: start the filter again
         if (prevT != null && Number.isFinite(depth)) lose(t, 'Signal paused')
         lp = createBiquad('lowpass', 1.2, LIVE_HZ)
         prevT = t; prevV = v; next = Math.ceil(t / step) * step
         return state
       }
-      while (next <= t) { const f = (next - prevT) / (t - prevT || 1); sample(next, prevV + (v - prevV) * f, held); next += step }
+      while (next <= t) { const f = (next - prevT) / (t - prevT || 1); sample(next, prevV + (v - prevV) * f, held, why); next += step }
       prevT = t; prevV = v
       return state
     },
@@ -152,6 +163,7 @@ export function createLiveBreath({ learnS = 12, keepS = 90, minSize = MIN_SIZE }
     get reason() { return reason },
     get level() { return level },
     get breaths() { return breaths },
+    get gaps() { return gaps },
     get depth() { return depth },
     get current() { return cur },
     get trace() { return { t: T, v: Y } },

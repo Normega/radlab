@@ -35,7 +35,7 @@ export default function Results({ score, problem, pacer, blocks, video, saveErro
               ))}
             </ul>
           )}
-          {pacer && <p style={S.hint}>A miss can be yours or the camera’s. The targets are proposals.</p>}
+          {pacer && <p style={S.hint}>A miss can be yours or the camera’s. Shaded parts were left out because the camera could not tell. The targets are proposals.</p>}
           {saveError && <p style={S.err} role="alert">{saveError}</p>}
           {hasTag && <p style={S.hint}>The tag is the comparison here, not proof. The targets are the plan’s proposals for a person sitting still.</p>}
           {sent && <p style={sent === 'failed' ? S.err : S.p} role="status">{SENT[sent]}</p>}
@@ -56,6 +56,11 @@ export default function Results({ score, problem, pacer, blocks, video, saveErro
           <div style={S.col}>
             <Trace block={b} camDepth={score.camera.depthPx} tagDepth={score.tag?.depthMg} hasTag={hasTag && b.kind !== 'empty'} cues={blocks?.[i]?.cues} row={pacer?.rows[i]} />
             <p style={S.p}>{describe(b, pacer?.rows[i])}</p>
+            {pacer?.rows[i].moves?.length > 0 && (
+              <ul style={S.moves}>
+                {pacer.rows[i].moves.map((m, k) => <li key={k}>{m.text}: {moveWords(m)}</li>)}
+              </ul>
+            )}
           </div>
         </Card>
       ))}
@@ -71,13 +76,19 @@ export default function Results({ score, problem, pacer, blocks, video, saveErro
   )
 }
 
+function moveWords(m) {
+  const back = m.backS === 0 ? 'the camera kept track' : m.backS == null ? 'the camera did not recover before the next one' : `the camera could tell again after ${m.backS} s`
+  return `${back}. ${m.judged ? `${m.found} of ${m.judged} breaths found` : 'No breath could be judged'}${m.asked > m.judged && m.judged ? `, ${m.asked - m.judged} not judged` : ''}.`
+}
+
 function describe(b, row) {
-  const unknown = b.unknownPct >= 1 ? ` ${Math.round(b.unknownPct)}% was marked unknown.` : ''
+  const unknown = b.unknownPct >= 1 ? ` The camera could not tell for ${Math.round(b.unknownPct)}% of this step.` : ''
   if (b.kind === 'empty') return `Camera: ${plural(b.camCount, 'breath')}.${unknown}`
   if (row?.asked) {
-    const unsure = row.missed.filter(m => m.notSure).length
-    return `${row.found} of ${row.asked} matched the line, ${row.missed.length} missed${unsure ? ` (${unsure} while the camera could not tell)` : ''}, ${row.extra} extra.`
-      + `${row.found ? ` Breaths began ${(row.lagMs / 1000).toFixed(1)} s after the line.` : ''} As it happened: ${row.live.found} found, ${row.live.extra} extra.${unknown}`
+    const out = row.asked - row.judged
+    return `${row.found} of ${row.judged} matched the line, ${row.missed.length} missed, ${row.extra} extra.`
+      + `${out ? ` ${plural(out, 'more breath')} not judged, because the camera could not tell.` : ''}`
+      + `${row.found ? ` Breaths began ${(row.lagMs / 1000).toFixed(1)} s after the line.` : ''} As it happened: ${row.live.found} of ${row.live.judged} found, ${row.live.extra} extra.${unknown}`
   }
   const hold = b.kind === 'hold' ? ` During the holds, the camera saw ${b.holdBreathsCam}${b.holdBreathsTag != null ? ` and the tag ${b.holdBreathsTag}` : ''}.` : ''
   if (b.tagCount == null) return `Camera: ${plural(b.camCount, 'breath')}.${hold}${unknown}`
@@ -88,7 +99,7 @@ function describe(b, row) {
 
 // Camera and tag, each scaled by its own normal breath, on one time axis.
 // The line that was followed is drawn behind the camera's trace; a red mark under
-// it is a paced breath the camera missed.
+// it is a paced breath the camera missed. Shaded = left out, the camera could not tell.
 function Trace({ block, camDepth, tagDepth, hasTag, cues, row }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -148,6 +159,7 @@ const S = {
   p: { fontSize: 16, lineHeight: 1.5, color: 'var(--tx)', margin: 0 },
   hint: { fontSize: 14, lineHeight: 1.5, color: 'var(--tx2)', margin: 0, overflowWrap: 'anywhere' },
   err: { fontSize: 14, lineHeight: 1.5, color: 'var(--err-tx)', margin: 0 },
+  moves: { margin: 0, paddingLeft: 24, fontSize: 16, lineHeight: 1.5, color: 'var(--tx)' },
   list: { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' },
   item: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '8px 0', borderBottom: '1px solid var(--bd)' },
   itemWords: { display: 'flex', flexDirection: 'column', minWidth: 0 },

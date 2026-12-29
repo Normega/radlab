@@ -1,7 +1,8 @@
 // Headless checks for Camera Scope's movement tracker, on simulated video.
 //   node src/games/shared/breath/cameraBreath.test.mjs   (also in `npm test`)
 
-import { planeToGray, createCameraProcessor, createTileTracker, createSimPerson, workingSize, learnWeights, toGray, correlation } from './cameraBreath.js'
+import { createCameraProcessor } from './cameraProcessor.js'
+import { planeToGray, createTileTracker, createSimPerson, workingSize, learnWeights, toGray, correlation } from './cameraBreath.js'
 
 let pass = 0, fail = 0
 const ok = (cond, msg) => { if (cond) { pass++; console.log('  ok', msg) } else { fail++; console.log('  ✗ FAIL', msg) } }

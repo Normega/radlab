@@ -3,6 +3,7 @@
 
 import { encodeAccFrame, decodeE8sFrame } from './e8sSignal.js'
 import { CAMERA_ALGO_VERSION, GRID_HZ, borderTiles, createCombiner, learnFromGrid } from './cameraBreath.js'
+import { QUALITY_VERSION, censored, createFollower } from './signalQuality.js'
 
 export const FILE_FORMAT = 'camera-scope-1'
 export const GET_READY_S = 6
@@ -66,6 +67,11 @@ export const SETS = [
     { id: 'movepaced', kind: 'paced', seconds: 72, pace: { bpm: 10, size: 0.7 }, title: 'Follow the line and move when asked', say: 'Breathe with the line. Keep following it when I ask you to move.',
       cues: MOVES.map((m, i) => [10 + 12 * i, m]) },
   ] },
+  { id: 'position', title: 'Changing position', about: 'You follow the line and change how you sit four times, staying that way each time. The camera should notice, learn you again, and carry on.', steps: [
+    CALM,
+    { id: 'positions', kind: 'paced', seconds: 150, pace: { from: 2.5, to: 9 }, title: 'Follow the line and change position when asked', say: 'Follow the line. When I ask you to change position, stay that way until the next one.',
+      cues: [[20, 'Lean back'], [50, 'Turn a little to one side'], [80, 'Move closer'], [110, 'Sit up as before']], note: 'If you lose the line, pick it up again at the next breath.' },
+  ] },
   { id: 'full', title: 'Full test', about: 'The first test: normal, slow, holds, shallow, reading aloud, changing position, empty chair.', steps: STEPS },
 ]
 export const stepById = (id) => SETS.flatMap(s => s.steps).find(s => s.id === id)
@@ -123,6 +129,7 @@ export function pacerAt(cues, t) {
 export function blockFor(step, t0, t1 = t0 + step.seconds * 1000, { seed = 1, cues = null } = {}) {
   const b = { id: step.id, kind: step.kind, t0, t1 }
   if (step.holds) b.holds = step.holds.map(([a, c]) => [t0 + a * 1000, t0 + c * 1000]).filter(h => h[0] < t1)
+  if (step.cues) b.asks = step.cues.map(([a, text]) => ({ t: t0 + a * 1000, text })).filter(a => a.t < t1)
   if (step.bpm) b.bpm = step.bpm
   if (step.bpm || step.pace) {
     const all = cues ?? (step.pace?.from ? changingCues(t0, step.seconds, step.pace, seed) : steadyCues(t0, t0 + step.seconds * 1000, step.pace ?? step))
@@ -136,8 +143,10 @@ export function blockFor(step, t0, t1 = t0 + step.seconds * 1000, { seed = 1, cu
 
 // The one breathing trace used for scoring: which tiles breathe is learned from
 // the normal step (or the paced ones, if there is no normal step), then applied
-// to the whole recording.
-// lost = times when too little of the person was tracked to say anything.
+// to the whole recording. After a movement they are learned again from the next
+// clean stretch (signalQuality.js), as the live view does; the pacer is never used.
+// lost = times to leave out: too little of the person tracked, or movement.
+// whys = what the live view could have said at each sample. relearned = times.
 export function cameraTrace(grid, blocks) {
   const calm = blocks.filter(b => b.kind === 'normal' && b.t1 - b.t0 >= 20000), from = calm.length ? calm : blocks.filter(b => b.kind === 'normal' || b.kind === 'paced')
   const inBlock = (t) => from.some(b => t >= b.t0 && t <= b.t1)
@@ -147,23 +156,27 @@ export function cameraTrace(grid, blocks) {
   const pick = (a) => idx.map(i => a[i])
   const weights = learnFromGrid({ up: pick(grid.up), ok: pick(grid.ok), sway: pick(grid.sway) }, grid.cols, grid.rows)
   if (weights.used < 3) return null
-  const mix = createCombiner(borderTiles(grid.cols, grid.rows), 0.01), v = [], lost = []
-  grid.t.forEach((t, i) => {
-    const m = mix.push({ values: grid.up[i], ok: grid.ok[i], sway: grid.sway[i] ?? NaN }, weights)
-    v.push(m.v)
-    if (i && m.held < 0.5) lost.push(t)
+  const mix = createCombiner(borderTiles(grid.cols, grid.rows), 0.01), v = [], lost = new Set(), held = []
+  const follow = createFollower({ cols: grid.cols, rows: grid.rows, model: weights, rolling: false })
+  const steps = grid.t.map((t, i) => {
+    const sway = grid.sway[i] ?? NaN, f = follow.push({ t, up: grid.up[i], ok: grid.ok[i], sway: Number.isFinite(sway) ? sway : null })
+    const m = mix.push({ values: grid.up[i], ok: grid.ok[i], sway }, f.model)
+    v.push(m.v); held.push(i ? m.held : 1)
+    if (i && m.held < 0.5) lost.add(t)
+    return f
   })
-  return { t: grid.t.slice(), v, lost, weights }
+  for (const t of censored(grid.t, steps)) lost.add(t)
+  return { t: grid.t.slice(), v, lost: [...lost].sort((a, b) => a - b), weights, held, whys: steps.map(f => f.why), relearned: grid.t.filter((_, i) => steps[i].relearned) }
 }
 
 // ── Saved file ──────────────────────────────────────────────────────────────
 // Movement numbers only: no picture, no sound. Times are ms from startT. video says
 // which file beside this one holds the pictures, if they were kept, and when each
 // was taken. review is what the person said about each step before seeing a result.
-export function buildSessionFile({ startT, wallMs, camInfo, grid, tag, blocks, events, meta, summary, live = [], plan = null, review = null, video = null }) {
+export function buildSessionFile({ startT, wallMs, camInfo, grid, tag, blocks, events, meta, summary, live = [], left = null, plan = null, review = null, video = null }) {
   const rel = (t) => Math.round((t - startT) * 10) / 10
   return JSON.stringify({
-    format: FILE_FORMAT, algo: CAMERA_ALGO_VERSION,
+    format: FILE_FORMAT, algo: CAMERA_ALGO_VERSION, quality: QUALITY_VERSION,
     started_at: new Date(wallMs).toISOString(),
     meta, plan, review, camera: camInfo,
     video: video && { ...video, t: video.t.map(rel) },
@@ -178,6 +191,7 @@ export function buildSessionFile({ startT, wallMs, camInfo, grid, tag, blocks, e
       lost: grid.ok.map(r => { const out = []; r.forEach((v, k) => { if (!v) out.push(k) }); return out }),
     },
     live: live.map(b => ({ on: rel(b.on), peak: rel(b.peak), end: rel(b.end), size: Math.round(b.size * 100) / 100 })),
+    left_out: left && { spans: left.spans.map(x => ({ t0: rel(x.t0), t1: rel(x.t1), why: x.why })), relearned: left.relearned.map(rel) },
     summary,
   })
 }

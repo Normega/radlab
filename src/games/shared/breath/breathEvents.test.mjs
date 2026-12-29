@@ -3,7 +3,8 @@
 
 import { detectBreaths, matchOnsets, bestLag, toGrid, scoreSession, typicalDepth } from './breathEvents.js'
 import { STEPS, blockFor, cameraTrace, createSimSession, buildSessionFile, FILE_FORMAT } from './cameraScopeSession.js'
-import { createCameraProcessor, createSimPerson, lowpass0 } from './cameraBreath.js'
+import { createSimPerson, lowpass0 } from './cameraBreath.js'
+import { createCameraProcessor } from './cameraProcessor.js'
 import { createLiveBreath } from './liveBreath.js'
 
 let pass = 0, fail = 0

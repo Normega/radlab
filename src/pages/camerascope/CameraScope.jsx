@@ -33,14 +33,15 @@ import { useCameraFrames } from '../../games/shared/breath/useCameraFrames'
 import { useE8sAdvertisements, FLAG_URL } from '../../games/shared/breath/useE8sAdvertisements'
 import { createE8sProcessor, createReceptionStats } from '../../games/shared/breath/e8sSignal.js'
 import { fileStamp } from '../../games/shared/breath/beltScopeSignal.js'
-import { createCameraProcessor, createSimPerson } from '../../games/shared/breath/cameraBreath.js'
+import { createSimPerson } from '../../games/shared/breath/cameraBreath.js'
+import { createCameraProcessor } from '../../games/shared/breath/cameraProcessor.js'
 import { createLiveBreath } from '../../games/shared/breath/liveBreath.js'
 import { scoreSession } from '../../games/shared/breath/breathEvents.js'
 import { scorePacerSession } from '../../games/shared/breath/pacerScore.js'
 import { SETS, setMinutes, cameraTrace, buildSessionFile, createSimSession } from '../../games/shared/breath/cameraScopeSession.js'
 import { PLACEMENTS } from '../../games/shared/breath/tagScopeStream.js'
 
-const PAGE_VERSION = '2.1'
+const PAGE_VERSION = '2.2'
 const loadRecorder = import.meta.env.DEV ? () => import('./grayRecorder.js') : null      // never in the site's build
 const STATS_MS = 500
 const SIM_W = 280, SIM_H = 480, SIM_FPS = 12
@@ -107,7 +108,7 @@ export default function CameraScope() {
     seen.current.cam = performance.now()
     const s = camProc.current.pushFrame(t, gray)
     if (s) rec.current?.video?.push(t, gray, w, h)          // exactly the frames that were measured
-    if (s?.ready) breath.current.push(s.t, s.v, s.held)
+    if (s?.ready) breath.current.push(s.t, s.v, s.held, s.why)
   }, [])
 
   const onPacket = useCallback(({ t, decoded }) => {
@@ -283,7 +284,7 @@ export default function CameraScope() {
   const onBlock = (block) => { rec.current?.blocks.push(block) }
   const onEvent = (kind, fields, t) => {
     rec.current?.events.push({ t, kind, ...fields })
-    if (kind === 'cue') simRef.current?.setPosture({ 'Lean back': 1, 'Sit forward': -0.8 }[fields.text] ?? 0)
+    if (kind === 'cue') simRef.current?.setPosture({ 'Lean back': 1, 'Sit forward': -0.8, 'Turn a little to one side': 0.4, 'Move closer': -0.8 }[fields.text] ?? 0)
   }
   const onDone = (completed, ranOut) => {
     const r = rec.current
@@ -306,13 +307,13 @@ export default function CameraScope() {
     }
     let file = null
     const live = breath.current?.breaths.slice() ?? []
-    const pacer = score && r.blocks.some(b => b.cues) ? scorePacerSession({ blocks: r.blocks, score, live, current: breath.current?.current }) : null
+    const pacer = score && r.blocks.some(b => b.cues) ? scorePacerSession({ blocks: r.blocks, score, live, current: breath.current?.current, gaps: breath.current?.gaps }) : null
     if (r.blocks.length && proc) {
       const slim = score && { ...score, pacer, blocks: score.blocks.map(({ trace: _trace, camBad: _bad, ...b }) => b) }
       const camInfo = { ...(isSim ? { simulated: true } : cam.info()), cols: proc.tracker.cols, rows: proc.tracker.rows, tile: proc.tracker.tile, perf: r.perf }
       file = (review, video) => new File([buildSessionFile({
         plan: { set: setId, seed }, review, video, camInfo,
-        startT: r.startT, wallMs: r.wallMs, grid: proc.grid, tag: tagData, blocks: r.blocks, events: r.events, summary: slim, live,
+        startT: r.startT, wallMs: r.wallMs, grid: proc.grid, tag: tagData, blocks: r.blocks, events: r.events, summary: slim, live, left: proc,
         meta: { page_version: PAGE_VERSION, placement, distance, note: note.trim() || null, completed, simulated: isSim, facing, user_agent: navigator.userAgent },
       })], `camera_scope_${fileStamp(r.wallMs)}.json`, { type: 'application/json' })
     }

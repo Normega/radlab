@@ -17,7 +17,7 @@
 import { lowpass0, filtfilt } from './cameraBreath.js'
 import { createBandpass, covariance3, topEigen3 } from './beltScopeSignal.js'
 
-export const EVENTS_VERSION = 'events-2.0'
+export const EVENTS_VERSION = 'events-2.1'
 export const EVENT_HZ = 20
 export const SMOOTH_HZ = 0.8
 

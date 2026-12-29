@@ -61,7 +61,24 @@ Norm chose the pacer as the main ground truth, short sessions, and saved video. 
 - **Slow**: about 75 ms of work a frame, so 5 frames/s, even on the smaller 360 x 480 picture. The budget is 20 ms. The cause is not measured yet.
 - How to run it: USB debugging on, `adb reverse tcp:5173 tcp:5173`, then `http://localhost:5173/camera-scope` in Chrome on the phone. Vite listens on IPv6 loopback only, so a small forwarder from 127.0.0.1:5173 to [::1]:5173 was needed.
 
-**Next session: Moving** (about 4 minutes, added 2026-12-28, checked only with the simulated person). Five 9 s holds with one movement in each (hands, reaching, nodding, shifting, touching the face), then the same movements while following the line at 10 a minute. The replay now prints any breath found in a hold, the movement before it, and its likeness (the pattern measure above). Nothing uses likeness to decide yet.
+**2026-12-28, Changing pace, Pixel 6 held in the hand, web version** (database id `3b2a55fe-1090-4735-85ba-033bdf7e516f`). About 29 frames/s. Found 22 of 22, no extras, the same live. Chance 35%. None in either 10 s hold. Screens were changing the light behind him.
+
+**2026-12-29, Moving, Pixel 6, web version** (`camera_scope_20261229-124852`). Someone walked behind partway through. With the code of 2026-12-28: 8 of 12 paced breaths (4 live; chance 44%) and 2 false breaths in the five holds, after "Reach forward" and "Nod twice". A movement check chosen beforehand (misfit over 2.5 times the calm level) missed both. It led to the rule below.
+
+## Leaving out bad signal, and learning again (2026-12-29)
+
+`signalQuality.js`, used the same way by the live view and by scoring.
+
+- **Moving**: flagged when 20% of the tiles that breathe lose their patch, or when the tiles in front of the person that do not breathe (the head) move 1.2 breath sizes in half a second. 0.7 s either side is left out.
+- **Not sure**: over 3 s, the shared breath explains less than 35% of the movement of the typical breathing tile.
+- **Recalibrating**: the same after a movement. The tiles are learned again from the first 10 s of clean signal, only if one shared pattern explains 65% of the movement. The pacer is never used.
+- **Scoring**: a paced breath is judged only if the signal is clear from 0.5 s before its cue to 2 s after (live: until the next breath has begun). The rest are "not judged", never found or missed. Every score comes with the share of time that was usable (target 80%).
+- **On all nine recordings**: 184 of 185 judged paced breaths found, 1 extra; 9 not judged, 8 of them in Moving and 1 at a cough. No breath in any hold or empty chair. Moving: 4 of 4 judged, 48% usable. Reading aloud: a third left out.
+- **These are the recordings the rule was chosen on.** It is not yet tested. The cut-offs are now fixed (`quality-1.0`); the next Moving and Changing position sessions are the test. If they are changed after that, those two become tuning data too.
+- **Pass marks, set before recording**: no breath in the holds; at least 95% of judged breaths found; in Changing position, usable again within 15 s of each move.
+- Known limit: small hand movements may pass unflagged. In the simulation of someone walking behind without a break, 7 of 16 breaths are left out, none false.
+
+**Next sessions**: Moving again, and **Changing position** (new, about 3 minutes: the changing line while leaning back, turning, moving closer and sitting up, staying that way each time).
 
 **Phone speed** (2026-12-28, measured on the Pixel 6). Of about 75 ms a frame, the tracker took 3. Chrome shrinking 960 x 1280 to 360 x 480 through a canvas and reading it back took 70. Now a phone is asked for 480 x 640 and the brightness plane is copied with `VideoFrame.copyTo`: 13.5 ms in all (90th percentile 20), 30 frames/s, same grey values on that camera. The desktop still uses the canvas. Any format we cannot read directly falls back to it. Not checked: a full session at this speed, and whether the smaller picture shows the same width of view.
 
@@ -103,6 +120,8 @@ Desktop webcam, 70 cm, about 12 frames/s with Norm in view, tag between shirt an
 
 - `src/games/shared/breath/cameraBreath.js`: tile tracker, shake and sway removal, choice of tiles
 - `src/games/shared/breath/breathEvents.js`: breaths after the fact, scoring
+- `src/games/shared/breath/signalQuality.js`: movement, what to leave out, learning the tiles again
+- `src/games/shared/breath/cameraProcessor.js`: frames in, one live trace out
 - `src/games/shared/breath/liveBreath.js`: breaths as they happen
 - `src/games/shared/breath/cameraScopeSession.js`: steps, saved file
 - `src/games/shared/breath/cameraReplay.mjs`: re-score saved recordings

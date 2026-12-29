@@ -7,11 +7,17 @@ import { compareLive } from '../../games/shared/breath/breathEvents.js'
 // shown is what a game would get.
 
 const WORDS = {
-  learning: 'Learning your breathing', inhale: 'Breathing in', exhale: 'Breathing out', still: 'Still', unknown: 'Not sure',
+  learning: 'Learning your breathing', inhale: 'Breathing in', exhale: 'Breathing out', still: 'Still', unknown: 'Can’t tell',
 }
 const HINTS = {
   learning: 'Sit still and breathe normally for about 20 seconds.',
   still: 'No breathing movement: a hold, a pause, or nobody there.',
+}
+// What the live detector gives as its reason, in words for the screen.
+const REASONS = {
+  Moving: ['Moving', 'Breaths are not counted until you are still.'],
+  Recalibrating: ['Recalibrating', 'You moved. Sit still and breathe normally for about 10 seconds.'],
+  'Not sure': ['Can’t tell', 'The movement does not look like breathing.'],
 }
 const WINDOW_MS = 24000
 const DRAW_MS = 30
@@ -41,7 +47,8 @@ export default function LiveView({ liveRef, camRef, tagRef, hasTag, cameraOk, on
   }, [liveRef, camRef, tagRef, hasTag, from])
 
   const state = cameraOk ? now.state : 'unknown'
-  const hint = !cameraOk ? 'The camera has stopped.' : state === 'unknown' ? now.reason : HINTS[state] || ''
+  const [why, whyHint] = (cameraOk && state === 'unknown' && REASONS[now.reason]) || []
+  const hint = !cameraOk ? 'The camera has stopped.' : whyHint ?? (state === 'unknown' ? now.reason : HINTS[state] || '')
   return (
     <div style={S.overlay} role="dialog" aria-label="Live breath tracking">
       <div style={S.top}>
@@ -53,7 +60,7 @@ export default function LiveView({ liveRef, camRef, tagRef, hasTag, cameraOk, on
       </div>
       <div style={S.panel}>
         <div style={S.words}>
-          <span style={S.state} aria-live="polite">{WORDS[state]}</span>
+          <span style={S.state} aria-live="polite">{why ?? WORDS[state]}</span>
           <span style={S.hint}>{hint}</span>
         </div>
         <Ribbon liveRef={liveRef} matchRef={matchRef} />
@@ -61,7 +68,7 @@ export default function LiveView({ liveRef, camRef, tagRef, hasTag, cameraOk, on
           <Stat name="A minute" value={num(now.rate, 1)} />
           <Stat name="Out to in" value={Number.isFinite(now.ratio) ? `${now.ratio.toFixed(1)} : 1` : '–'} />
           <Stat name="Evenness" value={Number.isFinite(now.evenness) ? `${Math.round(100 * now.evenness)}%` : '–'} />
-          <Stat name="Not sure" value={`${Math.round(100 * now.unknown)}%`} />
+          <Stat name="Usable" value={`${Math.round(100 * (1 - now.unknown))}%`} />
         </dl>
         <div style={S.foot}>
           <span style={S.hint}>

@@ -14,7 +14,7 @@ import path from 'path'
 import { stepById, blockFor, cameraTrace } from './cameraScopeSession.js'
 import { scoreSession, matchOnsets, median } from './breathEvents.js'
 import { createLiveBreath } from './liveBreath.js'
-import { createCameraProcessor } from './cameraBreath.js'
+import { createCameraProcessor } from './cameraProcessor.js'
 import { scorePacerSession } from './pacerScore.js'
 
 export function loadSession(text) {
@@ -83,8 +83,8 @@ export function replay({ blocks, grid, tag }) {
   const camera = cameraTrace(grid, blocks)
   if (!camera) return null
   const score = scoreSession({ blocks, camera, tag: null })
-  const live = createLiveBreath(), lost = new Set(camera.lost)
-  camera.t.forEach((t, i) => live.push(t, camera.v[i] * score.camera.polarity, lost.has(t) ? 0 : 1))
+  const live = createLiveBreath()
+  camera.t.forEach((t, i) => live.push(t, camera.v[i] * score.camera.polarity, camera.held[i], camera.whys[i]))
   const like = likeness({ blocks, grid }, camera, score.camera.onsets), inHolds = []
   const rows = score.blocks.map((r, k) => {
     const b = blocks[k], inside = live.breaths.map(x => x.on).filter(t => t >= b.t0 && t <= b.t1)
@@ -110,7 +110,7 @@ export function replay({ blocks, grid, tag }) {
     return row
   })
   const tagHz = tag ? tag.t.length / ((tag.t[tag.t.length - 1] - tag.t[0]) / 1000) : null
-  return { rows, inHolds, pacer: blocks.some(b => b.cues) ? scorePacerSession({ blocks, score, live: live.breaths, current: live.current }) : null, tagHz, tiles: camera.weights.used, sizePx: score.camera.depthPx }
+  return { rows, inHolds, pacer: blocks.some(b => b.cues) ? scorePacerSession({ blocks, score, live: live.breaths, current: live.current, gaps: live.gaps }) : null, tagHz, tiles: camera.weights.used, sizePx: score.camera.depthPx }
 }
 
 if (process.argv[1]?.endsWith('cameraReplay.mjs')) {
@@ -133,7 +133,8 @@ if (process.argv[1]?.endsWith('cameraReplay.mjs')) {
     for (const x of r.inHolds) console.log(x)
     if (r.pacer) {
       const pct = (v) => (Number.isFinite(v) ? `${Math.round(100 * v)}%` : '-')
-      console.table(r.pacer.rows.filter(x => x.asked).map(x => ({ step: x.id, found: `${x.found} of ${x.asked}`, extra: x.extra, notSure: x.missed.filter(m => m.notSure).length, live: `${x.live.found}, ${x.live.extra} extra`, chance: pct(x.chance.mean), lagMs: x.lagMs, scatterMs: Math.round(x.scatterMs), intervalOff: Number.isFinite(x.intervalPct) ? `${x.intervalPct.toFixed(1)}%` : '-', sizeR: Number.isFinite(x.sizeR) ? x.sizeR.toFixed(2) : '-', followR: x.followR.toFixed(2) })))
+      console.table(r.pacer.rows.filter(x => x.asked).map(x => ({ step: x.id, found: `${x.found} of ${x.judged}`, notJudged: x.asked - x.judged, usable: pct(x.usable), extra: x.extra, extraOut: x.extraOut, live: `${x.live.found} of ${x.live.judged}, ${x.live.extra} extra`, chance: pct(x.chance.mean), lagMs: x.lagMs, scatterMs: Math.round(x.scatterMs), intervalOff: Number.isFinite(x.intervalPct) ? `${x.intervalPct.toFixed(1)}%` : '-', sizeR: Number.isFinite(x.sizeR) ? x.sizeR.toFixed(2) : '-', followR: x.followR.toFixed(2) })))
+      for (const x of r.pacer.rows) for (const m of x.moves ?? []) console.log(`after "${m.text}": ${m.backS === 0 ? 'never lost track' : m.backS == null ? 'not back before the next' : `back in ${m.backS} s`}, found ${m.found} of ${m.judged} judged (${m.asked} asked)`)
       for (const c of r.pacer.checks) console.log(`${c.pass ? 'met    ' : 'NOT MET'} ${c.label}: ${c.value} (${c.target})`)
     }
   }

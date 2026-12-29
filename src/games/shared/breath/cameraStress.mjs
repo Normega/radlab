@@ -7,8 +7,10 @@
 // a fixed box, two moving averages, peaks at least 2 s apart. It is given the
 // constant time shift that suits it best. The simulation was written alongside
 // the tracker, so this compares methods; it does not predict accuracy on people.
+// "unseen" = breaths not found while the live view was saying it could not tell.
 
-import { createCameraProcessor, createSimPerson } from './cameraBreath.js'
+import { createSimPerson } from './cameraBreath.js'
+import { createCameraProcessor } from './cameraProcessor.js'
 import { createLiveBreath } from './liveBreath.js'
 import { matchOnsets } from './breathEvents.js'
 
@@ -25,6 +27,7 @@ const CASES = {
   'Two 15 s holds': { holds: [25, 55] },
   'Small after large': { grow: t => (t < 45 ? 1.6 : 0.4), bpm: 14 },
   'Leaning early on': { lift: t => 10 * Math.min(1, Math.max(0, (t - 14) / 1.5)) },
+  'Three quick moves': { lift: t => 14 * (Math.min(1, Math.max(0, (t - 40) / 0.4)) - Math.min(1, Math.max(0, (t - 60) / 0.4)) + Math.min(1, Math.max(0, (t - 80) / 0.4))) },
   'Swaying 6 px': { pose: t => ({ side: 6 * wave(t, 0.11) + 2 * wave(t, 0.31) }) },
   'Swaying, plain shirt': { plain: true, pose: t => ({ side: 6 * wave(t, 0.11) + 2 * wave(t, 0.31) }) },
   'Phone shaking 2 px': { pose: t => ({ shakeX: 1.5 * wave(t, 0.23), shakeY: 2 * wave(t, 0.17) + 0.6 * wave(t, 0.9) }) },
@@ -82,11 +85,11 @@ function firstAttempt() {
 const inside = (t) => t > 24000 && t < seconds * 1000 - 4000
 function count(truth, found, tol) {
   const m = matchOnsets(truth, found, tol), hit = new Set(m.map(p => p.j))
-  return { hit: m.filter(p => inside(truth[p.i])).length, extra: found.filter((t, j) => inside(t) && !hit.has(j)).length }
+  return { missed: truth.filter((t, i) => inside(t) && !m.some(p => p.i === i)), hit: m.filter(p => inside(truth[p.i])).length, extra: found.filter((t, j) => inside(t) && !hit.has(j)).length }
 }
 
-const total = { n: 0, hit: 0, extra: 0, oldHit: 0, oldExtra: 0 }
-console.log(`${'Case'.padEnd(26)}${'breaths'.padStart(8)}${'found'.padStart(8)}${'false'.padStart(7)}   | March: found, false`)
+const total = { n: 0, hit: 0, extra: 0, unseen: 0, oldHit: 0, oldExtra: 0 }
+console.log(`${'Case'.padEnd(26)}${'breaths'.padStart(8)}${'found'.padStart(8)}${'false'.padStart(7)}${'unseen'.padStart(8)}   | March: found, false`)
 for (const [name, c] of Object.entries(CASES)) {
   if (only && !name.toLowerCase().includes(only.toLowerCase())) continue
   const person = createSimPerson({ w: W, h: H, plain: c.plain, blankWall: c.blankWall, noise: c.noise, smoothNoise: true, seed: seed % 97 }), cam = createCameraProcessor({ w: W, h: H })
@@ -97,15 +100,16 @@ for (const [name, c] of Object.entries(CASES)) {
   for (let t = 0; t < seconds; t += gap()) {
     const g = person.frame({ up: (c.px || 3) * (c.grow?.(t) ?? 1) * b.at(t) + (c.lift?.(t) ?? 0), ...c.pose?.(t) })
     const s = cam.pushFrame(t * 1000, g)
-    if (s?.ready) live.push(s.t, s.v, s.held)
+    if (s?.ready) live.push(s.t, s.v, s.held, s.why)
     old.push(t * 1000, g)
   }
   const truth = name === 'Empty chair' ? [] : b.on, n = truth.filter(inside).length
   const tol = Math.min(2500, Math.max(900, 0.4 * 60000 / bpm))
   const now = count(truth, live.breaths.map(x => x.on).concat(live.current ? [live.current.on] : []), tol)
+  const T = 60000 / bpm, unseen = now.missed.filter(t => live.gaps.some(([a, b]) => b > t - 500 && a < t + 1.3 * T)).length
   let was = null
   for (let sh = -1000; sh <= 4000; sh += 250) { const r = count(truth, old.peaks().map(t => t - sh), tol); if (!was || r.hit - r.extra > was.hit - was.extra) was = r }
-  console.log(`${name.padEnd(26)}${String(n).padStart(8)}${String(now.hit).padStart(8)}${String(now.extra).padStart(7)}   | ${String(was.hit).padStart(5)}${String(was.extra).padStart(7)}`)
-  total.n += n; total.hit += now.hit; total.extra += now.extra; total.oldHit += was.hit; total.oldExtra += was.extra
+  console.log(`${name.padEnd(26)}${String(n).padStart(8)}${String(now.hit).padStart(8)}${String(now.extra).padStart(7)}${String(unseen).padStart(8)}   | ${String(was.hit).padStart(5)}${String(was.extra).padStart(7)}`)
+  total.n += n; total.hit += now.hit; total.extra += now.extra; total.unseen += unseen; total.oldHit += was.hit; total.oldExtra += was.extra
 }
-console.log(`${'Total'.padEnd(26)}${String(total.n).padStart(8)}${String(total.hit).padStart(8)}${String(total.extra).padStart(7)}   | ${String(total.oldHit).padStart(5)}${String(total.oldExtra).padStart(7)}`)
+console.log(`${'Total'.padEnd(26)}${String(total.n).padStart(8)}${String(total.hit).padStart(8)}${String(total.extra).padStart(7)}${String(total.unseen).padStart(8)}   | ${String(total.oldHit).padStart(5)}${String(total.oldExtra).padStart(7)}`)
