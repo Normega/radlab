@@ -10,7 +10,7 @@ For a Claude Code session on Norm's desktop. Read this, then `CLAUDE.md`, then t
 
 - Branch `camera-scope-desktop`, from `dev`. It holds the new finish chime, the replay script and this note. None of it is on `dev` yet. Norm has not yet approved the merge.
 - Page: `/camera-scope` (lab login). `?sim=1` runs a simulated person.
-- Nothing is uploaded. Each test is a `camera_scope_*.json` that Norm saves.
+- Since 2026-12-28 each test is also saved to `public.camera_scope_sessions` (box ticked by default). See "Web version" below.
 
 ## Update, 2026-12-28 (desktop session)
 
@@ -65,6 +65,20 @@ Norm chose the pacer as the main ground truth, short sessions, and saved video. 
 
 **Phone speed** (2026-12-28, measured on the Pixel 6). Of about 75 ms a frame, the tracker took 3. Chrome shrinking 960 x 1280 to 360 x 480 through a canvas and reading it back took 70. Now a phone is asked for 480 x 640 and the brightness plane is copied with `VideoFrame.copyTo`: 13.5 ms in all (90th percentile 20), 30 frames/s, same grey values on that camera. The desktop still uses the canvas. Any format we cannot read directly falls back to it. Not checked: a full session at this speed, and whether the smaller picture shows the same width of view.
 
+## Web version (2026-12-28)
+
+At Norm's request, so that a phone needs no cable: `https://dev.radlab.zone/camera-scope`, lab login.
+
+- When the notes are done, the page saves the file's contents to `camera_scope_sessions`. Movement numbers only.
+- To review one, write it to a file and replay it. Keep it out of the repository:
+
+```
+select id, recorded_at, session_type, file_name from camera_scope_sessions order by recorded_at desc;
+select data from camera_scope_sessions where id = '...';
+```
+
+- Checked in Chrome with its fake camera and the save intercepted: saved, failed then tried again, and box unticked. The database rules were checked in a rolled-back transaction. Not yet used by a person on a phone.
+
 ## First run on a person
 
 File: `I:\Shared drives\Behavioral Interoception\Dec2026\camera_scope_20261227-111052.json`. Keep recordings out of the repository.
@@ -106,7 +120,7 @@ node src/games/shared/breath/cameraStress.mjs
 
 - Replay needs no tag. It covers everything after the tile tracker, because the file holds tile movement and not pictures.
 - Replay runs the live detector on the final choice of tiles, so its live counts differ from the page (shallow: 1 instead of 7). The fault is the same.
-- The page works at `http://localhost:5173/camera-scope` after `npm run dev`; browsers allow the camera on localhost. Lab login uses the production Supabase project, but this page writes nothing to it.
+- The page works at `http://localhost:5173/camera-scope` after `npm run dev`; browsers allow the camera on localhost. Lab login uses the production Supabase project, and a finished test is saved there unless the box is unticked.
 
 ## Proposed order (confirm with Norm)
 
@@ -126,7 +140,7 @@ Limits: Norm's own video only, kept in one folder he chose, never handled by the
 - **Local build only.** Put the option behind `import.meta.env.DEV`, so it is not in the build that goes to dev.radlab.zone or radlab.zone. Check that it is missing from `dist/`.
 - **Off by default**, with a visible "Recording video" sign while it runs. No sound.
 - **Save to `I:\Shared drives\Behavioral Interoception\Dec2026\`**, with the movement files. Norm chose this on 2026-12-27. It is a Google shared drive, so files there upload to Google Drive and members of that drive can open them. Save videos nowhere else.
-- **No other upload.** The page itself sends nothing: no Supabase, no Vercel, no fetch of any kind.
+- **No other upload.** Video goes nowhere but that folder: no Supabase, no Vercel, no fetch of any kind. (Norm approved saving the movement numbers to Supabase on 2026-12-28. That is not video.)
 - **Never commit a video**, and never add one to a report or a shared page. Do not send frames to an outside service.
 - **Norm only for now.** Recording anyone else needs their consent and may need ethics approval. Ask Norm first.
 
