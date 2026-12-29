@@ -5,9 +5,10 @@
 // listens to the tag's Bluetooth broadcasts, so both are on one clock. Short
 // sessions of 3 to 4 minutes have the person follow a pacer, which is what the
 // camera is scored against; the first test of about 9 minutes is still here. Each
-// ends with questions about what happened, then the result and one file to save.
-// Video is read frame by frame and dropped; nothing is uploaded. In a local build
-// only, Norm can keep the frames of his own tests in one folder (grayRecorder.js).
+// ends with questions about what happened, then the result. The numbers are saved
+// to the lab's database (saveSession.js, box ticked by default) and can be saved as
+// a file. Video is read frame by frame, dropped, and never uploaded. In a local
+// build only, Norm can keep the frames of his own tests in one folder (grayRecorder.js).
 //
 // Tracking: src/games/shared/breath/cameraBreath.js. Breath detection and
 // scoring: breathEvents.js. Steps, file and simulation: cameraScopeSession.js.
@@ -25,6 +26,8 @@ import { callBack } from './sounds.js'
 import Results from './Results'
 import StepNotes from './StepNotes'
 import BreathMap from './BreathMap'
+import { sessionRow, sendSession } from './saveSession.js'
+import { supabase } from '../../lib/supabase'
 import LiveView from './LiveView'
 import { useCameraFrames } from '../../games/shared/breath/useCameraFrames'
 import { useE8sAdvertisements, FLAG_URL } from '../../games/shared/breath/useE8sAdvertisements'
@@ -37,12 +40,13 @@ import { scorePacerSession } from '../../games/shared/breath/pacerScore.js'
 import { SETS, setMinutes, cameraTrace, buildSessionFile, createSimSession } from '../../games/shared/breath/cameraScopeSession.js'
 import { PLACEMENTS } from '../../games/shared/breath/tagScopeStream.js'
 
-const PAGE_VERSION = '2.0'
+const PAGE_VERSION = '2.1'
 const loadRecorder = import.meta.env.DEV ? () => import('./grayRecorder.js') : null      // never in the site's build
 const STATS_MS = 500
 const SIM_W = 280, SIM_H = 480, SIM_FPS = 12
 const LIVE_FOCUS_Y = 0.65        // keep the shoulders in view when the picture is cropped
 const DISTANCES = ['50 cm', '70 cm', '1 m', 'more than 1 m']
+const insertSession = (row) => supabase.from('camera_scope_sessions').upsert(row, { onConflict: 'id', ignoreDuplicates: true })
 const emptyTag = () => ({ t: [], x: [], y: [], z: [], counts: [] })
 const addTag = (to, t, d) => { to.t.push(t); to.x.push(d.x); to.y.push(d.y); to.z.push(d.z); to.counts.push(d.counts) }
 
@@ -55,6 +59,8 @@ export default function CameraScope() {
   const [seed, setSeed] = useState(1)                     // makes the changing pace, new for each test
   const [folder, setFolder] = useState(null)              // where frames are kept (local build only)
   const [saveError, setSaveError] = useState(null)
+  const [toLab, setToLab] = useState(true)                // save the numbers to the lab's database
+  const [sent, setSent] = useState(null)                  // null | sending | done | failed
   const [busy, setBusy] = useState(false)
   const [facing, setFacing] = useState('user')
   const [voice, setVoice] = useState(true)
@@ -82,6 +88,7 @@ export default function CameraScope() {
   const simCanvas = useRef(null)
   const videoRef = useRef(null)
   const videoDone = useRef(null)                          // resolves once the kept frames are on disk
+  const sending = useRef(null)                            // id of the session whose saving is shown
   const endRef = useRef(null)                             // ends the running test, set by GuidedRun
 
   // ── Incoming frames and tag packets ───────────────────────────────────────
@@ -223,7 +230,8 @@ export default function CameraScope() {
   useEffect(() => () => { rec.current?.video?.close() }, [])
 
   // An unsaved result asks before the page closes.
-  const unsaved = phase === 'run' || phase === 'notes' || (phase === 'results' && result?.file && !saved)
+  const kept = saved || sent === 'done'
+  const unsaved = phase === 'run' || phase === 'notes' || (phase === 'results' && result?.file && !kept)
   useEffect(() => {
     if (!unsaved) return
     const h = (e) => { e.preventDefault(); e.returnValue = '' }
@@ -268,7 +276,7 @@ export default function CameraScope() {
       breath.current = createLiveBreath()
     }
     rec.current = { startT: t, wallMs, video, tag: emptyTag(), blocks: [], events: [], perf: [] }
-    setResult(null); setSaved(false); setPhase('run')
+    setResult(null); setSaved(false); sending.current = null; setSent(null); setPhase('run')
     fillScreen()
   }
   const onStep = (block) => { simRef.current?.setBlock(block); simRef.current?.setPosture(0) }
@@ -316,7 +324,7 @@ export default function CameraScope() {
     })()
     videoDone.current.catch(() => {})                      // told apart in finishNotes
     cam.stop(); setSimOn(false)                          // the camera light goes off with the test
-    setResult({ score, problem, pacer, blocks: r.blocks, build: file, file: null, video: null })
+    setResult({ score, problem, pacer, blocks: r.blocks, build: file, file: null, video: null, row: { id: crypto.randomUUID(), wallMs: r.wallMs, sessionType: setId, pageVersion: PAGE_VERSION } })
     setPhase(r.blocks.length ? 'notes' : 'results')
     if (ranOut) setCalling(true)
     window.scrollTo(0, 0)
@@ -333,6 +341,17 @@ export default function CameraScope() {
     setResult(v => ({ ...v, file: f, video }))
     setBusy(false); setPhase('results')
     window.scrollTo(0, 0)
+    if (toLab && !isSim && f) sendToLab(result.row, f)
+  }
+  // The result shows at once; the numbers go up behind it.
+  const sendToLab = async (row, f) => {
+    sending.current = row.id
+    const show = (state) => { if (sending.current === row.id) setSent(state) }     // a later test has its own
+    show('sending')
+    try { await sendSession(await sessionRow({ ...row, file: f }), insertSession); show('done') } catch (err) {
+      console.error('Camera Scope save:', err)
+      show('failed')
+    }
   }
   const toggleVideo = async (on) => {
     setSaveError(null)
@@ -471,6 +490,12 @@ export default function CameraScope() {
                 </div>
               )}
               {saveError && <p style={S.err} role="alert">{saveError}</p>}
+              {!isSim && (
+                <div>
+                  <Checkbox checked={toLab} onChange={e => setToLab(e.target.checked)}>Save the numbers to the lab’s database</Checkbox>
+                  <p style={S.hint}>Movement numbers, tag readings, your notes and the result, under your account. Never a picture, video or sound.</p>
+                </div>
+              )}
               <label style={S.check}>
                 <input type="checkbox" checked={voice} onChange={e => setVoice(e.target.checked)} style={S.box24} /> Spoken prompts
               </label>
@@ -480,7 +505,7 @@ export default function CameraScope() {
                 <Chip tone={tagLive ? 'success' : 'neutral'}>{tagLive ? 'Tag ready' : 'No tag yet'}</Chip>
               </div>
               <Button onClick={begin} disabled={!camReady}>Start the guided test</Button>
-              {!folder && <p style={S.hint}>Video is measured on this device and dropped straight away. The page uploads nothing; you choose whether to save or share the numbers at the end.</p>}
+              {!folder && <p style={S.hint}>Video is measured on this device and dropped straight away. It is never uploaded.</p>}
             </div>
           </Card>
         )}
@@ -491,9 +516,9 @@ export default function CameraScope() {
         {phase === 'notes' && !busy && <StepNotes blocks={result.blocks} onDone={finishNotes} />}
         {phase === 'notes' && busy && <Card><p style={S.p} role="status">Saving.</p></Card>}
         {phase === 'results' && (
-          <Results {...result} saveError={saveError} saved={saved} onSave={save} onShare={share} canShare={canShare}
+          <Results {...result} saveError={saveError} saved={saved} sent={sent} onSend={isSim ? null : () => sendToLab(result.row, result.file)} onSave={save} onShare={share} canShare={canShare}
             onAgain={() => {
-              if (result.file && !saved && !window.confirm('The file has not been saved. Discard it?')) return
+              if (result.file && !kept && !window.confirm('The file has not been saved. Discard it?')) return
               setPhase('setup')
             }} />
         )}

@@ -5,9 +5,14 @@ import Chip from '../../components/ui/Chip'
 import { stepById, pacerAt } from '../../games/shared/breath/cameraScopeSession.js'
 
 const titleOf = (id) => stepById(id)?.title ?? id
+const SENT = {
+  sending: 'Saving to the lab’s database. Keep this page open.',
+  done: 'Saved to the lab’s database.',
+  failed: 'Not saved to the lab’s database. Check the connection and try again, or save the file.',
+}
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-export default function Results({ score, problem, pacer, blocks, video, saveError, file, saved, onSave, onShare, canShare, onAgain }) {
+export default function Results({ score, problem, pacer, blocks, video, saveError, file, saved, sent, onSend, onSave, onShare, canShare, onAgain }) {
   const checks = [...(pacer?.checks ?? []), ...(score?.checks ?? []).filter(c => !pacer?.checks.length || !['hold', 'empty'].includes(c.id))]
   const missed = checks.filter(c => !c.pass).length
   const hasTag = !!score?.tag
@@ -33,9 +38,11 @@ export default function Results({ score, problem, pacer, blocks, video, saveErro
           {pacer && <p style={S.hint}>A miss can be yours or the camera’s. The targets are proposals.</p>}
           {saveError && <p style={S.err} role="alert">{saveError}</p>}
           {hasTag && <p style={S.hint}>The tag is the comparison here, not proof. The targets are the plan’s proposals for a person sitting still.</p>}
+          {sent && <p style={sent === 'failed' ? S.err : S.p} role="status">{SENT[sent]}</p>}
           {file && (
             <div style={S.row}>
-              <Button onClick={onSave}>{saved ? 'Save file again' : 'Save file'}</Button>
+              {onSend && (!sent || sent === 'failed') && <Button onClick={onSend}>{sent ? 'Try again' : 'Save to the lab'}</Button>}
+              <Button variant={onSend ? 'secondary' : 'primary'} onClick={onSave}>{saved ? 'Save file again' : 'Save file'}</Button>
               {canShare && <Button variant="secondary" onClick={onShare}>Share file</Button>}
               <Button variant="quiet" onClick={onAgain}>Run again</Button>
             </div>
