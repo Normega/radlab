@@ -911,6 +911,8 @@ for (const p of Object.values(PLATE)){ Object.assign(p, { foot: 0.037, tall: 10 
 // Every cast shadow goes through here, so the walker's answer to "Find a shadow. Look at its edge." can change how
 // all of them are drawn. (x, y) is the shadow's middle, already moved away from the light; a is its darkness.
 const shadowStyle = () => { const st = S.stop; if (st && S.phase === 'swatch' && st.try && SW[st.try] && SW[st.try].shadow) return SW[st.try].shadow; const p = sensePick('light'); return (p && SW[p.id] && SW[p.id].shadow) || null; };
+const lightTry = () => { const st = S.stop; return st && S.phase === 'swatch' && st.try && SW[st.try] && SW[st.try].dom === 'light' ? SW[st.try] : null; };
+const lightFall = () => { const w = lightTry() || (p => p && SW[p.id])(sensePick('light')); return (w && w.fall) || null; }; // how the light falls on things: the walker's answer, or the one being tried
 function shadowCast(c, x, y, rx, ry, dir, a, style = shadowStyle()){
   const ga = c.globalAlpha, E = (dx, dy, kx, ky, al, col) => { c.globalAlpha = ga * Math.min(0.7, al); c.fillStyle = col || 'rgb(44,26,62)'; c.beginPath(); c.ellipse(x + dx, y + dy, Math.max(0.3, rx * kx), Math.max(0.2, ry * ky), 0.02 * dir, 0, 6.2832); c.fill(); };
   if (!style) E(0, 0, 1, 1, a); else a *= 1.7; // a chosen shadow is drawn darker than the land's plain one, so its edge can be read
@@ -973,10 +975,18 @@ function drawPlate(c, o, sx, sy, k, e, fog, t, sway){
     pw = w / 0.92; ph = h / 0.9; shadow = w * 0.5; cols = [e.dark(C.rock), cold || kind !== 'boulder' ? snowC : e.dark([62, 128, 62])]; alphas = [1, cold ? 0.9 : kind === 'boulder' ? 0.95 : 0]; slot = kind + (cold ? 's' : ''); }
   else return false;
   if (!p.ok) return false;
-  if (k < H * 0.6){ const rx = shadow, ry = rx * 0.13; shadowCast(c, sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, L.dir, (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0))); }
-  const q = plateTint(p, vi, slot, cols, alphas, fog, e.bot, L.dir);
-  if (rot){ c.save(); c.translate(sx, sy); c.rotate(rot); c.drawImage(q, -pw / 2, -ph * (1 - p.foot), pw, ph); c.restore(); } else c.drawImage(q, sx - pw / 2, sy - ph * (1 - p.foot), pw, ph);
-  if (after) after(); return true; }
+  // how the light falls, if the walker has said: even flattens, a pool lights what is near, rim lights from behind, glints and dapples sit on the lit side
+  const fall = lightFall(), lf = fall === 'even' ? 1.07 : fall === 'pool' ? (k > F / 14 ? 1.14 : 0.8) : fall === 'rim' ? 0.74 : fall === 'glint' ? 0.86 : 1;
+  if (lf !== 1){ cols = cols.map(cc => cc.map(v => Math.min(255, v * lf))); slot += '+' + fall + (lf > 1 ? 'n' : 'f'); }
+  if (k < H * 0.6){ const rx = shadow, ry = rx * 0.13; shadowCast(c, sx - L.dir * rx * (0.42 + 0.5 * L.k), sy + ry * 0.2, rx * (1 + 0.5 * L.k), ry, L.dir, (0.2 + 0.14 * L.k) * (1 - fog) * (1 - 0.35 * (e.grey || 0)) * (fall === 'even' ? 0.45 : 1)); }
+  const q = plateTint(p, vi, slot, cols, alphas, fog, e.bot, L.dir), qr = fall === 'rim' ? plateTint(p, vi, slot + 'R', cols.map(() => [255, 238, 200]), alphas, fog, e.bot, L.dir) : null, rdx = L.dir * pw * 0.011, rdy = -ph * 0.005;
+  if (rot){ c.save(); c.translate(sx, sy); c.rotate(rot); if (qr) c.drawImage(qr, -pw / 2 + rdx, -ph * (1 - p.foot) + rdy, pw, ph); c.drawImage(q, -pw / 2, -ph * (1 - p.foot), pw, ph); c.restore(); }
+  else { if (qr) c.drawImage(qr, sx - pw / 2 + rdx, sy - ph * (1 - p.foot) + rdy, pw, ph); c.drawImage(q, sx - pw / 2, sy - ph * (1 - p.foot), pw, ph); }
+  if (after) after();
+  if ((fall === 'glint' || fall === 'dapple') && pw > 14){ const r = mulberry32(sd + 31), n = fall === 'glint' ? 3 : 5, ga = c.globalAlpha;
+    for (let i = 0; i < n; i++){ const gx = sx + L.dir * pw * (0.02 + r() * 0.16) + (r() - 0.5) * pw * 0.1, gy = sy - ph * (0.5 + r() * 0.3);
+      if (fall === 'glint') circ(c, gx, gy, Math.max(0.8, pw * 0.011), [255, 252, 240], 0.9 * (1 - fog)); else ell(c, gx, gy, pw * (0.04 + r() * 0.03), pw * (0.03 + r() * 0.02), [255, 244, 214], 0.2 * (1 - fog)); } c.globalAlpha = ga; }
+  return true; }
 // A flower from the sheet: petals, stalk and centre are tinted apart, so one plate makes every colour. It still moves:
 // the picture is sheared about its foot each frame, so the foot stays planted and the head swings by swayPx.
 // h is foot to the middle of the head; col is the petal colour before the light is put on it.
@@ -1691,6 +1701,7 @@ function drawWalk(c, t){
         ell(c, x - fw * 0.6, y, fw * 0.6, u, col, flK); ell(c, x + fw * 0.6, y, fw * 0.6, u, col, flK); } } }
   const mistK = lw('air', 'mist');
   if (mistK > 0.01){ const g = c.createLinearGradient(0, HY - H * 0.02, 0, HY + (H - HY) * 0.6); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.2, `rgba(255,255,255,${0.38 * mistK})`); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, HY - H * 0.02, W, (H - HY) * 0.62 + H * 0.02); }
+  drawLightOver(c, e);
   drawFringe(c, e, t, sway, bob);
   artGrade(c, e);
   drawWeather(c, e, t, false);
@@ -3038,9 +3049,12 @@ const SW = {
     marks: r => { const m = []; let u = 0.08; while (u < 0.86){ const n = 2 + (r() * 4 | 0); for (let i = 0; i < n && u < 0.9; i++){ const wd = 0.035 + r() * 0.03, hg = 0.08 + r() * 0.16, v = 0.6;
       m.push({ type: 'line', pts: [[u, v], [u + wd * 0.5, v - hg], [u + wd, v]], size: 0.03, shade: -1 }); u += wd + 0.008; } u += 0.07 + r() * 0.08; } return m; } },
   // light: how it falls. Drawn by LIGHT_TILE and laid on the ground by drawLightGround.
-  even: { dom: 'light', label: 'even, with no edges' }, pool: { dom: 'light', label: 'one soft pool of light' },
-  bars: { dom: 'light', label: 'slanted bars of light' }, dapple: { dom: 'light', label: 'many soft patches' },
-  glint: { dom: 'light', label: 'small bright points in the dim' },
+  even: { dom: 'light', fall: 'even', label: 'even, with no edges' }, pool: { dom: 'light', fall: 'pool', label: 'one soft pool of light' },
+  bars: { dom: 'light', fall: 'bars', label: 'slanted bars of light' }, dapple: { dom: 'light', fall: 'dapple', label: 'many soft patches' },
+  glint: { dom: 'light', fall: 'glint', label: 'small bright points in the dim' }, rim: { dom: 'light', fall: 'rim', label: 'lit from behind, with a bright edge' },
+  // the brightest thing and what its light touches: each lays its own light over everything near the walker (drawLightOver)
+  tLamp: { dom: 'light', touch: 'lamp', label: 'a warm lamp' }, tScreen: { dom: 'light', touch: 'screen', label: 'a cool screen' }, tWindow: { dom: 'light', touch: 'window', label: 'a window laid on the floor' },
+  tBeam: { dom: 'light', touch: 'beam', label: 'a beam of sun' }, tShimmer: { dom: 'light', touch: 'shimmer', label: 'light moving as off water' }, tFlicker: { dom: 'light', touch: 'flicker', label: 'a small flame' },
   // shadows: the choices for "Find a shadow. Look at its edge." Each is a way of drawing every shadow in the land (shadowCast).
   shCrisp: { dom: 'light', shadow: 'crisp', label: 'a dark shadow with one hard edge' }, shSoft: { dom: 'light', shadow: 'soft', label: 'a soft shadow with no edge' },
   shTwin: { dom: 'light', shadow: 'twin', label: 'two overlapping shadows' }, shFringe: { dom: 'light', shadow: 'fringe', label: 'a shadow with a coloured rim' },
@@ -3048,7 +3062,8 @@ const SW = {
 };
 const SW_SETS = { touch: ['sheen', 'fuzzy', 'weave', 'ridges', 'pitted'], // grain stays as the land's own faint stipple before any pick
   sound: ['hum', 'hush', 'swell', 'patter', 'murmur'], light: ['even', 'pool', 'bars', 'dapple', 'glint'],
-  shadow: ['shCrisp', 'shSoft', 'shTwin', 'shFringe', 'shBroken', 'shLong'] }; // a set named for one invitation is that invitation's own choices
+  shadow: ['shCrisp', 'shSoft', 'shTwin', 'shFringe', 'shBroken', 'shLong'],
+  falls: ['even', 'pool', 'bars', 'dapple', 'glint', 'rim'], touches: ['tLamp', 'tScreen', 'tWindow', 'tBeam', 'tShimmer', 'tFlicker'] }; // a set named for one invitation is that invitation's own choices
 // [id, the line, what the walker did (for the debrief), flags]
 const INVITES = {
   touch: [['hand', 'Feel what your hand is resting on.', 'feel what your hand was resting on'],
@@ -3098,6 +3113,29 @@ function drawTile(cnv, id, px){
     shadowCast(g, tx - px * 0.24, ty + px * 0.01, px * 0.25, px * 0.075, 1, 0.42, sw.shadow);
     g.strokeStyle = css([96, 74, 58]); g.lineWidth = Math.max(2, px * 0.05); g.lineCap = 'round'; g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx, ty - px * 0.3); g.stroke();
     g.fillStyle = css([78, 122, 80]); g.beginPath(); g.arc(tx, ty - px * 0.4, px * 0.17, 0, 6.2832); g.fill(); g.fillStyle = css([110, 150, 96]); g.beginPath(); g.arc(tx + px * 0.05, ty - px * 0.44, px * 0.09, 0, 6.2832); g.fill(); return; }
+  if (sw.touch){ // a small dim scene with the bright thing in it and its light on the floor
+    g.fillStyle = css([74, 72, 88]); g.fillRect(0, 0, px, px); g.fillStyle = css([98, 94, 104]); g.fillRect(0, px * 0.62, px, px * 0.38); const m = sw.touch;
+    const glow = (x, y, R, col, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, css(col, a)); gr.addColorStop(0.5, css(col, a * 0.4)); gr.addColorStop(1, css(col, 0)); g.fillStyle = gr; g.fillRect(0, 0, px, px); };
+    const quad = (pts, col, a) => { g.fillStyle = css(col, a); g.beginPath(); pts.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0] * px, q[1] * px)); g.closePath(); g.fill(); };
+    if (m === 'lamp'){ glow(px * 0.6, px * 0.46, px * 0.6, [255, 186, 104], 0.9); g.strokeStyle = css([40, 34, 44]); g.lineWidth = px * 0.03; g.beginPath(); g.moveTo(px * 0.6, px * 0.74); g.lineTo(px * 0.6, px * 0.42); g.stroke(); quad([[0.5, 0.42], [0.7, 0.42], [0.65, 0.28], [0.55, 0.28]], [255, 226, 170], 1); }
+    else if (m === 'screen'){ glow(px * 0.4, px * 0.5, px * 0.62, [150, 196, 255], 0.8); quad([[0.24, 0.3], [0.58, 0.3], [0.58, 0.56], [0.24, 0.56]], [214, 232, 255], 1); quad([[0.38, 0.56], [0.44, 0.56], [0.46, 0.64], [0.36, 0.64]], [40, 40, 52], 1); }
+    else if (m === 'window'){ for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++){ const x0 = 0.2 + j * 0.24 + i * 0.1, y0 = 0.66 + i * 0.13; quad([[x0, y0], [x0 + 0.2, y0], [x0 + 0.3, y0 + 0.1], [x0 + 0.1, y0 + 0.1]], [255, 240, 206], 0.9); } }
+    else if (m === 'beam'){ quad([[1, 0], [0.7, 0], [0.16, 0.84], [0.56, 0.9]], [255, 244, 214], 0.42); g.fillStyle = css([255, 244, 214], 0.7); g.beginPath(); g.ellipse(px * 0.36, px * 0.86, px * 0.22, px * 0.06, 0, 0, 6.2832); g.fill(); }
+    else if (m === 'shimmer'){ g.strokeStyle = css([214, 240, 255], 0.85); g.lineWidth = px * 0.022; g.lineCap = 'round'; for (let i = 0; i < 5; i++){ g.beginPath(); for (let u = 0; u <= 12; u++){ const x = px * (0.12 + u / 12 * 0.76), y = px * (0.66 + i * 0.06) + Math.sin(u * 1.3 + i * 2.1) * px * 0.02; g[u ? 'lineTo' : 'moveTo'](x, y); } g.stroke(); } glow(px * 0.5, px * 0.8, px * 0.5, [170, 220, 240], 0.3); }
+    else { glow(px * 0.5, px * 0.56, px * 0.42, [255, 160, 80], 0.9); quad([[0.47, 0.74], [0.53, 0.74], [0.53, 0.6], [0.47, 0.6]], [232, 224, 206], 1); g.fillStyle = css([255, 214, 120]); g.beginPath(); g.ellipse(px * 0.5, px * 0.52, px * 0.035, px * 0.075, 0, 0, 6.2832); g.fill(); }
+    return; }
+  if (sw.fall){ // the light on the ground, and a little tree it falls on
+    g.fillStyle = css(id === 'glint' || id === 'rim' ? [92, 88, 96] : [150, 145, 140]); g.fillRect(0, 0, px, px); if (LIGHT_TILE[id]) LIGHT_TILE[id](g, px, px);
+    const tx = px * 0.7, ty = px * 0.8, cy = ty - px * 0.4, R = px * 0.19, dark = id === 'glint' || id === 'rim';
+    g.strokeStyle = css([70, 54, 44]); g.lineWidth = Math.max(2, px * 0.05); g.lineCap = 'round'; g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx, ty - px * 0.28); g.stroke();
+    g.save(); g.beginPath(); g.arc(tx, cy, R, 0, 6.2832); g.clip(); g.fillStyle = css(dark ? [44, 66, 52] : id === 'even' ? [104, 142, 100] : [66, 100, 70]); g.fillRect(0, 0, px, px);
+    if (id === 'pool'){ const gr = g.createRadialGradient(tx + R * 0.2, cy - R * 0.2, 0, tx, cy, R * 1.1); gr.addColorStop(0, 'rgba(255,248,226,0.8)'); gr.addColorStop(1, 'rgba(255,248,226,0)'); g.fillStyle = gr; g.fillRect(0, 0, px, px); }
+    if (id === 'bars'){ g.fillStyle = 'rgba(255,248,226,0.6)'; for (let i = -1; i < 3; i++){ const x = tx - R + i * R * 0.8; g.beginPath(); g.moveTo(x + R * 0.7, cy - R); g.lineTo(x + R * 1.05, cy - R); g.lineTo(x + R * 0.35, cy + R); g.lineTo(x, cy + R); g.closePath(); g.fill(); } }
+    if (id === 'dapple'){ g.fillStyle = 'rgba(255,248,226,0.55)'; [[-0.4, -0.3, 0.3], [0.3, -0.5, 0.24], [0.1, 0.2, 0.3], [-0.5, 0.4, 0.2], [0.55, 0.3, 0.22]].forEach(([dx, dy, r]) => { g.beginPath(); g.ellipse(tx + dx * R, cy + dy * R, r * R, r * R * 0.8, 0, 0, 6.2832); g.fill(); }); }
+    if (id === 'glint'){ g.fillStyle = 'rgba(255,252,240,0.95)'; [[0.3, -0.4], [0.5, 0.1], [-0.1, -0.1]].forEach(([dx, dy]) => { g.beginPath(); g.arc(tx + dx * R, cy + dy * R, px * 0.018, 0, 6.2832); g.fill(); }); }
+    g.restore();
+    if (id === 'rim'){ g.strokeStyle = 'rgba(255,238,200,0.95)'; g.lineWidth = Math.max(2, px * 0.03); g.beginPath(); g.arc(tx, cy, R, -1.9, 0.9); g.stroke(); g.beginPath(); g.moveTo(tx + px * 0.03, ty); g.lineTo(tx + px * 0.03, ty - px * 0.2); g.stroke(); }
+    return; }
   if (sw.dom === 'light'){ g.fillStyle = css(id === 'glint' ? [92, 88, 96] : [150, 145, 140]); g.fillRect(0, 0, px, px); LIGHT_TILE[id](g, px, px); return; }
   g.fillStyle = css(TILE_BASE); g.fillRect(0, 0, px, px);
   const n = sw.cells || 1, cw = px / n;
@@ -3163,8 +3201,25 @@ function groundEll(c, x, z, rx, rz, col, a){
   c.fillStyle = css(col, a); c.beginPath(); c.ellipse(sx, sy, px, Math.min(py, H), 0, 0, 6.2832); c.fill();
 }
 const LIT = [255, 244, 214];
+// "Look toward the brightest thing near you, then at what its light touches": the walker's bright thing comes with them,
+// and its light lies over the ground and everything standing near. Nothing here flashes: the flame only breathes.
+function drawLightOver(c, e){
+  const tr = lightTry(), p = tr ? null : sensePick('light'), sw = tr || (p && SW[p.id]); if (!sw || !sw.touch) return;
+  const kk = tr ? clamp((S.t - S.stop.tryT) / 0.4) : clamp((S.t - p.t0) / 1.5), // a carried light comes up around the walker, it does not spread from the stop
+     m = sw.touch, t = REDUCED ? 0 : S.ambT || 0;
+  const glow = (x, y, R, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, css(col, a)); g.addColorStop(0.5, css(col, a * 0.4)); g.addColorStop(1, css(col, 0)); c.globalCompositeOperation = 'screen'; c.fillStyle = g; c.fillRect(x - R, y - R, R * 2, R * 2); c.globalCompositeOperation = 'source-over'; };
+  const dim = a => { c.fillStyle = css(NIGHT, a * kk); c.fillRect(0, 0, W, H); };
+  const at = (d, lat) => { const [x, z] = rayPoint(S.cur, S.s + d), a = S.cur.ang + 1.5708; return [x + Math.sin(a) * lat, z + Math.cos(a) * lat]; }, P = (d, lat) => { const q = toCam(...at(d, lat)); return q[1] > 1.2 ? toScr(q[0], q[1]) : null; };
+  if (m === 'lamp'){ dim(0.14); glow(W * 0.7, H * 0.68, H * 0.9, [255, 186, 104], 0.62 * kk); }
+  else if (m === 'screen'){ dim(0.18); glow(W * 0.32, H * 0.72, H * 0.8, [150, 196, 255], 0.5 * kk); }
+  else if (m === 'window'){ dim(0.12); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++){ const d0 = 4.6 + i * 1.9, d1 = d0 + 1.7, l0 = 0.9 + j * 1.5, l1 = l0 + 1.35, q = [P(d0 + l0 * 0.5, l0), P(d0 + l1 * 0.5, l1), P(d1 + l1 * 0.5, l1), P(d1 + l0 * 0.5, l0)]; if (q.every(Boolean)) poly(c, q, [255, 240, 206], 0.36 * kk); } }
+  else if (m === 'beam'){ poly(c, [[W * 0.98, 0], [W * 0.74, 0], [W * 0.2, H * 0.86], [W * 0.52, H * 0.9]], LIT, 0.14 * kk); glow(W * 0.36, H * 0.87, H * 0.32, LIT, 0.3 * kk); }
+  else if (m === 'shimmer'){ c.fillStyle = css([170, 220, 240], 0.07 * kk); c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 18; i++){ const [x, z] = at(3 + (i * 1.7) % 13, ((i * 2.3) % 10) - 5 + Math.sin(t * 0.8 + i * 1.9) * 0.4); groundEll(c, x, z, 0.75 + 0.3 * Math.sin(t * 0.6 + i), 0.22, [214, 240, 255], 0.22 * kk); } }
+  else { const f = 0.86 + 0.09 * Math.sin(t * 5.1) + 0.05 * Math.sin(t * 8.3 + 1); dim(0.22); glow(W * 0.5, H * 0.76, H * 0.55 * (0.96 + 0.04 * f), [255, 160, 80], 0.7 * kk * f); }
+}
 function drawLightGround(c, e, lp, clipDisc){
-  if (SW[lp.id] && SW[lp.id].shadow) return; // a shadow choice changes the shadows, not the ground
+  if (SW[lp.id] && (SW[lp.id].shadow || SW[lp.id].touch || lp.id === 'rim')) return; // these change the shadows, the things, or the whole light, not the ground
   const id = lp.id, front = clipDisc ? 1e9 : senseFront(lp), kk = clipDisc ? 1 : senseK(lp), dimK = 1 + e.d * 0.6;
   const inF = (x, z) => clipDisc ? Math.hypot(x - clipDisc.cx, z - clipDisc.cz) < clipDisc.r - 0.3 : Math.hypot(x - lp.cx, z - lp.cz) < front && !inStopDisc(x, z, 0.2);
   const far = zz => 1 - clamp((zz - 14) / 20);
@@ -3193,10 +3248,12 @@ function drawStopPatch(c, e){
   poly(c, outer, grey, 0.55 * k); if (inner) poly(c, inner, grey, 0.95 * k);
   const id = st.try; if (!id || kept || !inner) return;
   c.save(); c.beginPath(); inner.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p[0], p[1])); c.closePath(); c.clip();
-  if (SW[id].shadow){ // a staff stands in the patch and throws the shadow being tried; every other shadow in view changes with it
-    const [xx, zz] = toCam(...rayPoint(S.cur, st.at + 1.6)); if (zz > 1.2){ const [sx, sy] = toScr(xx, zz), k = F / zz, L = lightNow(e); c.restore(); c.globalAlpha = 1;
-      shadowCast(c, sx - L.dir * k * 0.7, sy, k * 0.85, k * 0.11, L.dir, 0.4); line(c, sx, sy, sx, sy - k * 1.25, e.dark([96, 74, 58]), Math.max(2, k * 0.07)); circ(c, sx, sy - k * 1.25, Math.max(2, k * 0.09), e.dark([120, 94, 72])); c.save(); } }
-  else if (SW[id].dom === 'light'){ c.fillStyle = css(NIGHT, 0.16); c.fillRect(0, HY, W, H - HY); drawLightGround(c, e, { id }, st); }
+  if (SW[id].dom === 'light'){ // the ground in the patch takes the light being tried, and a staff stands in it to catch that light and throw its shadow
+    if (SW[id].fall && id !== 'rim'){ c.fillStyle = css(NIGHT, 0.16); c.fillRect(0, HY, W, H - HY); drawLightGround(c, e, { id }, st); }
+    const [xx, zz] = toCam(...rayPoint(S.cur, st.at + 1.6)); if (zz > 1.2){ const [sx, sy] = toScr(xx, zz), k = F / zz, L = lightNow(e), top = sy - k * 1.25, wd = Math.max(2, k * 0.07); c.restore(); c.globalAlpha = 1;
+      shadowCast(c, sx - L.dir * k * 0.7, sy, k * 0.85, k * 0.11, L.dir, 0.4 * (id === 'even' ? 0.45 : 1)); const dk = id === 'rim' || id === 'glint' ? 0.7 : 1;
+      line(c, sx, sy, sx, top, e.dark([96, 74, 58]).map(v => v * dk), wd); circ(c, sx, top, Math.max(2, k * 0.09), e.dark([120, 94, 72]).map(v => v * dk));
+      if (id === 'rim') line(c, sx + L.dir * wd * 0.5, sy, sx + L.dir * wd * 0.5, top, [255, 238, 200], Math.max(1, wd * 0.3)); if (id === 'glint') circ(c, sx + L.dir * wd * 0.3, top, Math.max(1, wd * 0.3), [255, 252, 240], 0.95); c.save(); } }
   else { const C0 = SW[id].dom === 'sound' ? 1.5 : 0.8, lo = mix(grey, [30, 18, 40], 0.4), hi = mix(grey, [255, 250, 240], 0.6), n = Math.ceil(st.r / C0) + 1, g0x = Math.floor(st.cx / C0), g0z = Math.floor(st.cz / C0), a0 = clamp((S.t - st.tryT) / 0.4);
     for (let iz = -n; iz <= n; iz++) for (let ix = -n; ix <= n; ix++){ const hh = cellHash(g0x + ix, g0z + iz + 911), x = (g0x + ix + (hh % 997) / 997) * C0, z = (g0z + iz + ((hh >>> 10) % 613) / 613) * C0;
       if (Math.hypot(x - st.cx, z - st.cz) > st.r) continue; const [xx, zz] = toCam(x, z); if (zz < 1.2) continue;
@@ -3435,7 +3492,7 @@ function senseLine(q){
   if (q.via === 'private') return `${head} You kept it to yourself, and the patch took the land's colours.`;
   if (q.via === 'word') return `${head} You gave it a word: “${q.word}”.`;
   if (q.via === 'own') return `${head} You made your own ${q.own && q.own.taps ? 'rhythm' : 'mark'} for it${q.word ? `, and a word: “${q.word}”` : ''}. ${q.dom === 'light' ? '' : SENSE_WHERE[q.dom]}`.trim();
-  return `${head} You chose this as closest. ${q.set === 'shadow' ? 'Every shadow in the land is drawn that way now.' : SENSE_WHERE[q.dom]}`;
+  return `${head} You chose this as closest. ${q.set === 'shadow' ? 'Every shadow in the land is drawn that way now.' : q.set === 'falls' ? 'It lies across the ground, and on the trees and stones.' : q.set === 'touches' ? 'Its light goes with you, on everything near.' : SENSE_WHERE[q.dom]}`;
 }
 function fillBrought(){
   const box = $id('broughtList'), rows = S.record.senses; box.innerHTML = ''; $id('brought').hidden = !rows.length;
