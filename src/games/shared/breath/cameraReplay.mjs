@@ -49,17 +49,57 @@ export function retrack(d, file) {
   return { grid: { ...g, sway: g.sway.map(v => v ?? NaN) }, rows: [g.t.length, d.grid.t.length], offPx: { median: off[off.length >> 1], p99: off[Math.floor(0.99 * off.length)] } }
 }
 
+// How much the picture moved, from the start of each breath to its top, the way it
+// does in the normal step: the cosine between the two patterns over the tiles in
+// use. 1 = the same. Printed to help tell movements from breaths; nothing uses it
+// to decide yet. → [{ on, like }], or null without a normal step
+export function likeness({ blocks, grid }, camera, onsets) {
+  const calm = blocks.find(b => b.kind === 'normal'), { t, up, ok } = grid
+  if (!calm) return null
+  const use = camera.weights.w.reduce((a, w, k) => (w > 0 ? [...a, k] : a), [])
+  const at = (ms) => { const i = t.findIndex(x => x >= ms); return i < 0 ? t.length - 1 : i }
+  const level = (i) => use.map(k => {                          // median of the samples around i
+    const v = []
+    for (let q = Math.max(0, i - 2); q <= Math.min(t.length - 1, i + 2); q++) if (ok[q][k]) v.push(up[q][k])
+    return v.length > 2 ? median(v) : NaN
+  })
+  const moved = onsets.map(on => {
+    const a = at(on)
+    let top = a
+    for (let i = a; i < t.length && t[i] < on + 4000; i++) if (camera.v[i] > camera.v[top]) top = i
+    const from = level(a)
+    return level(top).map((x, k) => x - from[k])
+  })
+  const ref = moved.filter((_, i) => onsets[i] >= calm.t0 && onsets[i] <= calm.t1)
+  const usual = use.map((_, k) => { const v = ref.map(d => d[k]).filter(Number.isFinite); return v.length >= 3 ? median(v) : NaN })
+  return moved.map((d, i) => {
+    let ab = 0, aa = 0, bb = 0
+    d.forEach((x, k) => { if (Number.isFinite(x) && Number.isFinite(usual[k])) { ab += x * usual[k]; aa += x * x; bb += usual[k] ** 2 } })
+    return { on: onsets[i], like: ab / Math.sqrt(aa * bb || 1) }
+  })
+}
+
 export function replay({ blocks, grid, tag }) {
   const camera = cameraTrace(grid, blocks)
   if (!camera) return null
   const score = scoreSession({ blocks, camera, tag: null })
   const live = createLiveBreath(), lost = new Set(camera.lost)
   camera.t.forEach((t, i) => live.push(t, camera.v[i] * score.camera.polarity, lost.has(t) ? 0 : 1))
+  const like = likeness({ blocks, grid }, camera, score.camera.onsets), inHolds = []
   const rows = score.blocks.map((r, k) => {
     const b = blocks[k], inside = live.breaths.map(x => x.on).filter(t => t >= b.t0 && t <= b.t1)
     const both = matchOnsets(r.camOnsets, inside, 800).length
     const row = { step: b.id, breaths: r.camOnsets.length, live: inside.length, liveMatched: both, unknownPct: Math.round(r.unknownPct) }
-    if (b.holds) row.inHolds = r.holdBreathsCam
+    const mine = (like ?? []).filter(x => x.on >= b.t0 && x.on <= b.t1)
+    if (mine.length) row.leastLike = Math.min(...mine.map(x => x.like)).toFixed(2)
+    if (b.holds) {
+      row.inHolds = r.holdBreathsCam
+      const asked = stepById(b.id)?.cues ?? []
+      for (const [h0, h1] of b.holds) for (const x of mine) if (x.on > h0 + 1500 && x.on < h1 - 500) {
+        const s = (x.on - b.t0) / 1000, said = asked.filter(([a]) => a <= s && b.t0 + a * 1000 >= h0).pop()
+        inHolds.push(`breath found in a hold: ${b.id} at ${s.toFixed(1)} s${said ? `, ${(s - said[0]).toFixed(1)} s after "${said[1]}"` : ''}, likeness ${x.like.toFixed(2)}`)
+      }
+    }
     if (b.bpm && b.kind === 'paced') {
       const beat = 60000 / b.bpm, starts = Array.from({ length: Math.round((b.t1 - b.t0) / beat) }, (_, i) => b.t0 + i * beat)
       const pairs = matchOnsets(starts, r.camOnsets, 0.35 * beat)
@@ -70,7 +110,7 @@ export function replay({ blocks, grid, tag }) {
     return row
   })
   const tagHz = tag ? tag.t.length / ((tag.t[tag.t.length - 1] - tag.t[0]) / 1000) : null
-  return { rows, pacer: blocks.some(b => b.cues) ? scorePacerSession({ blocks, score, live: live.breaths }) : null, tagHz, tiles: camera.weights.used, sizePx: score.camera.depthPx }
+  return { rows, inHolds, pacer: blocks.some(b => b.cues) ? scorePacerSession({ blocks, score, live: live.breaths, current: live.current }) : null, tagHz, tiles: camera.weights.used, sizePx: score.camera.depthPx }
 }
 
 if (process.argv[1]?.endsWith('cameraReplay.mjs')) {
@@ -90,6 +130,7 @@ if (process.argv[1]?.endsWith('cameraReplay.mjs')) {
     if (!r) { console.log('No part of the picture moved with breathing.'); continue }
     console.log(`breath ${r.sizePx.toFixed(1)} px, ${r.tiles} tiles, tag ${r.tagHz ? r.tagHz.toFixed(1) + '/s' : 'none'}`)
     console.table(r.rows)
+    for (const x of r.inHolds) console.log(x)
     if (r.pacer) {
       const pct = (v) => (Number.isFinite(v) ? `${Math.round(100 * v)}%` : '-')
       console.table(r.pacer.rows.filter(x => x.asked).map(x => ({ step: x.id, found: `${x.found} of ${x.asked}`, extra: x.extra, notSure: x.missed.filter(m => m.notSure).length, live: `${x.live.found}, ${x.live.extra} extra`, chance: pct(x.chance.mean), lagMs: x.lagMs, scatterMs: Math.round(x.scatterMs), intervalOff: Number.isFinite(x.intervalPct) ? `${x.intervalPct.toFixed(1)}%` : '-', sizeR: Number.isFinite(x.sizeR) ? x.sizeR.toFixed(2) : '-', followR: x.followR.toFixed(2) })))

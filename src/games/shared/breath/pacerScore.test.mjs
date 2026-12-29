@@ -2,7 +2,7 @@
 //   node src/games/shared/breath/pacerScore.test.mjs   (also in `npm test`)
 
 import { SETS, blockFor, stepById, pacerAt } from './cameraScopeSession.js'
-import { scorePaced } from './pacerScore.js'
+import { scorePaced, scorePacerSession } from './pacerScore.js'
 
 let pass = 0, fail = 0
 const ok = (cond, msg) => { if (cond) { pass++; console.log('  ok', msg) } else { fail++; console.log('  ✗ FAIL', msg) } }
@@ -29,6 +29,8 @@ console.log('\n1. The pacer')
   const c = a.cues.find(x => x.topMs)
   ok(pacerAt(a.cues, c.t + c.inMs + 5000).phase === 'top' && Math.abs(pacerAt(a.cues, c.t + c.inMs + 5000).size - c.size) < 1e-9, 'a full hold stays full')
   const stopped = blockFor(stepById('changing'), 0, 60000, { seed: 7 })
+  const h = blockFor(stepById('moveholds'), 0), asked = stepById('moveholds').cues
+  ok(h.holds.length === asked.length && asked.every(([s], i) => s * 1000 > h.holds[i][0] + 1500 && s * 1000 < h.holds[i][1] - 4000), 'each movement falls inside its own hold, with time to show')
   ok(stopped.cues.every((x, i) => x.t === a.cues[i].t && x.t < 60000), 'a step stopped early keeps the pacer it had')
 }
 
@@ -55,6 +57,20 @@ console.log('\n2. Following, missing, adding, ignoring')
   ok(scorePaced(b, follow.filter((_, i) => i !== 5), { bad }).missed[0].notSure, 'a miss while the camera could not tell is marked as such')
   const sizes = follow.map((on, i) => ({ on, size: b.cues[i].size * (0.9 + 0.2 * rnd()) }))
   ok(scorePaced(b, follow, { breaths: sizes }).sizeR > 0.85, 'larger paced breaths rank as larger')
+}
+
+console.log('\n3. The edges of a step')
+{
+  // Norm, 2026-12-28: a first breath 0.06 s before the step was scored as missed,
+  // and the last one had not finished when the recording stopped.
+  const b = blockFor(stepById('pace10'), 10000, undefined, { seed: 1 }), on = b.cues.map((c, i) => c.t + (i ? 300 : -60))
+  const t = b.pacer.t, trace = { t, cam: b.pacer.v }, finished = on.slice(0, -1).map(x => ({ on: x }))
+  const score = { camera: { onsets: on, breaths: [] }, blocks: [{ trace, camOnsets: on.slice(1), camBad: null }] }
+  const run = (current) => scorePacerSession({ blocks: [b], score, live: finished, current }).rows[0]
+  const n = b.cues.length, last = on[n - 1]
+  ok(run(null).found === n && run(null).extra === 0, 'a breath begun just before the step counts')
+  ok(run({ on: last, peak: last + 1500 }).live.found === n, 'a last breath that has turned counts, live')
+  ok(run({ on: last, peak: null }).live.found === n - 1, 'one still rising does not')
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

@@ -31,6 +31,14 @@ export function toGray(rgba, out) {
   return out
 }
 
+// The brightness plane of a camera frame (YUV bytes) → the same grey as toGray.
+// full = false: video levels, 16-235, stretched to 0-255.
+export function planeToGray(bytes, { offset = 0, stride }, w, h, out, full = true) {
+  const k = full ? 1 : 255 / 219, b = full ? 0 : -16 * k
+  for (let y = 0, j = 0; y < h; y++) for (let i = offset + y * stride, end = i + w; i < end; i++) out[j++] = k * bytes[i] + b
+  return out
+}
+
 // Working size for a camera frame: long side LONG_SIDE_PX, both sides whole tiles.
 export function workingSize(videoW, videoH, { longSide = LONG_SIDE_PX, tile = TILE_PX } = {}) {
   const k = longSide / Math.max(videoW, videoH)

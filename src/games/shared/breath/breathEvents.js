@@ -297,7 +297,8 @@ export function scoreSession({ blocks, camera, tag }) {
   return {
     version: EVENTS_VERSION,
     blocks: rows,
-    camera: { depthPx: prep.cam.depth, polarity: prep.cam.polarity, pacerR: prep.cam.pacerR, pacerLagMs: prep.cam.pacerLagMs },
+    // every breath start in the recording, so a step's scorer can see one that began just before it
+    camera: { onsets: prep.cam.d.inhales.map(at), breaths: prep.cam.d.breaths.map(x => ({ on: at(x.on), size: x.depth })), depthPx: prep.cam.depth, polarity: prep.cam.polarity, pacerR: prep.cam.pacerR, pacerLagMs: prep.cam.pacerLagMs },
     tag: prep.tag ? { depthMg: prep.tag.depth, polarity: prep.tag.polarity, pacerR: prep.tag.pacerR, pacerLagMs: prep.tag.pacerLagMs, share: tr.share, dir: tr.dir } : null,
     checks: checks(rows),
   }

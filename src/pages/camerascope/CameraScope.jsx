@@ -51,7 +51,7 @@ const leaveScreen = () => { if (document.fullscreenElement) document.exitFullscr
 export default function CameraScope() {
   const isSim = new URLSearchParams(useLocation().search).get('sim') === '1'
   const [phase, setPhase] = useState('setup')            // setup | live | run | notes | results
-  const [setId, setSetId] = useState(SETS[0].id)
+  const [setId, setSetId] = useState('changing')
   const [seed, setSeed] = useState(1)                     // makes the changing pace, new for each test
   const [folder, setFolder] = useState(null)              // where frames are kept (local build only)
   const [saveError, setSaveError] = useState(null)
@@ -298,7 +298,7 @@ export default function CameraScope() {
     }
     let file = null
     const live = breath.current?.breaths.slice() ?? []
-    const pacer = score && r.blocks.some(b => b.cues) ? scorePacerSession({ blocks: r.blocks, score, live }) : null
+    const pacer = score && r.blocks.some(b => b.cues) ? scorePacerSession({ blocks: r.blocks, score, live, current: breath.current?.current }) : null
     if (r.blocks.length && proc) {
       const slim = score && { ...score, pacer, blocks: score.blocks.map(({ trace: _trace, camBad: _bad, ...b }) => b) }
       const camInfo = { ...(isSim ? { simulated: true } : cam.info()), cols: proc.tracker.cols, rows: proc.tracker.rows, tile: proc.tracker.tile, perf: r.perf }

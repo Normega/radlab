@@ -103,14 +103,15 @@ export function scorePaced(block, onsets, { breaths = [], bad = null } = {}) {
 }
 
 // Every step of a session that has a pacer or should show no breaths.
-//   score  from scoreSession; live: finished breaths from the live detector
+//   score  from scoreSession; live: finished breaths from the live detector, and
+//   current: the one still going at the end, counted once it has turned
 //   → { rows, checks: [{ id, label, value, target, pass }] }
-export function scorePacerSession({ blocks, score, live = [] }) {
+export function scorePacerSession({ blocks, score, live = [], current = null }) {
   const rows = score.blocks.map((r, k) => {
     const b = blocks[k], row = { id: b.id, kind: b.kind }
-    const liveOn = live.map(x => x.on)
+    const liveOn = [...live, ...(current?.peak != null ? [current] : [])].map(x => x.on)
     if (b.cues && b.kind !== 'empty') {
-      Object.assign(row, scorePaced(b, r.camOnsets, { breaths: r.camBreaths, bad: r.camBad }))
+      Object.assign(row, scorePaced(b, score.camera.onsets, { breaths: score.camera.breaths, bad: r.camBad }))
       const l = scorePaced(b, liveOn)
       row.live = { found: l.found, extra: l.extra }
       const p = toGrid(b.pacer.t, b.pacer.v, b.t0, b.t1), c = toGrid(r.trace.t, r.trace.cam, b.t0, b.t1)

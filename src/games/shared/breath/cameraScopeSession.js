@@ -32,6 +32,7 @@ export const STEPS = [
 //   pace   steady: { bpm, size }   changing: { from, to (s), holds }
 //   quiet  no tones, for a step that must not be followed
 const CALM = { id: 'calm', kind: 'normal', seconds: 30, title: 'Breathe normally', say: 'Sit still and breathe normally.' }
+const MOVES = ['Move your hands', 'Reach forward and back', 'Nod twice', 'Shift in your chair', 'Touch your face']
 export const SETS = [
   { id: 'steady', title: 'Steady pace', about: 'Normal breathing, then 6, 10 and 15 breaths a minute.', steps: [
     CALM,
@@ -57,6 +58,13 @@ export const SETS = [
       holds: [[12, 24], [37, 49]], cues: [[16, 'Turn your head slowly'], [41, 'Move your hands']], note: 'Let go early if a hold is uncomfortable.' },
     { id: 'emptyline', kind: 'empty', quiet: true, seconds: 40, ready: 25, pace: { bpm: 10, size: 0.7 }, title: 'Empty chair', say: 'Leave the chair empty and step out of view.',
       note: 'Drape a shirt over the chair if you can. A chime repeats until you come back and touch the screen.' },
+  ] },
+  { id: 'moving', title: 'Moving', about: 'Five short holds with one movement in each, then the same movements while you follow the line. A movement should not count as a breath, or hide one.', steps: [
+    CALM,
+    { id: 'moveholds', kind: 'hold', seconds: 96, title: 'Five short holds, one movement in each', say: 'Breathe normally. I will ask for five short holds, with a movement in each. Keep holding while you move.',
+      holds: MOVES.map((_, i) => [8 + 18 * i, 17 + 18 * i]), cues: MOVES.map((m, i) => [11 + 18 * i, m]), note: 'Let go early if a hold is uncomfortable, and note which one.' },
+    { id: 'movepaced', kind: 'paced', seconds: 72, pace: { bpm: 10, size: 0.7 }, title: 'Follow the line and move when asked', say: 'Breathe with the line. Keep following it when I ask you to move.',
+      cues: MOVES.map((m, i) => [10 + 12 * i, m]) },
   ] },
   { id: 'full', title: 'Full test', about: 'The first test: normal, slow, holds, shallow, reading aloud, changing position, empty chair.', steps: STEPS },
 ]

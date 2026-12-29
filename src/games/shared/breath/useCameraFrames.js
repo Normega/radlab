@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { toGray, workingSize } from './cameraBreath.js'
+import { planeToGray, toGray, workingSize } from './cameraBreath.js'
 
 // ── useCameraFrames ─────────────────────────────────────────────────────────
 //
@@ -23,6 +23,13 @@ import { toGray, workingSize } from './cameraBreath.js'
 // 4:3 is asked for because it uses the whole sensor. A 16:9 picture from a phone
 // held upright is about a quarter narrower and cuts off the shoulders.
 
+// A phone is asked for the working size itself, and its brightness bytes are copied
+// as they are. On a Pixel 6 (2026-12-28) having Chrome shrink a 960 x 1280 picture
+// and read it back took 70 ms, and this takes 3, with the same grey values.
+const ON_PHONE = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent)
+const ASK = ON_PHONE ? { w: 640, h: 480 } : { w: 1280, h: 960 }
+const PLANAR = /^(I420|I422|I444)A?$|^NV12$/       // formats whose first plane is 8-bit brightness
+
 const MIN_FRAME_MS = 28          // about 30 frames/s at most
 const CLOCK_FRAMES = 12          // frames used to choose the clock
 const SLOW_MS = 20               // work per frame above which the picture is made smaller
@@ -33,6 +40,21 @@ const ERROR_TEXT = {
   NotAllowedError: 'Camera access was refused. Allow it in the browser’s site settings, then try again.',
   NotFoundError: 'No camera was found.',
   NotReadableError: 'The camera is in use by another app. Close that app and try again.',
+}
+
+// The frame on show, copied without a canvas. → { bytes, ok }; ok = false when its
+// form is not one we can read directly, and the canvas has to do it.
+async function copyFrame(video, w, h, bytes, out) {
+  const f = new VideoFrame(video)
+  try {
+    const full = f.colorSpace?.fullRange
+    if (!PLANAR.test(f.format ?? '') || full == null || f.rotation || f.flip || f.visibleRect?.width !== w || f.visibleRect?.height !== h) return { bytes, ok: false }
+    const need = f.allocationSize()
+    if (!bytes || bytes.length < need) bytes = new Uint8Array(need)
+    const [plane] = await f.copyTo(bytes)
+    planeToGray(bytes, plane, w, h, out, full)
+    return { bytes, ok: true }
+  } finally { f.close() }
 }
 
 export function useCameraFrames({ onFrame, videoRef }) {
@@ -64,7 +86,7 @@ export function useCameraFrames({ onFrame, videoRef }) {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot open a camera here. Use Chrome over https.')
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 }, frameRate: { ideal: 30 } },
+        video: { facingMode: facing, width: { ideal: ASK.w }, height: { ideal: ASK.h }, frameRate: { ideal: 30 } },
       })
       const video = videoRef.current
       if (!video) { stream.getTracks().forEach(t => t.stop()); return }
@@ -74,14 +96,15 @@ export function useCameraFrames({ onFrame, videoRef }) {
 
       const canvas = document.createElement('canvas')
       let ctx = null, gray = null, vw = 0, vh = 0, lastT = 0, cost = 0, clock = null, tried = 0, good = 0, first = [], small = false
+      let bytes = null, direct = false, busy = false
       const loop = { alive: true }
       loopRef.current = loop
       infoRef.current = { delays: [], clock: null, w: 0, h: 0, cost: 0, lastAt: performance.now() }
 
-      const handle = (now, meta) => {
+      const handle = async (now, meta) => {
         if (!loop.alive) return
         next()
-        if (!video.videoWidth) return
+        if (busy || !video.videoWidth) return
         const cap = meta?.captureTime
         const has = Number.isFinite(cap) && now - cap > -5 && now - cap < 1000
         if (!clock) {                                    // settle on a clock before measuring anything
@@ -102,13 +125,22 @@ export function useCameraFrames({ onFrame, videoRef }) {
           ctx = canvas.getContext('2d', { willReadFrequently: true })
           ctx.imageSmoothingQuality = 'medium'
           gray = new Float32Array(s.w * s.h)
+          direct = s.w === vw && s.h === vh && typeof VideoFrame !== 'undefined'
           Object.assign(infoRef.current, { w: s.w, h: s.h })
           setSize({ width: vw, height: vh })
         }
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-        toGray(ctx.getImageData(0, 0, canvas.width, canvas.height).data, gray)
+        if (direct) {
+          busy = true
+          try { ({ bytes, ok: direct } = await copyFrame(video, vw, vh, bytes, gray)) } catch { direct = false }
+          busy = false
+          if (!loop.alive) return
+        }
+        if (!direct) {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+          toGray(ctx.getImageData(0, 0, canvas.width, canvas.height).data, gray)
+        }
         const I = infoRef.current
-        I.clock = clock; I.lastAt = began
+        I.clock = clock; I.lastAt = began; I.direct = direct
         if (has) { I.delays.push(performance.now() - cap); if (I.delays.length > 100) I.delays.shift() }
         try { onFrameRef.current?.(t, gray, canvas.width, canvas.height) } catch (err) { console.error('Camera frame consumer:', err) }
         cost = 0.9 * cost + 0.1 * (performance.now() - began)
@@ -139,12 +171,13 @@ export function useCameraFrames({ onFrame, videoRef }) {
 
   const info = useCallback(() => {
     const s = streamRef.current?.getVideoTracks()[0]?.getSettings?.() || {}
-    const { delays, clock, w, h, cost } = infoRef.current
+    const { delays, clock, w, h, cost, direct } = infoRef.current
     const d = delays.slice().sort((a, b) => a - b)
     return {
       width: videoRef.current?.videoWidth || null, height: videoRef.current?.videoHeight || null, w, h,
       frameRate: s.frameRate ?? null, facingMode: s.facingMode ?? null,
       clock, delayMs: d.length ? Math.round(d[Math.floor(d.length / 2)]) : null, costMs: Math.round(cost * 10) / 10,
+      direct: !!direct,                                     // copied without a canvas
     }
   }, [videoRef])
 

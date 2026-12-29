@@ -1,7 +1,7 @@
 // Headless checks for Camera Scope's movement tracker, on simulated video.
 //   node src/games/shared/breath/cameraBreath.test.mjs   (also in `npm test`)
 
-import { createCameraProcessor, createTileTracker, createSimPerson, workingSize, learnWeights, toGray, correlation } from './cameraBreath.js'
+import { planeToGray, createCameraProcessor, createTileTracker, createSimPerson, workingSize, learnWeights, toGray, correlation } from './cameraBreath.js'
 
 let pass = 0, fail = 0
 const ok = (cond, msg) => { if (cond) { pass++; console.log('  ok', msg) } else { fail++; console.log('  ✗ FAIL', msg) } }
@@ -25,6 +25,14 @@ console.log('\n1. Frame size and grey')
   const p = workingSize(720, 1280), l = workingSize(1280, 720)
   ok(p.w === 360 && p.h === 640 && l.w === 640 && l.h === 360, `portrait ${p.w}x${p.h}, landscape ${l.w}x${l.h}`)
   ok(Math.abs(toGray(Uint8Array.from([255, 255, 255, 255]), new Float32Array(1))[0] - 255) < 0.01, 'white is 255')
+}
+
+{
+  // 3 x 2 picture in rows of 5 bytes, 4 bytes in: what a phone hands over
+  const bytes = Uint8Array.from([9, 9, 9, 9, 16, 100, 235, 7, 7, 40, 50, 60, 7, 7]), at = { offset: 4, stride: 5 }
+  ok([...planeToGray(bytes, at, 3, 2, new Float32Array(6))].join() === '16,100,235,40,50,60', 'a brightness plane is read row by row, padding left out')
+  const v = planeToGray(bytes, at, 3, 2, new Float32Array(6), false)
+  ok(Math.abs(v[0]) < 1e-4 && Math.abs(v[2] - 255) < 1e-3, 'video levels stretch to 0-255')
 }
 
 console.log('\n2. Breathing is followed, up = inhale')

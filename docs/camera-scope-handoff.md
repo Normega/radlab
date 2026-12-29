@@ -26,6 +26,45 @@ Norm chose the pacer as the main ground truth, short sessions, and saved video. 
 - **Next**: Norm records a few sessions for tuning. Then freeze the code and record sessions that are scored once. 59 of 59, or 177 of 181, gives 95% confidence of at least 95% found.
 - **Open**: a second reference (Polar H10 or belt), to tell Norm's slips from the camera's. Not built.
 
+## Session log (pacer, tuning)
+
+**2026-12-28, Steady pace, desktop** (`camera_scope_20261228-180726`, with video). About 24 frames/s, breath 5.5 px.
+
+- Found 30 of 31 with 1 extra, the same live. By step: 5 of 6, 10 of 10, 15 of 15. Chance: 31%, 64%, 93%.
+- The miss and the extra are one event. Norm coughed at about 30 s of the 6 a minute step and needed a few seconds before breathing normally, so his next breath was late (found 2.6 s after its cue). Not shown to be a camera error. The camera marked 28 to 32 s as not sure.
+- "In-breath reads as up" fails for that step only because the cough moved him by several breath sizes. Either side of it the trace follows the line (r 0.83 and 0.93).
+- The page showed 29 of 31. Two scoring faults, fixed after this session: a breath begun just before a step was dropped, and the live count left out a last breath still going when the recording stopped. Detection is unchanged.
+- Tracking again from the video gives the same scores.
+
+**2026-12-28, Steady pace again, desktop** (`camera_scope_20261228-183749`, no video, no notes). Found 31 of 31, no extras, the same live. Breath lengths within 2 to 3%, the trace follows the line at r 0.92 to 0.94. The page now opens on Changing pace.
+
+**2026-12-28, Changing pace, desktop** (`camera_scope_20261228-184742`, recorded with video). The main test.
+
+- Found 23 of 23, no extras, the same live. Chance 36%. Breath lengths within 2.4% (median), 0.25 s behind the line. No breath found in either 10 s hold. Tracking again from the video gives the same scores.
+- People passed behind him in the normal step, from which the tiles are learned. No effect seen on the count.
+- Breath size does not follow the line's height (rank r 0.09). It follows breath length (0.84). Not known whether he breathed that way or the camera cannot tell. Do not claim breath size.
+
+**2026-12-28, Small and quick, desktop** (`camera_scope_20261228-185341`, with video). Found 39 of 39, no extras, the same live: large 4 of 4 (about 7 px), small at 20 a minute 15 of 15 (about 2 px), very small at 30 a minute 20 of 20 (about 1.3 px). The two fast steps are matched by luck 96 to 97% of the time, so they test the count.
+
+**2026-12-28, Checks that should fail, desktop** (`camera_scope_20261228-185733`, with video).
+
+- Ignoring the line: 12 breaths found at his own pace, 4 of 10 cues matched, chance 58%. As it should be.
+- Empty chair, 40 s: none. Hold while turning the head: none.
+- **One false breath**, 0.7 s after "Move your hands" in the second hold (2.6 px, about the size of a real breath).
+- Lead, not built: compare how the tiles move in each breath with the pattern learned in the normal step (cosine over the tiles in use). The false breath scored 0.70. Every breath in a paced step, in all sessions so far, scored 0.90 or more. Shallow breaths went down to 0.85, and talking and changing position lower (0.44 to 0.54). One false breath is too few to set a cut-off.
+
+**2026-12-28, Changing pace, Pixel 6 held in the left hand** (`camera_scope_20261228-191214`, no video).
+
+- Found 27 of 28 with 1 extra, the same live. Chance 39%. Breath lengths within 3.2% (median). None in either 10 s hold, though the hand drifted.
+- The miss and the extra look like one breath: a small step in the trace at 69 s, then the breath at 71.8 s, dated from the step. Probably the hand; not confirmed.
+- "In-breath reads as up" fails (r 0.59), probably from the drift of the hand.
+- **Slow**: about 75 ms of work a frame, so 5 frames/s, even on the smaller 360 x 480 picture. The budget is 20 ms. The cause is not measured yet.
+- How to run it: USB debugging on, `adb reverse tcp:5173 tcp:5173`, then `http://localhost:5173/camera-scope` in Chrome on the phone. Vite listens on IPv6 loopback only, so a small forwarder from 127.0.0.1:5173 to [::1]:5173 was needed.
+
+**Next session: Moving** (about 4 minutes, added 2026-12-28, checked only with the simulated person). Five 9 s holds with one movement in each (hands, reaching, nodding, shifting, touching the face), then the same movements while following the line at 10 a minute. The replay now prints any breath found in a hold, the movement before it, and its likeness (the pattern measure above). Nothing uses likeness to decide yet.
+
+**Phone speed** (2026-12-28, measured on the Pixel 6). Of about 75 ms a frame, the tracker took 3. Chrome shrinking 960 x 1280 to 360 x 480 through a canvas and reading it back took 70. Now a phone is asked for 480 x 640 and the brightness plane is copied with `VideoFrame.copyTo`: 13.5 ms in all (90th percentile 20), 30 frames/s, same grey values on that camera. The desktop still uses the canvas. Any format we cannot read directly falls back to it. Not checked: a full session at this speed, and whether the smaller picture shows the same width of view.
+
 ## First run on a person
 
 File: `I:\Shared drives\Behavioral Interoception\Dec2026\camera_scope_20261227-111052.json`. Keep recordings out of the repository.
