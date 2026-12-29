@@ -34,6 +34,7 @@ const MIN_FRAME_MS = 28          // about 30 frames/s at most
 const CLOCK_FRAMES = 12          // frames used to choose the clock
 const SLOW_MS = 20               // work per frame above which the picture is made smaller
 const SMALL_SIDE_PX = 480
+const RETRY_MS = [500, 30000]    // after a frame that could not be copied: first wait, doubling up to the second
 const STUCK_MS = 2500            // no frames for this long after coming back = reopen
 
 const ERROR_TEXT = {
@@ -42,18 +43,20 @@ const ERROR_TEXT = {
   NotReadableError: 'The camera is in use by another app. Close that app and try again.',
 }
 
-// The frame on show, copied without a canvas. → { bytes, ok }; ok = false when its
-// form is not one we can read directly, and the canvas has to do it.
+// The frame on show, copied without a canvas. → { bytes, why }; why = null, or what
+// about it cannot be read directly, and the canvas has to do it.
 async function copyFrame(video, w, h, bytes, out) {
   const f = new VideoFrame(video)
   try {
     const full = f.colorSpace?.fullRange
-    if (!PLANAR.test(f.format ?? '') || full == null || f.rotation || f.flip || f.visibleRect?.width !== w || f.visibleRect?.height !== h) return { bytes, ok: false }
+    const r = f.visibleRect
+    const why = !PLANAR.test(f.format ?? '') ? `format ${f.format}` : full == null ? 'range not given' : f.rotation || f.flip ? `turned ${f.rotation} ${!!f.flip}` : r?.width !== w || r?.height !== h ? `size ${r?.width} x ${r?.height}` : null
+    if (why) return { bytes, why }
     const need = f.allocationSize()
     if (!bytes || bytes.length < need) bytes = new Uint8Array(need)
     const [plane] = await f.copyTo(bytes)
     planeToGray(bytes, plane, w, h, out, full)
-    return { bytes, ok: true }
+    return { bytes, why: null }
   } finally { f.close() }
 }
 
@@ -96,10 +99,10 @@ export function useCameraFrames({ onFrame, videoRef }) {
 
       const canvas = document.createElement('canvas')
       let ctx = null, gray = null, vw = 0, vh = 0, lastT = 0, cost = 0, clock = null, tried = 0, good = 0, first = [], small = false
-      let bytes = null, direct = false, busy = false
+      let bytes = null, direct = false, can = false, busy = false, retryAt = 0, wait = RETRY_MS[0]
       const loop = { alive: true }
       loopRef.current = loop
-      infoRef.current = { delays: [], clock: null, w: 0, h: 0, cost: 0, lastAt: performance.now() }
+      infoRef.current = { delays: [], clock: null, w: 0, h: 0, cost: 0, lastAt: performance.now(), misses: [], missed: 0 }
 
       const handle = async (now, meta) => {
         if (!loop.alive) return
@@ -125,15 +128,28 @@ export function useCameraFrames({ onFrame, videoRef }) {
           ctx = canvas.getContext('2d', { willReadFrequently: true })
           ctx.imageSmoothingQuality = 'medium'
           gray = new Float32Array(s.w * s.h)
-          direct = s.w === vw && s.h === vh && typeof VideoFrame !== 'undefined'
+          can = s.w === vw && s.h === vh && typeof VideoFrame !== 'undefined'
+          retryAt = 0; wait = RETRY_MS[0]
           Object.assign(infoRef.current, { w: s.w, h: s.h })
           setSize({ width: vw, height: vh })
         }
-        if (direct) {
+        // One frame that cannot be copied is drawn instead, and copying is tried again
+        // later: giving up for good left a Pixel 6 at 13 frames/s (2026-12-29).
+        direct = false
+        if (can && began >= retryAt) {
+          let why
           busy = true
-          try { ({ bytes, ok: direct } = await copyFrame(video, vw, vh, bytes, gray)) } catch { direct = false }
+          try { ({ bytes, why } = await copyFrame(video, vw, vh, bytes, gray)) } catch (err) { why = `${err?.name}: ${err?.message}`.slice(0, 120) }
           busy = false
           if (!loop.alive) return
+          direct = !why
+          if (direct) wait = RETRY_MS[0]
+          else {
+            const I = infoRef.current
+            I.missed++
+            if (I.misses.length < 20) I.misses.push({ t: Math.round(t), why })
+            retryAt = began + wait; wait = Math.min(RETRY_MS[1], 2 * wait)
+          }
         }
         if (!direct) {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
@@ -171,13 +187,14 @@ export function useCameraFrames({ onFrame, videoRef }) {
 
   const info = useCallback(() => {
     const s = streamRef.current?.getVideoTracks()[0]?.getSettings?.() || {}
-    const { delays, clock, w, h, cost, direct } = infoRef.current
+    const { delays, clock, w, h, cost, direct, misses, missed } = infoRef.current
     const d = delays.slice().sort((a, b) => a - b)
     return {
       width: videoRef.current?.videoWidth || null, height: videoRef.current?.videoHeight || null, w, h,
       frameRate: s.frameRate ?? null, facingMode: s.facingMode ?? null,
       clock, delayMs: d.length ? Math.round(d[Math.floor(d.length / 2)]) : null, costMs: Math.round(cost * 10) / 10,
       direct: !!direct,                                     // copied without a canvas
+      missed: missed ?? 0, misses: misses ?? [],            // frames that could not be, and why (the first 20)
     }
   }, [videoRef])
 

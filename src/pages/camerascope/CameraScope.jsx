@@ -41,7 +41,7 @@ import { scorePacerSession } from '../../games/shared/breath/pacerScore.js'
 import { SETS, setMinutes, cameraTrace, buildSessionFile, createSimSession } from '../../games/shared/breath/cameraScopeSession.js'
 import { PLACEMENTS } from '../../games/shared/breath/tagScopeStream.js'
 
-const PAGE_VERSION = '2.2'
+const PAGE_VERSION = '2.3'
 const loadRecorder = import.meta.env.DEV ? () => import('./grayRecorder.js') : null      // never in the site's build
 const STATS_MS = 500
 const SIM_W = 280, SIM_H = 480, SIM_FPS = 12

@@ -78,7 +78,19 @@ Norm chose the pacer as the main ground truth, short sessions, and saved video. 
 - **Pass marks, set before recording**: no breath in the holds; at least 95% of judged breaths found; in Changing position, usable again within 15 s of each move.
 - Known limit: small hand movements may pass unflagged. In the simulation of someone walking behind without a break, 7 of 16 breaths are left out, none false.
 
-**Next sessions**: Moving again, and **Changing position** (new, about 3 minutes: the changing line while leaning back, turning, moving closer and sitting up, staying that way each time).
+### Tested on two new recordings (2026-12-29, `quality-1.0` unchanged)
+
+- **Changing position** (`camera_scope_20261229-142956`): passed. 22 of 22 judged breaths (3 not judged), no extras, chance 46%, live 18 of 18; usable again 5.4, 6.7, 9.7 and 4.8 s after the moves; 85% usable.
+- **Moving** (`camera_scope_20261229-143543`): failed. One false breath in a hold (after "Reach forward"), 5 of 6 judged breaths and 1 extra (after "Shift in your chair"), 65% usable. Live: none in the holds, 3 of 3. Both errors came while Norm was settling back, just after the flag had ended.
+
+### Changed after that: `quality-1.1`, page 2.3
+
+- **2 s left out after a movement** instead of 0.7 s (`SETTLE_MS`). On all eleven recordings: both errors gone, no new ones; Changing position goes to 20 of 20 and 81% usable. Chosen on these recordings, so the next Moving session is its test, with the same pass marks.
+- **Moving**: the paced movements are 20 s apart (were 12), because half the breaths could not be judged. Replays of old files use the prompt times saved in them.
+- **"In-breath reads as up"** takes slow drift (14 s) off first. It had failed the Changing position session because of drift in one 21 s stretch, though the trace rose in all 22 judged in-breaths.
+- **Camera speed**: that session ran at 13 frames/s because one frame that could not be copied switched the page to the canvas for good. Copying is now tried again (after 0.5 s, doubling to 30 s). `camera.missed` and `camera.misses` in the file say how often and why. The cause on the Pixel 6 is not yet known.
+
+**Next session**: Moving again. Before the first test the plan was: Moving again, and **Changing position** (new, about 3 minutes: the changing line while leaning back, turning, moving closer and sitting up, staying that way each time).
 
 **Phone speed** (2026-12-28, measured on the Pixel 6). Of about 75 ms a frame, the tracker took 3. Chrome shrinking 960 x 1280 to 360 x 480 through a canvas and reading it back took 70. Now a phone is asked for 480 x 640 and the brightness plane is copied with `VideoFrame.copyTo`: 13.5 ms in all (90th percentile 20), 30 frames/s, same grey values on that camera. The desktop still uses the canvas. Any format we cannot read directly falls back to it. Not checked: a full session at this speed, and whether the smaller picture shows the same width of view.
 

@@ -64,8 +64,8 @@ export const SETS = [
     CALM,
     { id: 'moveholds', kind: 'hold', seconds: 96, title: 'Five short holds, one movement in each', say: 'Breathe normally. I will ask for five short holds, with a movement in each. Keep holding while you move.',
       holds: MOVES.map((_, i) => [8 + 18 * i, 17 + 18 * i]), cues: MOVES.map((m, i) => [11 + 18 * i, m]), note: 'Let go early if a hold is uncomfortable, and note which one.' },
-    { id: 'movepaced', kind: 'paced', seconds: 72, pace: { bpm: 10, size: 0.7 }, title: 'Follow the line and move when asked', say: 'Breathe with the line. Keep following it when I ask you to move.',
-      cues: MOVES.map((m, i) => [10 + 12 * i, m]) },
+    { id: 'movepaced', kind: 'paced', seconds: 114, pace: { bpm: 10, size: 0.7 }, title: 'Follow the line and move when asked', say: 'Breathe with the line. Keep following it when I ask you to move.',
+      cues: MOVES.map((m, i) => [10 + 20 * i, m]) },
   ] },
   { id: 'position', title: 'Changing position', about: 'You follow the line and change how you sit four times, staying that way each time. The camera should notice, learn you again, and carry on.', steps: [
     CALM,

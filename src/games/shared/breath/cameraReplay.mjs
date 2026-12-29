@@ -23,6 +23,10 @@ export function loadSession(text) {
   const n = d.grid.cols * d.grid.rows
   const ok = d.grid.lost.map(l => { const a = new Uint8Array(n).fill(1); for (const i of l) a[i] = 0; return a })
   const blocks = d.blocks.map(b => ({ ...blockFor(stepById(b.id), b.t0, b.t1, { seed: d.plan?.seed, cues: b.cues }), ...b }))
+  for (const b of blocks) {                             // prompts when they were given, whatever the step says now
+    const said = (d.events ?? []).filter(e => e.kind === 'cue' && e.step === b.id && e.t >= b.t0 && e.t <= b.t1)
+    if (b.asks && said.length) b.asks = said.map(e => ({ t: e.t, text: e.text }))
+  }
   const mg = (v) => v.map(x => x * 1000 / 256)
   return {
     d, blocks,

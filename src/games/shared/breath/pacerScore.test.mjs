@@ -87,6 +87,14 @@ console.log('\n4. Signal that was left out cannot pass for accuracy')
   ok(!pass_(most, 'usable') && !pass_(run(new Uint8Array(N).fill(1)), 'found'), 'too little signal fails its own check, and none at all fails both')
   const m = some.rows[0].moves
   ok(m.length === 4 && m[0].backS === 7 && m[1].backS === 4 && m[2].backS === 0, `back ${m[0].backS} and ${m[1].backS} s after the first two moves; the third never lost track`)
+  // Norm, 2026-12-29: drift in one short stretch read as upside down, though every breath rose.
+  const bad = mark([[21, 27], [51, 57], [81, 90], [111, 115]]), up = (sign, slope) => {
+    const cam = b.pacer.v.map((v, i) => sign * v + slope * Math.max(0, i / 10 - 90))
+    const score = { camera: { onsets: on, breaths: [] }, blocks: [{ trace: { t: b.pacer.t, cam }, camOnsets: on, camBad: bad }] }
+    return pass_(scorePacerSession({ blocks: [b], score, live: [] }), 'up')
+  }
+  ok(up(1, 0) && up(1, -0.15) && up(1, 0.15), 'an upright trace reads as up, with drift either way')
+  ok(!up(-1, 0) && !up(-1, -0.15) && !up(-1, 0.15), 'an upside-down one does not, with or without drift')
   const lost = run(mark([[21, 50]])).rows[0].moves[0]
   ok(lost.backS === null && lost.judged < lost.asked, 'a move it does not recover from before the next is marked so')
 }

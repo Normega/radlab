@@ -9,7 +9,7 @@
 //
 // up is in 1/100 px, as in the stored grid. flag marks movement at this sample.
 // why is null, or what to say while the signal cannot be used:
-//   'Moving'         a flag within the last PAD_MS
+//   'Moving'         a flag within the last SETTLE_MS
 //   'Recalibrating'  the person has moved and the old tiles no longer fit
 //   'Not sure'       no flag, but the tiles are not moving together as in a breath
 //
@@ -26,13 +26,19 @@
 // breathing the first stayed under 0.16 and the second under 0.55; people passing
 // behind reached 0.06 and 0.9. Most movements asked for passed one or the other
 // by a wide margin (0.3 to 1, and 2 to 5); small hand movements passed neither.
+//
+// quality-1.0 was then tested on two new recordings. Changing position passed;
+// Moving did not: trusted again 0.7 s after a movement, the person settling back
+// gave a false breath in a hold and a late one. Hence SETTLE_MS, chosen on all
+// eleven recordings (2 and 2.5 s did equally well) and not yet tested on a new one.
 
 import { GRID_HZ, borderTiles, createShake, learnFromGrid, looksLikeBreathing } from './cameraBreath.js'
 
-export const QUALITY_VERSION = 'quality-1.0'
+export const QUALITY_VERSION = 'quality-1.1'
 export const LOST_SHARE = 0.2        // share of the breathing tiles that lost their patch
 export const OTHER_SIZE = 1.2        // breath sizes moved in LAG_MS by tiles that do not breathe
-export const PAD_MS = 700            // left out on either side of a flag
+export const PAD_MS = 700            // left out before a flag
+export const SETTLE_MS = 2000        // and after it, while the person settles
 export const CLEAN_S = 10            // clean signal needed to learn the tiles again
 const FIRST_S = 8                    // and to learn them the first time
 const LAG_MS = 500
@@ -64,7 +70,7 @@ export function createFollower({ cols, rows, model = null, learnS = 25, rolling 
   if (model) adopt(model)
 
   function learn(t) {
-    const need = (model ? CLEAN_S : FIRST_S) * 1000, since = Math.max(lastFlag + PAD_MS, t - learnS * 1000)
+    const need = (model ? CLEAN_S : FIRST_S) * 1000, since = Math.max(lastFlag + SETTLE_MS, t - learnS * 1000)
     let from = T.length
     while (from > 0 && T[from - 1] >= since) from--
     if (from >= T.length || t - T[from] < need - 1500 / fs) return false
@@ -130,7 +136,7 @@ export function createFollower({ cols, rows, model = null, learnS = 25, rolling 
         if (model) fit = explained(t)
       }
       if (flag) { lastFlag = t; moved = true; fits = []; tried = t }
-      const moving = t - lastFlag <= PAD_MS
+      const moving = t - lastFlag <= SETTLE_MS
       let relearned = false
       if (!moving && t - tried >= (model ? 2000 : 1000) && (!model || rolling || moved)) { tried = t; relearned = learn(t) }
       if (T.length > 2 * learnS * fs + usualLen) for (const q of [T, U, O, X, H]) q.splice(0, learnS * fs)
@@ -150,8 +156,8 @@ function middleOf(list) {
   return NaN
 }
 
-// Times (ms) to leave out, after the fact: every sample within PAD_MS of a flag,
-// on both sides, and those the follower could not use, with the FIT_S of samples
+// Times (ms) to leave out, after the fact: every sample from PAD_MS before
+// a flag to SETTLE_MS after it, and those the follower could not use, with the FIT_S of samples
 // that told it so.
 export function censored(t, steps) {
   const out = []
@@ -163,7 +169,7 @@ export function censored(t, steps) {
     if (steps[i].flag) last = t[i]
     if (next < i) next = i
     while (next < t.length && !steps[next].flag) next++
-    if (steps[i].why || t[i] - last <= PAD_MS || (next < t.length && t[next] - t[i] <= PAD_MS) || (ahead < t.length && t[ahead] - t[i] <= FIT_S * 1000)) out.push(t[i])
+    if (steps[i].why || t[i] - last <= SETTLE_MS || (next < t.length && t[next] - t[i] <= PAD_MS) || (ahead < t.length && t[ahead] - t[i] <= FIT_S * 1000)) out.push(t[i])
   }
   return out
 }

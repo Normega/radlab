@@ -30,7 +30,8 @@ console.log('\n1. Breathing alone, and people behind')
   const r = run(s => ({ up: breath(s) }), 70)
   ok(r.left(0, 70) === 0, 'steady breathing: nothing left out in 70 s')
   const behind = run(s => ({ up: breath(s), visitor: s > 35 && s < 41 ? (s - 35) / 6 : null }), 70)
-  ok(behind.left(0, 70) < 6, `someone crossing behind: ${behind.left(0, 70).toFixed(1)} s left out`)
+  // 4.7 s with the first wait after a movement (0.7 s), 6.7 s with 2 s; the limit was 6 before that change
+  ok(behind.left(0, 70) < 8, `someone crossing behind: ${behind.left(0, 70).toFixed(1)} s left out`)
 }
 
 console.log('\n2. A change of position is seen, then breathing is picked up again')
@@ -55,9 +56,9 @@ console.log('\n3. A movement in a hold is not a breath')
 
 console.log('\n4. Leaving out, after the fact')
 {
-  const t = Array.from({ length: 200 }, (_, i) => i * 100), steps = t.map((x) => ({ flag: x === 5000, why: x >= 5000 && x <= 5700 ? 'Moving' : x >= 12000 && x < 13000 ? 'Not sure' : null }))
+  const t = Array.from({ length: 200 }, (_, i) => i * 100), steps = t.map((x) => ({ flag: x === 5000, why: x >= 5000 && x <= 7000 ? 'Moving' : x >= 12000 && x < 13000 ? 'Not sure' : null }))
   const out = censored(t, steps)
-  ok(out.includes(4300) && !out.includes(4200) && out.includes(5700) && !out.includes(5800), '0.7 s either side of a flag')
+  ok(out.includes(4300) && !out.includes(4200) && out.includes(7000) && !out.includes(7100), '0.7 s before a flag and 2 s after')
   ok(out.includes(9000) && !out.includes(8900) && !out.includes(13000), 'and the 3 s that showed the pattern did not fit')
   ok(censored(t, t.map(() => ({ flag: false, why: null }))).length === 0, 'nothing when nothing is wrong')
 }

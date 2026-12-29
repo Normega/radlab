@@ -75,13 +75,26 @@ function rankCorrelation(a, b) {
 }
 
 // Seconds in a row with nothing left out → how well trace c follows line p there,
-// averaged by length. A lean moves the trace for good, so each stretch stands alone.
+// averaged by length. A lean moves the trace for good, so each stretch stands alone,
+// and slow drift is taken off both first: in a short stretch it can outweigh the
+// breaths and make an upright trace look upside down.
+const DRIFT_S = 14                   // longer than any breath asked for
+function level(y) {
+  const h = Math.round(DRIFT_S * EVENT_HZ / 2), out = new Float32Array(y.length)
+  let sum = 0, a = 0, b = 0
+  for (let i = 0; i < y.length; i++) {
+    while (b < Math.min(y.length, i + h + 1)) sum += y[b++]
+    while (a < i - h) sum -= y[a++]
+    out[i] = y[i] - sum / (b - a)
+  }
+  return out
+}
 function followed(p, c, bad) {
   let sum = 0, len = 0, from = 0
   for (let i = 0; i <= c.length; i++) {
     if (i < c.length && !bad?.[i]) continue
     if (i - from >= 8 * EVENT_HZ) {
-      sum += (i - from) * bestLag(p.subarray(from, i), c.subarray(from, i), EVENT_HZ, LAG_MS[1], { minMs: LAG_MS[0], signed: true }).r
+      sum += (i - from) * bestLag(level(p.subarray(from, i)), level(c.subarray(from, i)), EVENT_HZ, LAG_MS[1], { minMs: LAG_MS[0], signed: true }).r
       len += i - from
     }
     from = i + 1
