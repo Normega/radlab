@@ -4,12 +4,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createLiveBreath } from '../shared/breath/liveBreath.js'
 import { createBreather } from './breather.js'
-import { createFlight, HALF_W, OVER, UNDER } from './flight.js'
+import { createFlight, createResponse, HALF_W, OVER, UNDER } from './flight.js'
 
 const DT = 0.05
 // at(t, { flight, player, live }) may change the player, or return a reason the camera cannot be believed
 function fly({ at = () => null, maxS = 900, ...o } = {}) {
-  const live = createLiveBreath(), flight = createFlight({ seed: o.seed ?? 1 }), player = createBreather(o), log = []
+  const live = createLiveBreath(), flight = createFlight({ seed: o.seed ?? 1, soft: o.soft, open: o.open }), player = createBreather(o), log = []
   let t = 0
   while (flight.phase !== 'done' && t < maxS) {
     t += DT
@@ -154,6 +154,53 @@ test('stop: gates are given back and it takes off again on the next in-breath', 
   assert.ok(during.every(q => q.mode === 'paused' && q.x === during[0].x && q.ahead === 0))
   assert.ok(r.log.some(q => q.t > 110 && q.t < 122 && q.mode === 'fly'))
   assert.equal(r.judged, 20)
+})
+
+test('a softer duck bobs less on quick small breaths, and a usual breath still fills the sky', () => {
+  const swing = (soft, P, size) => {
+    const r = createResponse(soft), H = []
+    for (let t = 0; t < 40; t += DT) { const y = r.step(0.47 + size * 0.5 * Math.sin(2 * Math.PI * t / P), DT, 4.5); if (t > 20) H.push(y) }
+    return Math.max(...H) - Math.min(...H)
+  }
+  assert.ok(swing(0.4, 2, 0.5) < 0.8 * swing(0, 2, 0.5), `${swing(0.4, 2, 0.5)} of ${swing(0, 2, 0.5)}`)
+  assert.ok(swing(0.7, 2, 0.5) < swing(0.4, 2, 0.5))
+  for (const soft of [0.4, 0.7]) assert.ok(Math.abs(swing(soft, 4.5, 0.8) - 0.8) < 0.08, `${swing(soft, 4.5, 0.8)}`)
+})
+
+test('every duck can be steered', () => {
+  for (const soft of [0, 0.4, 0.7]) {
+    const S = [], I = []
+    for (let seed = 1; seed <= 6; seed++) { S.push(share(fly({ seed, soft }))); I.push(share(fly({ seed, soft, steer: false }))) }
+    assert.ok(mean(S) > 0.85 && mean(S) - mean(I) > 0.2, `${soft}: ${mean(S)} ${mean(I)}`)
+  }
+})
+
+test('gates come sooner than the usual turn about as often as later', () => {
+  let sum = 0, n = 0
+  for (let seed = 1; seed <= 8; seed++) {
+    const r = fly({ seed, soft: 0, steer: false, noise: 0.02 }), H = r.log
+    for (const g of r.flight.record) {                    // the nearest top (over) or bottom (under) to where the gate stood
+      const near = H.filter(q => Math.abs(q.x - g.x) < 0.19), best = near.reduce((a, q) => (g.side > 0 ? q.h > a.h : q.h < a.h) ? q : a)
+      sum += (g.x - best.x) / 0.375; n++
+    }
+  }
+  assert.ok(Math.abs(sum / n) < 0.12, `${sum / n} of a breath late, over ${n} gates`)
+})
+
+test('open water only: no gates, about 5 minutes, and the breath is still measured', () => {
+  const r = fly({ open: true })
+  assert.equal(r.judged + r.givenBack, 0)
+  assert.ok(r.minutes > 5 && r.minutes < 6.5 && r.flight.phase === 'done', `${r.minutes}`)
+  assert.ok(Math.abs(r.courseS - 4.5) < 0.5 && r.byMinute.length >= 5)
+})
+
+test('the numbers show pauses, slowing, and why it stopped', () => {
+  const calm = fly({ steer: false }), slow = fly({ steer: false, at: (t, { player }) => { player.set({ T: t < 120 ? 4.3 : 8 }); return t > 200 && t < 203 ? 'Moving' : null } })
+  assert.ok(slow.courseS > 1.4 * slow.startS, `${slow.startS} to ${slow.courseS}`)
+  assert.ok(slow.pauseCourse > slow.pauseStart + 0.3, `${slow.pauseStart} to ${slow.pauseCourse}`)
+  assert.ok(Math.abs(calm.pauseCourse - calm.pauseStart) < 0.4)
+  assert.ok(slow.noGates > 0.05)
+  assert.ok(slow.stops.some(q => q.why === 'Moving'))
 })
 
 test('the same seed gives the same flight', () => {

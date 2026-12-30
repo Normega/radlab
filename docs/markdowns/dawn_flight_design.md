@@ -132,3 +132,18 @@ Changes from the design, all small:
 - **Pace over 25% from P0** gives open water. If it stays there for six breaths, that becomes the new P0, once. A second time ends the flight.
 - **Limits:** 12 minutes of flight; 2 minutes for open water only (P0 under 3.3 s).
 - Pauses at the top of the breath are not measured yet.
+
+## Version 0.2 (2026-12-29), after Norm's first flight
+
+**The flight (0.1):** 8 of 9 gates cleared against about 42% without looking. One breath went from 4.3 s at the start to 8.2 s in the last six. 7 gates given back, camera could not tell for 9% of 6.2 minutes. He stopped it. "Fun", but the game "pushes you to slow down because holding after an inhale or exhale is an easier way to keep stable than making faster small breaths". So the 15% pace goal was not met.
+
+**What changed**
+
+- **Softer duck** (his idea): the duck answers over 0.4 s ("Gentle", now the default) or 0.7 s ("Floaty"); "Quick" is as before. Quick small breaths bob it less, and a usual breath still fills the sky. Gates are placed later by the duck's own delay.
+- **Balanced gates:** over 0.10 of a breath sooner to 0.10 later, under 0.10 sooner to 0.15 later. In 0.1 every gate came later than the player's own turn, so waiting was always the answer.
+- **Open water only:** a flight of 5.5 minutes with no gates, to see whether breathing slows without them.
+- **Better numbers:** breath length minute by minute, time paused in each breath, time with gates held back, and when and why the world stopped. In 0.1 the "among the gates" figure left out breaths taken while gates were held back, so it read +0% on a flight that had slowed a lot.
+
+**Simulated** (20 flights per cell, all three ducks): careful players clear 94 to 99%, clumsy 68 to 84%; ignoring 56 to 64% and 39 to 46%. Breaths 1% shorter to 7% longer than at the start. Balanced gates are a little easier to clear without looking.
+
+**Not known:** whether this removes the pull to hold. Invented players clear as many gates with any of these ducks, and do not find the holding trick by themselves, so only real flights can tell. Holding still keeps the duck level. If people go on holding, the next thing to try is a duck that drifts to the middle in a hold.

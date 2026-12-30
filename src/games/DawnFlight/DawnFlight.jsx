@@ -18,7 +18,8 @@ import { createFlight } from './flight.js'
 import { drawScene } from './scene.js'
 import FlightLine from './FlightLine'
 
-const VERSION = '0.1'
+const VERSION = '0.2'
+const DUCKS = [['Quick', 0, 'follows each breath closely'], ['Gentle', 0.4, 'glides a little'], ['Floaty', 0.7, 'glides more']]
 const FRESH_MS = 700                      // no picture for this long = cannot tell
 const SIM_FIND_S = 9
 
@@ -32,6 +33,8 @@ export default function DawnFlight() {
   const [panel, setPanel] = useState(null)                // over the flight: null | 'stop' | 'stuck'
   const [line, setLine] = useState('')
   const [result, setResult] = useState(null)
+  const [soft, setSoft] = useState(DUCKS[1][1])           // seconds the duck takes to answer
+  const [open, setOpen] = useState(false)                 // no gates
   const [seen, setSeen] = useState(false)                 // the camera has found the breathing
   const [copied, setCopied] = useState(false)
   const videoRef = useRef(null), canvasRef = useRef(null), stopRef = useRef(null)
@@ -58,7 +61,7 @@ export default function DawnFlight() {
 
   const begin = async () => {
     live.current = createLiveBreath()                     // learn the size of a breath again, now that nobody is touching the screen
-    flight.current = createFlight({ seed: Math.floor(Math.random() * 1e9) })
+    flight.current = createFlight({ seed: Math.floor(Math.random() * 1e9), soft, open })
     clock.current = 0
     setPanel(null); setLine(''); setCopied(false); setScreen('flight')
     try {
@@ -82,7 +85,7 @@ export default function DawnFlight() {
   // ── The flight, once a frame ──────────────────────────────────────────────
   useEffect(() => {
     if (!flying) return
-    const player = isSim ? createBreather({ steer: simSteer, seed: Math.floor(Math.random() * 1e6) }) : null
+    const player = isSim ? createBreather({ steer: simSteer, soft, seed: Math.floor(Math.random() * 1e6) }) : null
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     let id = 0, before = performance.now(), owed = 0, said = null, asked = false, halted = false
     const frame = () => {
@@ -122,7 +125,7 @@ export default function DawnFlight() {
     }
     id = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(id)
-  }, [flying, isSim, simSteer, simFast, land])
+  }, [flying, isSim, simSteer, simFast, soft, land])
 
   const halt = useCallback(() => { flight.current?.pause(); setPanel('stop') }, [])
   const carryOn = () => { flight.current?.resume(clock.current); setPanel(null) }
@@ -183,6 +186,15 @@ export default function DawnFlight() {
                 </ul>
                 <p style={S.p}>Fly over the reeds and under the branches. You see each one about two breaths ahead. Every one you clear brings a duckling along, and a miss costs nothing.</p>
                 <p style={S.p}>If you feel dizzy, light-headed, tingly or short of air, stop and breathe normally.</p>
+                <fieldset style={S.set}>
+                  <legend style={S.legend}>How the duck answers your breath</legend>
+                  {DUCKS.map(([name, s, what]) => <label key={name} style={S.pick}><input type="radio" name="duck" checked={soft === s} onChange={() => setSoft(s)} style={S.dot} />{name}: {what}</label>)}
+                </fieldset>
+                <fieldset style={S.set}>
+                  <legend style={S.legend}>This flight</legend>
+                  <label style={S.pick}><input type="radio" name="course" checked={!open} onChange={() => setOpen(false)} style={S.dot} />Reeds and branches</label>
+                  <label style={S.pick}><input type="radio" name="course" checked={open} onChange={() => setOpen(true)} style={S.dot} />Open water only, to compare your breathing without them</label>
+                </fieldset>
                 {cam.error && <p style={S.err} role="alert">{cam.error}</p>}
                 <div style={S.row}>
                   {isSim || camOn
@@ -259,7 +271,7 @@ export default function DawnFlight() {
 }
 
 function ending(r) {
-  if (!r.judged) return r.quick ? 'A quiet flight over open water' : 'Back on the water'
+  if (!r.judged) return r.quick || r.open ? 'A quiet flight over open water' : 'Back on the water'
   return r.cleared === 0 ? 'No ducklings this time' : r.cleared === 1 ? 'One duckling came along' : `${r.cleared} ducklings came along`
 }
 
@@ -267,15 +279,21 @@ const WHY = { stopped: 'You stopped it', pace: 'Your breathing had settled far f
 function rows(r) {
   const s = (x) => Number.isFinite(x) ? `${x.toFixed(1)} s` : 'not enough breaths'
   const change = r.courseS / r.startS - 1
+  const duck = DUCKS.find(d => d[1] === r.soft)?.[0], stops = r.stops.filter(q => q.why !== 'Finished')
   return [
+    ['Duck', duck], ['Course', r.open ? 'Open water only' : 'Reeds and branches'],
     ['Gates cleared', r.judged ? `${r.cleared} of ${r.judged} (${pct(r.cleared / r.judged)})` : 'none met'],
     ['Without looking', Number.isFinite(r.ignoring) ? `about ${pct(r.ignoring)}: a rough guess from your first open-water breaths` : 'not enough breaths'],
     ['One breath at the start', s(r.startS)],
-    ['One breath among the gates', Number.isFinite(change) ? `${s(r.courseS)} (${change >= 0 ? '+' : '−'}${pct(Math.abs(change))})` : s(r.courseS)],
-    ['Last breaths of the course', s(r.endS)],
+    ['One breath after that', Number.isFinite(change) ? `${s(r.courseS)} (${change >= 0 ? '+' : '−'}${pct(Math.abs(change))})` : s(r.courseS)],
+    ['Last six breaths', s(r.endS)],
+    ['Breath length, minute by minute', r.byMinute.map(x => Number.isFinite(x) ? x.toFixed(1) : '?').join(', ') || 'not enough breaths'],
+    ['Paused in each breath', Number.isFinite(r.pauseCourse) ? `${s(r.pauseStart)} at the start, ${s(r.pauseCourse)} after` : 'not enough breaths'],
     ['Camera could not tell', Number.isFinite(r.lost) ? `${pct(r.lost)} of the flight` : 'not measured'],
     ['No breath seen', Number.isFinite(r.still) ? `${pct(r.still)} of the flight` : 'not measured'],
+    ['Gates held back, pace had changed', Number.isFinite(r.noGates) ? `${pct(r.noGates)} of the flight` : 'not measured'],
     ['Gates given back', String(r.givenBack)],
+    ['Times it stopped', stops.length ? stops.map(q => `${q.min.toFixed(1)} min ${q.why.toLowerCase()} (${q.gates})`).join('; ') : 'none'],
     ['Time flown', `${r.minutes.toFixed(1)} minutes`],
     ...(r.endedWhy ? [['Ended early', WHY[r.endedWhy]]] : []),
     ...(r.camera ? [['Camera', `${Number.isFinite(r.camera.fps) ? Math.round(r.camera.fps) : '?'} frames a second, ${r.camera.ms} ms each, ${r.camera.missed} slow copies`]] : []),
@@ -298,6 +316,10 @@ const S = {
   row: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   p: { fontSize: 16, lineHeight: 1.5, color: 'var(--tx)', margin: 0 },
   big20: { fontSize: 20, lineHeight: 1.4, fontWeight: 600, color: 'var(--tx)', margin: 0 },
+  set: { border: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' },
+  legend: { padding: 0, fontSize: 16, fontWeight: 600, color: 'var(--tx)' },
+  pick: { display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, fontSize: 16, color: 'var(--tx)' },
+  dot: { width: 20, height: 20, flex: 'none', accentColor: 'var(--pkd)' },
   hint: { fontSize: 14, lineHeight: 1.5, color: 'var(--tx2)', margin: 0 },
   err: { fontSize: 14, lineHeight: 1.5, color: 'var(--err-tx)', margin: 0 },
   ul: { listStyle: 'disc', margin: 0, paddingLeft: 24, fontSize: 16, lineHeight: 1.5, color: 'var(--tx)' },
