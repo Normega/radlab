@@ -1,0 +1,313 @@
+// ── flight.js ───────────────────────────────────────────────────────────────
+//
+// Dawn Flight: a duck that rises on the in-breath and sinks on the out-breath,
+// past reeds to fly over and willow branches to fly under. Pure, React-free: the
+// page draws it (scene.js), the tests fly it with invented players (breather.js).
+// Design and reasons: docs/markdowns/dawn_flight_design.md
+//
+//   const f = createFlight({ seed })
+//   f.step(tMs, { live, found, fresh })    once a frame
+//       live   createLiveBreath(); found: the camera has found the tiles that
+//       breathe; fresh: pictures are arriving
+//   f.phase   'finding' | 'learning' | 'lifting' | 'free' | 'course' | 'home' | 'done'
+//   f.mode    'fly' | 'still' (no breath: the world waits) | 'lost' (cannot tell) | 'paused'
+//   f.h       height drawn and judged, 0 = usual bottom of a breath, 1 = usual top
+//   f.air     0 on the water, 1 flying
+//   f.x       distance flown, in screen widths
+//
+// Steering, not a pacer: nothing here says when to breathe. A gate is placed two
+// breaths ahead from the player's own recent rhythm, at a small random offset, and
+// never moves. A gate on screen when the signal goes is given back, not judged.
+import { median } from '../shared/breath/breathEvents.js'
+
+export const GATES = 20, STRETCH = 5, REST_S = 12
+export const OVER = 0.55, UNDER = 0.45          // height needed above reeds, below branches
+export const BREATH_W = 0.375                   // screen widths flown in one breath
+export const HALF_W = 0.06 * BREATH_W           // half the stretch of flight in which height is checked
+export const DUCK_X = 0.25                      // where the duck sits, from the left
+const SEEN = 1 - DUCK_X + 0.05                  // gates start this far ahead: just off screen
+const FREE_BREATHS = 8                          // before the first gate; the last 6 set P0
+const OVER_LATER = [0, 0.10], UNDER_LATER = [0.10, 0.30], UNDER_SOONER = [0.10, 0.20]   // of a breath
+const SLOWED = 1.10, KEEP = [0.90, 1.15], FAR = 0.25, SETTLED = 0.20                     // of P0
+const QUICK_S = 3, QUICK_P0_S = 3.3, NO_SOONER_S = 3.5
+const LOST_MS = 500, PERCH_MS = 6500            // 'still' is itself 3.5 s, so the duck lands at 10 s
+const MOVED = 0.15                              // change of height that ends a hold
+const ASK_MS = 30000, ASK_FIRST_MS = 45000      // then the page offers help
+const V_TAU = 0.4, LIMIT_S = 720, QUICK_FLIGHT_S = 120
+const TRACE_LAG_MS = 188                        // liveBreath dates a turn this much before its sample
+
+export function rng(seed) {
+  let s = (Math.floor(Math.abs(seed)) % 2147483646) + 1
+  return () => { s = (s * 16807) % 2147483647; return s / 2147483647 }
+}
+
+// Height from the live trace. The bottom and the size of a breath change only when
+// a breath turns, so holding still keeps the duck level. A bigger breath than usual
+// goes no higher than just past the top.
+export function createHeight() {
+  let lows = [], sizes = [], lo = NaN, S = NaN, seenOn = null, seenPeak = null, h = 0
+  return {
+    get h() { return h },
+    get sizes() { return sizes.length },
+    // after a gap the bottom is new; after learning new tiles the size is too
+    reset(all) { lows = []; lo = NaN; seenOn = null; seenPeak = null; if (all) { sizes = []; S = NaN } },
+    // held: no breath is under way, so nothing that turns now says where a breath lies
+    step(live, dt, held = false) {
+      const { t, v } = live.trace, i = v.length - 1, c = live.current
+      if (i < 0) return h
+      if (held && c) { seenOn = c.on; seenPeak = c.peak }
+      if (c && c.on !== seenOn) { seenOn = c.on; seenPeak = null; lows.push(c.low); if (lows.length > 3) lows.shift() }
+      if (c && c.peak != null && c.peak !== seenPeak) {
+        seenPeak = c.peak
+        let top = -Infinity
+        for (let k = i; k >= 0 && t[k] >= c.on + TRACE_LAG_MS; k--) top = Math.max(top, v[k])
+        if (top > c.low) { sizes.push(top - c.low); if (sizes.length > 5) sizes.shift() }
+      }
+      if (!lows.length) return h
+      const lo1 = median(lows), S1 = Math.max(0.5 * live.depth, 0.9 * (sizes.length ? median(sizes) : live.depth))
+      if (Number.isNaN(lo)) lo = lo1
+      if (Number.isNaN(S)) S = S1
+      const a = 1 - Math.exp(-dt / 1.5)
+      lo += a * (lo1 - lo); S += a * (S1 - S)
+      const slope = i > 8 ? (v[i] - v[i - 8]) / 0.4 : 0
+      const x = (v[i] - lo) / S + Math.max(-0.08, Math.min(0.08, 0.15 * slope / S))
+      h = x > 0.9 ? 0.9 + 0.15 * Math.tanh((x - 0.9) / 0.15) : x < 0.1 ? 0.1 - 0.15 * Math.tanh((0.1 - x) / 0.15) : x
+      return h
+    },
+  }
+}
+
+export function createFlight({ seed = 1, gates: total = GATES } = {}) {
+  const rand = rng(seed * 104729 + 7), height = createHeight()
+  let phase = 'finding', mode = 'fly', air = 0, h = 0, x = 0, v = 0, V = BREATH_W / 4.5
+  let last = null, began = null, lift = 0, lifts = 0, seenOn = null, lastEnd = -Infinity, freeN = 0
+  let badAt = null, badWhy = '', stillAt = null, stillH = 0, quietAt = null, waitAt = null, needSizes = 0
+  let P0 = NaN, firstP0 = NaN, off = null, rebased = false, quick = false, homeAt = null, endedWhy = null
+  let gates = [], lastT = -Infinity, cleared = 0, judged = 0, givenBack = 0, id = 0, joinedAt = -Infinity
+  let ghosts = [], ghostN = 0, ghostOk = 0, ghostNext = 0
+  let lostS = 0, stillS = 0, flownS = 0
+  const lens = [], path = [], record = []       // lens: { t, s, course }, path: { x, h, air }
+
+  const pending = () => gates.filter(g => g.state === 'ahead')
+  const recent = (n) => lens.slice(-n).map(b => b.s)
+  const pace = () => lens.length < 3 ? 4.5 : median(recent(6))
+  const P = () => {
+    const p = Math.max(QUICK_S, Math.min(9, pace()))
+    return Number.isNaN(P0) ? p : Math.max(KEEP[0] * P0, Math.min(KEEP[1] * P0, p))
+  }
+  const arrival = (g, t) => t + 1000 * (g.x - x + (V - v) * V_TAU) / V
+
+  function giveBack() {
+    for (const g of gates) if (g.state === 'ahead') { g.state = 'gone'; g.at = last; givenBack++ }
+    ghosts = []; lastT = -Infinity
+  }
+
+  // The time (ms) of the first over or under turn at least `from`, moved a little.
+  function target(live, t, from, side) {
+    const p = P(), b = live.breaths.slice(-6), slow = !Number.isNaN(P0) && pace() > SLOWED * P0
+    const top = b.length < 3 ? 0.42 * p : median(b.map(q => q.inhaleS))
+    let d
+    if (side > 0) d = (slow ? -1 : 1) * (OVER_LATER[0] + (OVER_LATER[1] - OVER_LATER[0]) * rand())
+    else { const [a, c] = slow ? UNDER_SOONER : UNDER_LATER; d = (slow ? -1 : 1) * (a + (c - a) * rand()) }
+    if (p < NO_SOONER_S) d = Math.abs(d)
+    let at = live.current.on / 1000 + (side > 0 ? top + 0.03 * p : -0.07 * p) + d * p
+    while (at * 1000 < from) at += p
+    return at * 1000
+  }
+
+  function place(live, t) {
+    const waiting = pending(), placed = judged + waiting.length
+    if (!waiting.length) V = BREATH_W / P()                     // speed changes only over open water
+    if (phase !== 'course' || off || quick || placed >= total || !live.current || height.sizes < needSizes) return
+    const p = P(), from = t + 1000 * Math.max(2 * p, (SEEN + (V - v) * V_TAU) / V)
+    if (placed && placed % STRETCH === 0) { if (waiting.length || from < lastT + REST_S * 1000) return }
+    else if (from < lastT + 1000 * p * Math.max(1.5, Math.round(20 / p) / 2)) return
+    const side = rand() < 0.5 ? 1 : -1, at = target(live, t, from, side)
+    gates.push({ id: id++, side, x: x + V * (at - t) / 1000 - (V - v) * V_TAU, ok: true, state: 'ahead', P: p, born: t })
+    lastT = at
+  }
+
+  // Gates nobody sees, over the open water at the start: what breathing without
+  // looking would have cleared, by the same rule. Rough: only a few breaths long.
+  function ghostly(live, t) {
+    if (phase === 'free' && lens.length >= 3 && live.current && t >= ghostNext) {
+      ghostNext = t + 300
+      const side = rand() < 0.5 ? 1 : -1, p = P()
+      ghosts.push({ side, at: target(live, t, t + 2000 * p, side), half: 60 * p, ok: true })
+    }
+    if (pending().length) { ghosts = []; return }               // a gate in sight changes the breathing
+    ghosts = ghosts.filter(g => {
+      if (Math.abs(t - g.at) <= g.half && !(g.side > 0 ? h >= OVER : h <= UNDER)) g.ok = false
+      if (t <= g.at + g.half) return true
+      ghostN++; if (g.ok) ghostOk++
+      return false
+    })
+  }
+
+  function onBreaths(live, t, held = false) {
+    for (const b of live.breaths) {
+      if (b.end <= lastEnd) continue
+      lastEnd = b.end
+      if (held) continue
+      lens.push({ t, s: (b.end - b.on) / 1000, course: phase === 'course' && !off })
+      if (phase === 'free' && ++freeN >= FREE_BREATHS) {
+        P0 = median(recent(6))
+        if (Number.isNaN(firstP0)) firstP0 = P0
+        quick = P0 < QUICK_P0_S
+        phase = 'course'
+      }
+      if (phase === 'course' && off) off.n++
+    }
+    const c = live.current
+    if (c && !held && c.on !== seenOn) {
+      seenOn = c.on
+      if (phase === 'learning') { phase = 'lifting'; began = t; v = 0 }
+      if (phase === 'lifting' && ++lifts > 3) phase = 'free'
+    }
+  }
+
+  // Breathing that has drifted far from where it began gets open water, not gates.
+  // If it stays there, it is the player's new rhythm: start from it, once.
+  function guard() {
+    if (phase !== 'course' || quick) return
+    const far = Math.abs(pace() / P0 - 1), quickNow = recent(3).every(s => s < QUICK_S)
+    if (!off && (quickNow || far > FAR)) off = { n: 0 }
+    else if (off && !quickNow && far < SETTLED) off = null
+    else if (off && off.n >= 6 && !pending().length) {
+      if (rebased) { endedWhy = 'pace'; phase = 'home'; return }
+      rebased = true; P0 = median(recent(6)); quick = P0 < QUICK_P0_S; off = null
+    }
+  }
+
+  function judge(t) {
+    for (const g of gates) {
+      if (g.state !== 'ahead') continue
+      const d = x - g.x
+      if (Math.abs(d) <= HALF_W && !(g.side > 0 ? h >= OVER : h <= UNDER)) g.ok = false
+      if (d <= HALF_W) continue
+      g.state = g.ok ? 'cleared' : 'missed'; g.at = t; judged++
+      record.push({ x: g.x, side: g.side, ok: g.ok })
+      if (g.ok) { cleared++; joinedAt = t }
+    }
+    gates = gates.filter(g => x - g.x < 1.2 || g.state === 'ahead')
+  }
+
+  const api = {
+    get phase() { return phase }, get mode() { return mode }, get h() { return h }, get air() { return air }, get x() { return x },
+    get gates() { return gates }, get cleared() { return cleared }, get judged() { return judged }, get total() { return total },
+    get joinedAt() { return joinedAt }, get path() { return path }, get record() { return record }, get quick() { return quick }, get open() { return !!off },
+    // the camera has been no use for so long that the page should offer help
+    get stuck() { return waitAt != null && last - waitAt > (phase === 'finding' || phase === 'learning' ? ASK_FIRST_MS : ASK_MS) },
+    keepTrying() { if (waitAt != null) waitAt = last },
+    pause() { if (mode !== 'paused' && phase !== 'done') { mode = 'paused'; giveBack(); badAt = null } },
+    resume(t) { if (mode === 'paused') { last = t; mode = 'lost'; badAt = -Infinity; badWhy = ''; waitAt = t; height.reset(false); seenOn = null } },
+    ahead: (t) => pending().map(g => ({ t: arrival(g, t), side: g.side, P: g.P })),
+
+    step(t, { live, found = true, fresh = true }) {
+      const dt = last == null ? 0 : Math.max(0, Math.min(0.25, (t - last) / 1000))
+      last = t
+      if (phase === 'done' || mode === 'paused') return
+      const usable = !!live && fresh && live.state !== 'learning' && live.state !== 'unknown'
+
+      if (phase === 'finding' || phase === 'learning') {
+        waitAt ??= t
+        phase = found ? 'learning' : 'finding'
+        if (usable) onBreaths(live, t)
+        if (phase !== 'lifting') return
+        waitAt = null; mode = 'fly'
+      }
+
+      // Can the breath be seen, and is there one?
+      if (!usable) {
+        if (badAt == null) { badAt = t; badWhy = '' }
+        if (live?.reason === 'Recalibrating' || live?.state === 'learning') badWhy = 'new'
+        if (mode !== 'lost' && t - badAt > LOST_MS) { mode = 'lost'; waitAt ??= t; giveBack() }
+      } else if (badAt != null) {
+        if (mode !== 'lost') badAt = null
+        else if (live.current && live.state === 'inhale') {     // up again on the next clear in-breath
+          height.reset(badWhy === 'new'); needSizes = badWhy === 'new' ? 2 : 0
+          mode = 'fly'; badAt = null; waitAt = null; stillAt = null; seenOn = null
+          if (phase === 'lifting') lifts = Math.max(0, lifts - 1)
+        }
+      }
+      let goal = h
+      if (usable && mode !== 'lost') goal = height.step(live, dt, mode === 'still') * (phase === 'lifting' ? lift : 1)
+      if (usable && mode !== 'lost' && phase !== 'home') {
+        if (live.state === 'still') {
+          // someone who breathes slowly rests this long anyway: wait a little more for them
+          quietAt ??= t
+          if (mode !== 'still' && t - quietAt >= Math.max(0, 300 * (P() - 5))) { mode = 'still'; stillAt = t; stillH = goal; waitAt = t; giveBack() }
+        } else quietAt = null
+        // In a long hold the detector looks for ever smaller breaths and finds drift. So
+        // the hold is over when the height has really changed, not when it says so.
+        if (mode === 'still' && Math.abs(goal - stillH) > MOVED) { mode = 'fly'; stillAt = null; waitAt = null; quietAt = null }
+      }
+
+      if (phase !== 'home') {
+        if (mode === 'lost') lostS += dt
+        else if (mode === 'still') stillS += dt
+        flownS += dt
+      }
+
+      if (usable && mode !== 'lost') {
+        onBreaths(live, t, mode === 'still')
+        lift += (Math.min(1, lifts / 3) - lift) * (1 - Math.exp(-dt / 0.8))
+        h += (goal - h) * (1 - Math.exp(-dt / 0.04))            // the trace has 20 steps a second, the screen 60
+      }
+
+      const down = mode === 'lost' || (mode === 'still' && t - stillAt > PERCH_MS) || (phase === 'home' && homeAt != null && t - homeAt > 5000)
+      air += ((down ? 0 : 1) - air) * (1 - Math.exp(-dt / (down ? 0.6 : 0.4)))
+      const V1 = mode === 'fly' && !(phase === 'home' && down) ? V * (phase === 'lifting' ? lift : 1) : 0
+      // exact for a speed easing towards V1, so gates arrive when they were placed to
+      const k = 1 - Math.exp(-dt / V_TAU)
+      x += V1 * dt - (V1 - v) * V_TAU * k
+      v += (V1 - v) * k
+
+      if (mode === 'fly' && badAt == null) {
+        judge(t); guard(); place(live, t); ghostly(live, t)
+        if (phase === 'course' && judged >= total) phase = 'home'
+      }
+      if (phase === 'course' && (flownS > LIMIT_S || (quick && flownS > QUICK_FLIGHT_S)) && !pending().length) { endedWhy = quick ? 'quick' : 'time'; phase = 'home' }
+      if (phase === 'home') {
+        homeAt ??= t
+        if (t - homeAt > 8500) { phase = 'done'; giveBack() }
+      }
+      const p = path[path.length - 1]
+      if (!p || t - p.t >= 60) path.push({ t, x, h, air })
+    },
+
+    finish() { if (phase !== 'done') { endedWhy = 'stopped'; giveBack(); phase = 'done' } },
+
+    // One line at most, and never when to breathe.
+    message() {
+      if (mode === 'paused') return ''
+      if (phase === 'finding') return 'Sit easy. Finding your shoulders.'
+      if (phase === 'learning') return 'Breathe as you like. Learning your breath.'
+      if (mode === 'lost') return 'Finding your breath again. Sit as you are.'
+      if (mode === 'still' && last - stillAt > PERCH_MS) return 'Breathe whenever you like.'
+      if (phase === 'lifting') return lifts < 3 ? 'Breathing in lifts the duck.' : 'Breathing out lets it sink.'
+      if (phase === 'free') return freeN < 3 ? 'Open water. Small, easy breaths are enough.' : ''
+      if (phase === 'home') return 'Home.'
+      if (quick) return 'Just open water this time.'
+      if (off) return 'Open water. Your own pace is enough.'
+      const g = pending()[0]
+      if (g && judged < 6) {                                    // the first of each kind, in words
+        const met = gates.some(q => q.side === g.side && (q.state === 'cleared' || q.state === 'missed'))
+        if (!met) return g.side > 0 ? 'Fly over the reeds.' : 'Fly under the branches.'
+      }
+      return ''
+    },
+
+    summary() {
+      const course = lens.filter(b => b.course).map(b => b.s), base = firstP0
+      return {
+        cleared, judged, total, givenBack, endedWhy, quick, rebased,
+        ignoring: ghostN >= 10 ? ghostOk / ghostN : NaN, ghostN,
+        startS: base, courseS: course.length >= 3 ? median(course) : NaN, endS: course.length >= 6 ? median(course.slice(-6)) : NaN,
+        lost: flownS ? lostS / flownS : NaN, still: flownS ? stillS / flownS : NaN,
+        minutes: began == null ? 0 : flownS / 60,
+      }
+    },
+  }
+  return api
+}

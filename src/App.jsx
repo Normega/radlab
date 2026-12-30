@@ -130,6 +130,7 @@ const Psy240Trial = lazy(() => import('./pages/psy240trial/Psy240Trial'))
 const BeltScope = lazy(() => import('./pages/beltscope/BeltScope'))
 const TagScope = lazy(() => import('./pages/tagscope/TagScope'))
 const CameraScope = lazy(() => import('./pages/camerascope/CameraScope'))
+const DawnFlight = lazy(() => import('./games/DawnFlight/DawnFlight'))
 
 // Academic partition (src/academic/) — Lecture Lounge lives here, the Field
 // Guide ingest portal joins it. Separate chunk group from research admin and
@@ -853,6 +854,11 @@ export default function App() {
           {/* Camera Scope (Dec 2026): breathing from an ordinary camera, compared with the E8S tag in a guided self-test. Phone-first, lab only; saves locally, uploads nothing. */}
           <Route element={<LabOnlyRoute session={session} role={role} superAdmin={superAdmin} kicker="Lab · Camera Scope" />}>
             <Route path="/camera-scope" element={<CameraScope />} />
+          </Route>
+
+          {/* Dawn Flight (Dec 2026): a slow duck game steered by the breath, on Camera Scope's signal. Lab only, first version; nothing is saved or sent. */}
+          <Route element={<LabOnlyRoute session={session} role={role} superAdmin={superAdmin} kicker="Lab · Dawn Flight" />}>
+            <Route path="/dawn-flight" element={<DawnFlight />} />
           </Route>
 
           {/*

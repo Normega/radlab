@@ -1,0 +1,321 @@
+// /dawn-flight: Dawn Flight, a slow duck game steered by the breath (lab only,
+// LabOnlyRoute). The camera follows the shoulders as in Camera Scope: in-breath up,
+// out-breath down. First version, for trying out: nothing is saved or sent, and no
+// picture is kept. Design: docs/markdowns/dawn_flight_design.md
+//
+// Rules of the game: flight.js. Picture: scene.js. ?sim=1 plays an invented player
+// (breather.js) without a camera; &steer=0 has it ignore the gates, &fast=8 hurries it.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import PageShell from '../../components/ui/PageShell'
+import Button from '../../components/ui/Button'
+import Card from '../../components/ui/Card'
+import { createCameraProcessor } from '../shared/breath/cameraProcessor.js'
+import { createLiveBreath } from '../shared/breath/liveBreath.js'
+import { useCameraFrames } from '../shared/breath/useCameraFrames.js'
+import { createBreather } from './breather.js'
+import { createFlight } from './flight.js'
+import { drawScene } from './scene.js'
+import FlightLine from './FlightLine'
+
+const VERSION = '0.1'
+const FRESH_MS = 700                      // no picture for this long = cannot tell
+const SIM_FIND_S = 9
+
+const leaveScreen = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }
+const pct = (x) => `${Math.round(100 * x)}%`
+
+export default function DawnFlight() {
+  const query = new URLSearchParams(useLocation().search)
+  const isSim = query.get('sim') === '1', simSteer = query.get('steer') !== '0', simFast = Math.max(1, Math.min(20, Number(query.get('fast')) || 1))
+  const [screen, setScreen] = useState('setup')           // setup | flight | unwell | end
+  const [panel, setPanel] = useState(null)                // over the flight: null | 'stop' | 'stuck'
+  const [line, setLine] = useState('')
+  const [result, setResult] = useState(null)
+  const [seen, setSeen] = useState(false)                 // the camera has found the breathing
+  const [copied, setCopied] = useState(false)
+  const videoRef = useRef(null), canvasRef = useRef(null), stopRef = useRef(null)
+  const proc = useRef(null), live = useRef(null), flight = useRef(null), lastFrame = useRef(0), clock = useRef(0)
+
+  const onFrame = useCallback((t, gray, w, h) => {
+    if (!proc.current || proc.current.tracker.w !== w || proc.current.tracker.h !== h) {      // first picture, or the phone was turned
+      proc.current = createCameraProcessor({ w, h })
+      if (live.current) live.current = createLiveBreath()
+    }
+    lastFrame.current = performance.now()
+    const s = proc.current.pushFrame(t, gray)
+    if (s?.ready) live.current?.push(s.t, s.v, s.held, s.why)
+  }, [])
+  const cam = useCameraFrames({ onFrame, videoRef })
+  const { stop: stopCamera, info: cameraInfo } = cam
+  const camOn = cam.state === 'ON', flying = screen === 'flight'
+
+  useEffect(() => {
+    if (!camOn || flying) return
+    const id = setInterval(() => setSeen(!!proc.current?.weights.used), 500)
+    return () => clearInterval(id)
+  }, [camOn, flying])
+
+  const begin = async () => {
+    live.current = createLiveBreath()                     // learn the size of a breath again, now that nobody is touching the screen
+    flight.current = createFlight({ seed: Math.floor(Math.random() * 1e9) })
+    clock.current = 0
+    setPanel(null); setLine(''); setCopied(false); setScreen('flight')
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      await window.screen.orientation.lock(window.innerHeight >= window.innerWidth ? 'portrait' : 'landscape')
+    } catch { /* it works in the ordinary window too */ }
+  }
+
+  const land = useCallback((next) => {
+    const f = flight.current
+    if (!f) return
+    f.finish()
+    const info = isSim ? null : cameraInfo(), fps = proc.current?.stats().fps
+    setResult({ ...f.summary(), path: f.path, record: f.record, camera: info && { fps, ms: info.costMs, missed: info.missed } })
+    leaveScreen(); stopCamera()
+    proc.current = null; live.current = null; flight.current = null
+    setSeen(false); setPanel(null); setScreen(next)
+    window.scrollTo(0, 0)
+  }, [isSim, cameraInfo, stopCamera])
+
+  // ── The flight, once a frame ──────────────────────────────────────────────
+  useEffect(() => {
+    if (!flying) return
+    const player = isSim ? createBreather({ steer: simSteer, seed: Math.floor(Math.random() * 1e6) }) : null
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    let id = 0, before = performance.now(), owed = 0, said = null, asked = false, halted = false
+    const frame = () => {
+      const f = flight.current, now = performance.now()
+      if (!f) return
+      id = requestAnimationFrame(frame)
+      let t = now
+      if (player) {                                       // 20 steps a second, as the tests run it
+        owed += Math.min(0.25, (now - before) / 1000) * simFast
+        for (; owed >= 0.05; owed -= 0.05) {
+          if (f.mode === 'paused') continue
+          clock.current += 0.05
+          const s = clock.current, v = player.step(s, 0.05, f.ahead(s * 1000))
+          if (s > SIM_FIND_S) live.current.push(s * 1000, v)
+          f.step(s * 1000, { live: live.current, found: s > SIM_FIND_S })
+        }
+        t = clock.current * 1000
+      } else {
+        clock.current = now
+        f.step(now, { live: live.current, found: !!proc.current?.weights.used, fresh: now - lastFrame.current < FRESH_MS })
+      }
+      before = now
+      if (f.phase === 'done') { land('end'); return }
+
+      const text = f.message()
+      if (text !== said) { said = text; setLine(text) }
+      if (f.stuck !== asked) { asked = f.stuck; setPanel(p => asked ? p ?? 'stuck' : p === 'stuck' ? null : p) }
+
+      const cv = canvasRef.current
+      if (!cv || (f.mode === 'paused' && halted)) return
+      halted = f.mode === 'paused'
+      const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight
+      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr) }
+      const ctx = cv.getContext('2d')
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      drawScene(ctx, W, H, f, t, { calm })
+    }
+    id = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(id)
+  }, [flying, isSim, simSteer, simFast, land])
+
+  const halt = useCallback(() => { flight.current?.pause(); setPanel('stop') }, [])
+  const carryOn = () => { flight.current?.resume(clock.current); setPanel(null) }
+  const keepTrying = () => { flight.current?.keepTrying(); setPanel(null) }
+
+  // Escape and the back gesture open the stop panel; so does leaving the page.
+  useEffect(() => {
+    if (!flying) return
+    window.history.pushState({ ...window.history.state, dawnFlight: true }, '')
+    let popped = false
+    const back = () => { popped = true; halt(); window.history.pushState({ ...window.history.state, dawnFlight: true }, ''); popped = false }
+    const key = (e) => { if (e.key === 'Escape') halt() }
+    const hide = () => { if (document.visibilityState === 'hidden') halt() }
+    window.addEventListener('popstate', back); window.addEventListener('keydown', key); document.addEventListener('visibilitychange', hide)
+    return () => {
+      window.removeEventListener('popstate', back); window.removeEventListener('keydown', key); document.removeEventListener('visibilitychange', hide)
+      if (!popped && window.history.state?.dawnFlight) window.history.back()
+    }
+  }, [flying, halt])
+  useEffect(() => { if (panel) stopRef.current?.querySelector('button')?.focus() }, [panel])
+
+  // Keep the screen on while the camera is.
+  useEffect(() => {
+    if (!camOn) return
+    let lock = null, off = false
+    const get = async () => {
+      if (document.visibilityState !== 'visible') return
+      try { lock = await navigator.wakeLock?.request('screen'); if (off) lock?.release?.() } catch { /* the phone may sleep */ }
+    }
+    get()
+    document.addEventListener('visibilitychange', get)
+    return () => { off = true; document.removeEventListener('visibilitychange', get); lock?.release?.().catch(() => {}) }
+  }, [camOn])
+
+  const copy = async () => { try { await navigator.clipboard.writeText(asText(result)); setCopied(true) } catch { setCopied(false) } }
+  const aspect = cam.size ? cam.size.width / cam.size.height : 0.75
+
+  return (
+    <PageShell width="sm" eyebrow={isSim ? 'Lab · simulated' : 'Lab · first version'} title="Dawn Flight"
+      intro="A duck over a still pond. It rises as you breathe in and sinks as you breathe out.">
+      <div style={S.stack}>
+        {!isSim && (screen === 'setup' || flying) && (
+          <div style={flying ? (panel === 'stuck' ? S.big : S.thumb) : { ...S.preview, aspectRatio: aspect }}>
+            <video ref={videoRef} playsInline muted style={S.video} aria-label="Camera preview" />
+            {(!flying || panel === 'stuck') && camOn && <Guide />}
+            {!camOn && <span style={S.off}>Camera off</span>}
+          </div>
+        )}
+
+        {screen === 'setup' && (
+          <>
+            <Card as="section" title="Before you fly">
+              <div style={S.col}>
+                <ul style={S.ul}>
+                  <li>Sit down, with the phone or webcam on a stand 50 to 70 cm away. It must not be held.</li>
+                  <li>Fit your head and both shoulders inside the outline, and face the light.</li>
+                  <li>Small, easy breaths are enough. A bigger breath takes the duck no higher.</li>
+                </ul>
+                <p style={S.p}>Fly over the reeds and under the branches. You see each one about two breaths ahead. Every one you clear brings a duckling along, and a miss costs nothing.</p>
+                <p style={S.p}>If you feel dizzy, light-headed, tingly or short of air, stop and breathe normally.</p>
+                {cam.error && <p style={S.err} role="alert">{cam.error}</p>}
+                <div style={S.row}>
+                  {isSim || camOn
+                    ? <Button onClick={begin}>Begin</Button>
+                    : <Button onClick={() => cam.start({ facing: 'user' })} busy={cam.state === 'STARTING'}>Turn camera on</Button>}
+                  {camOn && <Button variant="secondary" onClick={() => { cam.stop(); proc.current = null; setSeen(false) }}>Turn camera off</Button>}
+                </div>
+                {camOn && <p style={S.hint} role="status">{seen ? 'The camera can see you breathing.' : 'Looking for your breathing. You can begin now; the duck sleeps until it is found.'}</p>}
+                <p style={S.hint}>Takes 6 to 9 minutes. Nothing is saved: no picture, no numbers.</p>
+              </div>
+            </Card>
+          </>
+        )}
+
+        {screen === 'unwell' && (
+          <Card as="section" title="Rest here until it passes">
+            <div style={S.col}>
+              <p style={S.p}>Breathe normally, at your own pace. Dizziness and tingling are common signs of breathing more air than your body needs.</p>
+              <p style={S.p}>If it has not passed in 10 minutes, ask someone for help.</p>
+              <p style={S.p}>That is enough flying for today.</p>
+            </div>
+          </Card>
+        )}
+
+        {screen === 'end' && result && (
+          <>
+            <Card as="section" title={ending(result)}>
+              <div style={S.col}>
+                <FlightLine path={result.path} record={result.record} />
+                {result.record.length > 1 && <p style={S.hint}>The line you flew. Filled gates were cleared; dashed ones were missed.</p>}
+                <div style={S.row}>
+                  <Button onClick={() => { setResult(null); setScreen('setup') }}>Fly again</Button>
+                  <Button variant="secondary" onClick={copy}>{copied ? 'Copied' : 'Copy the numbers'}</Button>
+                </div>
+              </div>
+            </Card>
+            <Card as="section" title="For testing">
+              <dl style={S.dl}>{rows(result).map(([k, v]) => <div key={k} style={S.pair}><dt style={S.dt}>{k}</dt><dd style={S.dd}>{v}</dd></div>)}</dl>
+            </Card>
+          </>
+        )}
+      </div>
+
+      {flying && (
+        <div style={S.stage}>
+          <div style={S.frame}>
+            <canvas ref={canvasRef} style={S.canvas} role="img" aria-label="A duck flying over a pond at dawn" />
+            <p style={S.line} role="status">{panel ? '' : line}</p>
+            {!panel && <div style={S.stop}><Button variant="onPink" onClick={halt}>Stop</Button></div>}
+            {panel && (
+              <div ref={stopRef} role="dialog" aria-modal="true" aria-label={panel === 'stop' ? 'Stopped' : 'Cannot see your breathing'} style={{ ...S.panel, ...(panel === 'stuck' ? S.low : null) }}>
+                {panel === 'stop' ? (
+                  <>
+                    <p style={S.big20}>Stopped. Breathe however it comes.</p>
+                    <Button variant="secondary" onClick={() => land('unwell')}>Dizzy or short of air</Button>
+                    <Button onClick={carryOn}>Carry on</Button>
+                    <Button variant="secondary" onClick={() => land('end')}>Finish</Button>
+                  </>
+                ) : (
+                  <>
+                    <p style={S.big20}>The camera cannot see your breathing.</p>
+                    <p style={S.p}>Fit your head and both shoulders inside the outline, face the light, and sit still for about 20 seconds.</p>
+                    <Button onClick={keepTrying}>Keep trying</Button>
+                    <Button variant="secondary" onClick={() => land('end')}>Finish</Button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </PageShell>
+  )
+}
+
+function ending(r) {
+  if (!r.judged) return r.quick ? 'A quiet flight over open water' : 'Back on the water'
+  return r.cleared === 0 ? 'No ducklings this time' : r.cleared === 1 ? 'One duckling came along' : `${r.cleared} ducklings came along`
+}
+
+const WHY = { stopped: 'You stopped it', pace: 'Your breathing had settled far from where it began', time: 'It had been 12 minutes', quick: 'Your breaths were quicker than the course can follow (under 3.3 s)' }
+function rows(r) {
+  const s = (x) => Number.isFinite(x) ? `${x.toFixed(1)} s` : 'not enough breaths'
+  const change = r.courseS / r.startS - 1
+  return [
+    ['Gates cleared', r.judged ? `${r.cleared} of ${r.judged} (${pct(r.cleared / r.judged)})` : 'none met'],
+    ['Without looking', Number.isFinite(r.ignoring) ? `about ${pct(r.ignoring)}: a rough guess from your first open-water breaths` : 'not enough breaths'],
+    ['One breath at the start', s(r.startS)],
+    ['One breath among the gates', Number.isFinite(change) ? `${s(r.courseS)} (${change >= 0 ? '+' : '−'}${pct(Math.abs(change))})` : s(r.courseS)],
+    ['Last breaths of the course', s(r.endS)],
+    ['Camera could not tell', Number.isFinite(r.lost) ? `${pct(r.lost)} of the flight` : 'not measured'],
+    ['No breath seen', Number.isFinite(r.still) ? `${pct(r.still)} of the flight` : 'not measured'],
+    ['Gates given back', String(r.givenBack)],
+    ['Time flown', `${r.minutes.toFixed(1)} minutes`],
+    ...(r.endedWhy ? [['Ended early', WHY[r.endedWhy]]] : []),
+    ...(r.camera ? [['Camera', `${Number.isFinite(r.camera.fps) ? Math.round(r.camera.fps) : '?'} frames a second, ${r.camera.ms} ms each, ${r.camera.missed} slow copies`]] : []),
+    ['Version', VERSION],
+  ]
+}
+const asText = (r) => ['Dawn Flight', ...rows(r).map(([k, v]) => `${k}: ${v}`)].join('\n')
+
+function Guide() {
+  return (
+    <svg viewBox="0 0 100 133" preserveAspectRatio="xMidYMid meet" style={S.guide} aria-hidden="true">
+      <path d="M50 20c9 0 15 7 15 17s-6 18-15 18-15-8-15-18 6-17 15-17zM8 118c0-30 8-44 32-50l3-9h14l3 9c24 6 32 20 32 50" fill="none" stroke="#fff" strokeWidth="1.2" strokeDasharray="4 3" />
+    </svg>
+  )
+}
+
+const S = {
+  stack: { display: 'flex', flexDirection: 'column', gap: 16 },
+  col: { display: 'flex', flexDirection: 'column', gap: 16 },
+  row: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
+  p: { fontSize: 16, lineHeight: 1.5, color: 'var(--tx)', margin: 0 },
+  big20: { fontSize: 20, lineHeight: 1.4, fontWeight: 600, color: 'var(--tx)', margin: 0 },
+  hint: { fontSize: 14, lineHeight: 1.5, color: 'var(--tx2)', margin: 0 },
+  err: { fontSize: 14, lineHeight: 1.5, color: 'var(--err-tx)', margin: 0 },
+  ul: { listStyle: 'disc', margin: 0, paddingLeft: 24, fontSize: 16, lineHeight: 1.5, color: 'var(--tx)' },
+  preview: { position: 'relative', width: '100%', maxWidth: 320, margin: '0 auto', borderRadius: 12, overflow: 'hidden', background: 'var(--tx)' },
+  thumb: { position: 'fixed', bottom: 16, right: 16, width: 48, height: 64, zIndex: 61, borderRadius: 12, overflow: 'hidden', background: 'var(--tx)' },
+  big: { position: 'fixed', top: 16, left: '50%', transform: 'translateX(-50%)', height: '44dvh', aspectRatio: 0.75, zIndex: 63, borderRadius: 12, overflow: 'hidden', background: 'var(--tx)' },
+  video: { width: '100%', height: '100%', objectFit: 'cover', display: 'block', transform: 'scaleX(-1)' },
+  guide: { position: 'absolute', inset: 0, width: '100%', height: '100%' },
+  off: { position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--bgc)', fontSize: 16 },
+  stage: { position: 'fixed', inset: 0, zIndex: 60, background: 'var(--bgp)', display: 'flex', justifyContent: 'center' },
+  frame: { position: 'relative', height: '100dvh', width: 'min(100vw, 62dvh)', overflow: 'hidden' },
+  canvas: { width: '100%', height: '100%', display: 'block' },
+  line: { position: 'absolute', left: 16, right: 16, bottom: 88, margin: 0, textAlign: 'center', fontFamily: '"DM Serif Display", Georgia, serif', fontSize: 28, lineHeight: 1.2, color: 'var(--tx)', pointerEvents: 'none' },
+  stop: { position: 'absolute', bottom: 24, left: 16 },
+  panel: { position: 'absolute', left: 24, right: 24, top: '50%', transform: 'translateY(-50%)', background: 'var(--bgc)', border: '1px solid var(--bd)', borderRadius: 12, padding: 24, display: 'flex', flexDirection: 'column', gap: 16, zIndex: 62 },
+  low: { top: 'auto', bottom: 24, transform: 'none' },
+  dl: { margin: 0, display: 'grid', gap: 8 },
+  pair: { display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', borderBottom: '1px solid var(--bd)', paddingBottom: 8 },
+  dt: { fontSize: 14, color: 'var(--tx2)' },
+  dd: { margin: 0, fontSize: 16, color: 'var(--tx)' },
+}

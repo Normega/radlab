@@ -1,0 +1,134 @@
+# Dawn Flight: a slow duck game steered by the breath
+
+*Joint design by Opus and Fable, 2026-12-29. Written by Opus; Fable checked it and agreed, with five changes that are included. Nobody had played it when this was written: the results come from **invented players** run through the lab's real breath-tracking code. It replaces both drafts.*
+
+**Status, 2026-12-29:** Norm chose a game first. Version 0.1 is built at `/dawn-flight` (lab only, nothing saved), in `src/games/DawnFlight/`. See "As built" at the end.
+
+## The idea
+
+A duck flies slowly over a pond at dawn, rising as you breathe in and sinking as you breathe out. Reeds stand up from the water to fly over and willow branches hang down to pass under, and you see each one about two breaths ahead, in time to stretch a breath or rest a little longer. Each one you clear, a duckling joins the line behind you and flies your path, drawing your last breath in the air.
+
+- **Steering, not a pacer.** Nothing shows when to breathe. Gates come about every 10 s, placed from your own rhythm, with free breaths between.
+- A gate is still a demand on timing, so whether it feels like steering is the main test.
+
+## How the duck moves
+
+- **Height = where your breathing movement is now, between your own usual bottom and top.**
+- `h = (y + lead - lo) / S`
+  - `y`: newest value of the smoothed camera trace
+  - `lo`: median of the last 3 breath bottoms
+  - `S`: 0.9 x the median size of the last 5 breaths, never under half of `live.depth`
+  - `lead`: 0.15 s x slope over the last 0.4 s, at most 0.08 of the sky
+- `lo` and `S` change only when a breath turns, eased over 1.5 s.
+- **Holding still keeps the duck level** in simulation. A real chest may sag during a hold; not checked. The existing `level` value slides to the middle in a 12 s hold.
+- **Bigger breaths earn nothing.** A usual breath already reaches the top.
+- **Delay:** about 0.15 s in simulation, plus the camera's own.
+- What you see is what counts.
+
+## The course
+
+P is the player's median breath length over the last 6 breaths. P0 is P at the end of the free opening flight.
+
+- **Gates:** 20, in 4 stretches of 5, 12 s of open water between. About 10 s apart, never under 1.5 breaths.
+- **Openings:** over needs h above 0.55, under needs h below 0.45. Checked for 0.12 of a breath.
+- **Placement:** over or under at random, at the player's predicted top or bottom about 2 breaths ahead, then moved later and fixed:
+  - over: 0 to 0.10 of a breath later
+  - under: 0.10 to 0.30 later, met by a longer out-breath spread over the two breaths. No gate needs a rest over 2 s; one that reaches `still` stops the world like any hold
+- **Scroll:** one breath is 0.375 of the screen width, about 32 px a second at 4.5 s a breath. It changes only over open water. The duck sits 25% from the left.
+- **Length:** 4 to 6 minutes of gates, about 6 to 8 in all.
+- **Later levels, one change at a time:** smaller openings; forks with two ways through; then mist that hides the duck, so you feel where it is.
+
+**Final rule, simulated** (40 flights per cell; steer / ignore / luck, % of gates cleared)
+
+| Usual breath | Careful player | Clumsy player | Breath length when steering (careful, clumsy) |
+|---|---|---|---|
+| 3.5 s | 95 / 54 / 36 | 66 / 46 / 37 | +8%, +12% |
+| 4.5 s | 96 / 55 / 36 | 72 / 44 / 37 | +10%, +12% |
+| 6 s | 97 / 50 / 37 | 77 / 44 / 36 | +10%, +12% |
+| 8.5 s | 97 / 54 / 38 | 82 / 45 / 38 | +8%, +8% |
+| **All** | **96 / 53 / 37** | **74 / 45 / 37** | **+9%, +11%** |
+
+- "Ignore" is the same player breathing without looking. "Luck" is the steered flight slid against its gates.
+- These players never tire or lean. Real people may do worse.
+
+## Misses and ducklings
+
+- **Miss:** the reeds bend. Nothing stops, no duckling joins, none leaves.
+- No score in play. End: "14 ducklings came along", with a picture of the flight line.
+- The number of gates is fixed, so faster breathing earns nothing.
+
+## Safety limits
+
+- No gate needs a breath under 3 s, a hold, or more than usual movement. Adjustment per breath: at most 15% longer or 10% shorter. Gates never come sooner while P is under 3.5 s.
+- **Pace guard.** Gates and player follow each other, so pace can creep.
+  - P used for placing stays within 0.90 to 1.15 x P0.
+  - If breathing is over 10% slower than P0, gates come sooner: over by up to 0.10, under by 0.10 to 0.20.
+  - Three breaths under 3 s, or pace over 25% from P0: no gates until it settles. (Not simulated.)
+  - If P0 itself is under 3.3 s, this build flies open water only and says so. Those players are outside the first test.
+  - If the body adapts to the game, the simulated flight ends 12% slower than it began; just breathing, 6%.
+- **Pauses at the top:** simulated players paused over 0.5 s on about 1 breath in 5, whatever the rule. Watch for this.
+- **Stillness:** at the code's own `still` (about 3.5 s) the world stops and gates are given back. At 10 s the duck settles on the water: "Breathe whenever you like."
+- Before play: Kitewright's seated and dizziness lines, and "Small, easy breaths are enough." Stop is always on screen and offers "Dizzy or short of air" first.
+
+## Start-up and "can't tell"
+
+- **Start-up is about 21 s as the code stands:** 9 s to find the shoulders, 12 s to learn the breath. The duck sleeps, wakes at 9 s, and bobs.
+- The next three in-breaths each lift it further, then it flies. Six free breaths set P0. No touch after Begin.
+- **Can't tell:** height holds for 0.5 s, then the duck glides to the water and the world stops. All gates on screen are cancelled and given back.
+- Words: "Finding your breath again. Sit as you are."
+- It takes off on the next clear in-breath, with a new `lo`. After any Recalibrating, `lo` and `S` are measured again over two breaths. First gate at least 2 breaths later.
+- After 30 s: a pause screen.
+
+## Look
+
+- Portrait. The site's soft pink as dawn sky, still water below, dark solid reeds and branches.
+- White duck, dark outline, side view, about 15 mm wide, to read at 70 cm.
+- One line of text at most, 24 px or larger. Over and under are told by shape, never colour. No sound needed.
+
+## First prototype and go/no-go
+
+- **Build:** one lab-only page with the first level and all the safety rules. `?sim=1` plays an invented breather. Nothing is saved.
+- **Simulated checks:** holds, a sigh, drift, small breaths, a move mid-gate. No gate is judged while the world is stopped.
+- **Then people:** Norm, then 5 others, two flights each.
+- **Go if all hold:**
+  - they clear on average 20 points more than their own "ignore" score (unseen gates run over their open-water breaths)
+  - breath length stays within 15% of P0
+  - most say "I steered", not "I followed"
+  - nobody feels short of air or lightheaded
+  - can't-tell stays under 20% of the flight
+
+## What we disagreed on and how it was settled
+
+- **Gate at every turn, or every 10 s?** Every 10 s. Every turn is a pacer.
+- **Gates sooner?** Fable: never. Opus: yes. Settled: only to bring back a pace that has slowed 10%. With Fable's wider limits and no return, pace crept 31% slower, against 12% now.
+- **Late "over" gates and top pauses.** Fable's 0.10 limit is kept as a precaution, though the simulation did not show fewer pauses.
+- **Keeping off the player's rhythm.** Kept for under gates only. It lowered the ignoring score by 2 to 4 points.
+- **Capping the lead.** Kept, but it did not reduce jitter on small breaths. A longer slope window did, by a quarter.
+- **Name.** Each chose the other's. Dawn Flight, because "Skein" needs explaining.
+
+## Questions for Norm
+
+1. **Game or study task?** Recommend a game first, saving nothing. A study needs logging and consent.
+2. **Should the course slow people down?** Recommend no. As simulated it does, a little: players who steer breathe 8 to 12% longer than at their start, and the pace guard holds it there.
+3. **Is hiding the duck in mist the goal?** Recommend yes, as the second build. It is closest to interoception.
+4. **Is a miss that costs nothing right?** Recommend yes for the first test.
+5. **Is a session of 6 to 8 minutes fine?** Recommend yes; 16 gates would bring it to about 5 to 7.
+6. **Who are the 5 other testers?** The camera is on, though nothing is saved. Recommend checking consent, and whether ethics approval is needed, before anyone but you plays.
+
+## As built (version 0.1)
+
+Norm's answer to question 1: a game first. The recommended answers to 2 to 5 were used. Question 6 is open, so only Norm plays for now.
+
+- **Code:** `flight.js` (rules), `breather.js` (invented player), `scene.js` (picture), `DawnFlight.jsx` (page), `flight.test.mjs` (14 tests). `?sim=1` plays without a camera; `&steer=0` ignores the gates; `&fast=8` hurries it.
+- **Simulated again on the built code**, 40 flights per cell, steer / ignore: careful 96 to 98 / 50 to 53, clumsy 66 to 82 / 40 to 43. Breaths among the gates 4 to 8% longer than at the start. Flights last 4.6 to 8 minutes.
+- **On Norm's saved recordings** (movement numbers, played as someone who never sees the gates): 22 to 57% cleared in the eight sessions with over 40 judged. In the 15 s holds of the first test the duck stayed level. In other holds the camera often said it could not tell, and the duck landed.
+
+Changes from the design, all small:
+
+- **Eight free breaths, not six**, so the "without looking" score rests on more than two or three. P0 is still the median of the last six. The score is shown at the end as a rough guess. A very regular breather can clear 80% without looking, so compare each person with their own score.
+- **Slow breathers get longer to rest** before the world stops: 0.3 s more for each second of breath over 5 s. Without it, an 8.5 s breather lost 27 gates to ordinary pauses.
+- **A hold ends when the height has really changed (0.15 of the sky).** After about 10 s without a breath the live detector looks for smaller and smaller ones and finds drift.
+- **After a hold of 12 s or more** the detector can take several seconds to trust breathing again. The duck waits on the water. The detector itself was not changed.
+- **Pace over 25% from P0** gives open water. If it stays there for six breaths, that becomes the new P0, once. A second time ends the flight.
+- **Limits:** 12 minutes of flight; 2 minutes for open water only (P0 under 3.3 s).
+- Pauses at the top of the breath are not measured yet.

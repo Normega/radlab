@@ -35,6 +35,7 @@ const EXACT = {
   '/study/verify': 'Confirming Your Email — RADlab',
   '/keynote': 'Keynote — RADlab',
   '/talks': 'Talks — RADlab',
+  '/dawn-flight': 'Dawn Flight — RADlab',
   '/safari': 'Night Safari — RADlab',
   '/safari/owl-barn': 'The Owl Barn — Night Safari',
 }
