@@ -17,22 +17,30 @@
 //   f.air     0 on the water, 1 flying
 //   f.x       distance flown, in screen widths
 //
-// Steering, not a pacer: nothing here says when to breathe. A gate is placed two
+// Steering, not a pacer: nothing here says when to breathe. A gate is placed about two
 // breaths ahead from the player's own recent rhythm, at a small random offset, and
-// never moves. A gate on screen when the signal goes is given back, not judged.
+// never moves. Gates come at uneven distances and heights, about one a breath.
+// A gate on screen when the signal goes is given back, not judged.
 import { median } from '../shared/breath/breathEvents.js'
 
-export const GATES = 20, STRETCH = 5, REST_S = 12
-export const OVER = 0.55, UNDER = 0.45          // height needed above reeds, below branches
+export const GATES = 48, STRETCH = 12, REST = 2.5   // a longer gap, in breaths, after each stretch
+export const OVER = [0.45, 0.55, 0.67], UNDER = [0.55, 0.45, 0.33]      // height needed above, or below: easy, middling, far
+export const KINDS = { over: ['reeds', 'rocks', 'heron'], under: ['willow', 'wisteria', 'lanterns'] }
 export const BREATH_W = 0.375                   // screen widths flown in one breath
 export const HALF_W = 0.06 * BREATH_W           // half the stretch of flight in which height is checked
 export const DUCK_X = 0.25                      // where the duck sits, from the left
 const SEEN = 1 - DUCK_X + 0.05                  // gates start this far ahead: just off screen
-const FREE_BREATHS = 8                          // before the first gate; the last 6 set P0
+const LIFTS = 2                                 // in-breaths that lift the duck off the water
+const KNOWN = 5                                 // breaths seen, before the flight or in it, before the first gate; they set P0
+const SOON = 1.25                               // breaths ahead a gate may appear, fading in, when the sky is empty
+// Breaths between gates and how often: half a breath is over then under. Slow breathers
+// get more of those, so that everyone meets something every 4 to 6 s.
+const GAPS = [0.5, 1, 1.5], OFTEN = (p) => p < 4 ? [0.2, 0.5, 0.3] : p < 6 ? [0.35, 0.45, 0.2] : [0.55, 0.35, 0.1]
+const RUN = 3                                   // most half-breath gaps in a row
 // Gates come sooner than the player's own turn as often as later. Version 0.1 only had
 // later ones, so waiting with the breath held was always the easy answer (Norm, 2026-12-29).
 const OVER_BY = [-0.10, 0.10], UNDER_BY = [-0.10, 0.15], OVER_SOONER = [-0.10, 0], UNDER_SOONER = [-0.20, -0.10]   // of a breath
-const SLOWED = 1.10, KEEP = [0.90, 1.15], FAR = 0.25, SETTLED = 0.20                     // of P0
+const SLOWED = 1.10, KEEP = 0.90, FAR = 0.25, SETTLED = 0.20                             // of P0
 const QUICK_S = 3, QUICK_P0_S = 3.3, NO_SOONER_S = 3.5
 const LOST_MS = 500, PERCH_MS = 6500            // 'still' is itself 3.5 s, so the duck lands at 10 s
 const MOVED = 0.15                              // change of height that ends a hold
@@ -103,24 +111,42 @@ export function createResponse(soft = SOFT) {
   }
 }
 
+const clear = (g, h) => g.side > 0 ? h >= g.need : h <= g.need
+
+// The same gates slid along the flight that was flown: what luck alone would clear.
+// Breathing in time without looking does better than this, as gates follow the rhythm.
+export function luck(record, path) {
+  const up = path.filter(p => p.air > 0.9)
+  if (record.length < 10 || up.length < 100) return NaN
+  const from = record[0].x, span = record[record.length - 1].x - from, N = 40
+  let n = 0, ok = 0
+  for (const g of record) for (let k = 0; k < N; k++) {
+    const at = from + span * (k + 0.5) / N, near = up.filter(p => Math.abs(p.x - at) <= HALF_W)
+    if (near.length < 2) continue
+    n++; if (near.every(p => clear(g, p.h))) ok++
+  }
+  return n > 100 ? ok / n : NaN
+}
+
 export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open = false } = {}) {
   const rand = rng(seed * 104729 + 7), height = createHeight(), answer = createResponse(soft)
   let phase = 'finding', mode = 'fly', air = 0, h = 0, x = 0, v = 0, V = BREATH_W / 4.5
-  let last = null, began = null, lift = 0, lifts = 0, seenOn = null, lastEnd = -Infinity, freeN = 0
+  let last = null, firstT = null, began = null, lift = 0, lifts = 0, seenOn = null, lastEnd = -Infinity, freeN = 0
   let badAt = null, badWhy = '', stillAt = null, stillH = 0, quietAt = null, waitAt = null, needSizes = 0
   let P0 = NaN, firstP0 = NaN, off = null, rebased = false, quick = false, homeAt = null, endedWhy = null
-  let gates = [], lastT = -Infinity, cleared = 0, judged = 0, givenBack = 0, id = 0, joinedAt = -Infinity
+  let gates = [], lastT = -Infinity, gap = 1, lastSide = 0, lastD = 0, lastKind = '', run = 0, cleared = 0, judged = 0, givenBack = 0, id = 0, joinedAt = -Infinity
   let ghosts = [], ghostN = 0, ghostOk = 0, ghostNext = 0
   let lostS = 0, stillS = 0, flownS = 0, offS = 0, pauseS = 0
   const stops = [], goals = []                  // stops: { min, why, gates }: each time the world stopped
   const lens = [], path = [], record = []       // lens: { min, s, course, pause }, path: { x, h, air }
 
   const pending = () => gates.filter(g => g.state === 'ahead')
+  const pick = (a) => a[Math.floor(rand() * a.length)]
   const recent = (n) => lens.slice(-n).map(b => b.s)
   const pace = () => lens.length < 3 ? 4.5 : median(recent(6))
   const P = () => {
     const p = Math.max(QUICK_S, Math.min(9, pace()))
-    return Number.isNaN(P0) ? p : Math.max(KEEP[0] * P0, Math.min(KEEP[1] * P0, p))
+    return Number.isNaN(P0) ? p : Math.max(KEEP * P0, p)         // gates follow a slower breath, not a quicker one
   }
   const arrival = (g, t) => t + 1000 * (g.x - x + (V - v) * V_TAU) / V
 
@@ -130,42 +156,53 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
     ghosts = []; lastT = -Infinity
   }
 
-  // The time (ms) of the first over or under turn at least `from`, moved a little.
-  function target(live, t, from, side) {
-    const p = P(), b = live.breaths.slice(-6), slow = !Number.isNaN(P0) && pace() > SLOWED * P0
-    const top = b.length < 3 ? 0.42 * p : median(b.map(q => q.inhaleS))
-    let d
-    const [a, c] = side > 0 ? (slow ? OVER_SOONER : OVER_BY) : (slow ? UNDER_SOONER : UNDER_BY)
-    d = a + (c - a) * rand()
-    if (p < NO_SOONER_S) d = Math.abs(d)
+  // A little sooner or later than the player's own turn, in breaths.
+  function offset(side) {
+    const p = P(), slow = !Number.isNaN(P0) && pace() > SLOWED * P0
+    const [a, c] = side > 0 ? (slow ? OVER_SOONER : OVER_BY) : (slow ? UNDER_SOONER : UNDER_BY), d = a + (c - a) * rand()
+    return p < NO_SOONER_S ? Math.abs(d) : d
+  }
+  // The time (ms) of the first over or under turn at least `from`, moved by d.
+  function target(live, from, side, d) {
+    const p = P(), b = live.breaths.slice(-6), top = b.length < 3 ? 0.42 * p : median(b.map(q => q.inhaleS))
     let at = live.current.on / 1000 + (side > 0 ? top + 0.03 * p : -0.07 * p) + d * p + answer.lagS(p)
     while (at * 1000 < from) at += p
     return at * 1000
   }
+  const need = (side) => (side > 0 ? OVER : UNDER)[Math.floor(rand() * 3)]
 
   function place(live, t) {
-    const waiting = pending(), placed = judged + waiting.length
-    if (!waiting.length) V = BREATH_W / P()                     // speed changes only over open water
+    const waiting = pending(), placed = judged + waiting.length, p = P(), stale = Math.abs(V * p / BREATH_W - 1) > 0.2
+    if (!waiting.length) V = BREATH_W / p                       // speed changes only over open water
     if (phase !== 'course' || off || quick || open || placed >= total || !live.current || height.sizes < needSizes) return
-    const p = P(), from = t + 1000 * Math.max(2 * p, (SEEN + (V - v) * V_TAU) / V)
-    if (placed && placed % STRETCH === 0) { if (waiting.length || from < lastT + REST_S * 1000) return }
-    else if (from < lastT + 1000 * p * Math.max(1.5, Math.round(20 / p) / 2)) return
-    const side = rand() < 0.5 ? 1 : -1, at = target(live, t, from, side)
-    gates.push({ id: id++, side, x: x + V * (at - t) / 1000 - (V - v) * V_TAU, ok: true, state: 'ahead', P: p, born: t })
-    lastT = at
+    if (waiting.length && stale) return                         // let the sky empty, then change speed
+    // never so close that a breath under 3 s would be needed
+    const least = lastT + 1000 * Math.max(p * (gap - (gap === 0.5 ? 0.14 : 0.25)), gap === 0.5 ? QUICK_S / 2 : QUICK_S)
+    if (least > t + 1000 * Math.max(2 * p, (SEEN + (V - v) * V_TAU) / V)) return
+    const side = !lastSide || !waiting.length ? pick([1, -1]) : gap % 1 ? -lastSide : lastSide
+    // two gates half a breath apart are moved together, so neither asks for a hurried breath
+    const d = gap === 0.5 && waiting.length ? lastD : offset(side), h1 = need(side)
+    const far = h1 === OVER[2] || h1 === UNDER[2]
+    const at = target(live, Math.max(least, t + 1000 * SOON * p), side, far ? d / 2 : d)
+    lastKind = pick((side > 0 ? KINDS.over : KINDS.under).filter(k => k !== lastKind))
+    gates.push({ id: id++, side, need: h1, kind: lastKind, x: x + V * (at - t) / 1000 - (V - v) * V_TAU, ok: true, state: 'ahead', P: p, born: t })
+    lastT = at; lastSide = side; lastD = d
+    if ((placed + 1) % STRETCH === 0) { gap = REST; run = 0; return }
+    const [a, b] = OFTEN(p), u = rand()
+    gap = u < a && run < RUN ? GAPS[0] : u < a + b ? GAPS[1] : GAPS[2]
+    run = gap === 0.5 ? run + 1 : 0
   }
 
-  // Gates nobody sees, over the open water at the start: what breathing without
-  // looking would have cleared, by the same rule. Rough: only a few breaths long.
+  // Gates nobody sees, on a flight without any: what breathing without looking would
+  // have cleared, by the same rule.
   function ghostly(live, t) {
-    if (phase === 'free' && lens.length >= 3 && live.current && t >= ghostNext) {
+    if (open && phase === 'course' && live.current && t >= ghostNext) {
       ghostNext = t + 300
       const side = rand() < 0.5 ? 1 : -1, p = P()
-      ghosts.push({ side, at: target(live, t, t + 2000 * p, side), half: 60 * p, ok: true })
+      ghosts.push({ side, need: need(side), at: target(live, t + 2000 * p, side, offset(side)), half: 60 * p, ok: true })
     }
-    if (pending().length) { ghosts = []; return }               // a gate in sight changes the breathing
     ghosts = ghosts.filter(g => {
-      if (Math.abs(t - g.at) <= g.half && !(g.side > 0 ? h >= OVER : h <= UNDER)) g.ok = false
+      if (Math.abs(t - g.at) <= g.half && !clear(g, h)) g.ok = false
       if (t <= g.at + g.half) return true
       ghostN++; if (g.ok) ghostOk++
       return false
@@ -177,9 +214,12 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
       if (b.end <= lastEnd) continue
       lastEnd = b.end
       if (held) continue
-      lens.push({ min: flownS / 60, s: (b.end - b.on) / 1000, course: phase === 'course', pause: pauseS })
+      const before = b.end < firstT                             // seen while getting ready
+      if (before && b.end < firstT - 45000) continue
+      lens.push({ min: flownS / 60, s: (b.end - b.on) / 1000, course: phase === 'course', pause: pauseS, before })
       pauseS = 0
-      if (phase === 'free' && ++freeN >= FREE_BREATHS) {
+      if (phase === 'free') freeN++
+      if (phase === 'free' && lens.length >= KNOWN) {
         P0 = median(recent(6))
         if (Number.isNaN(firstP0)) firstP0 = P0
         quick = P0 < QUICK_P0_S
@@ -191,15 +231,16 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
     if (c && !held && c.on !== seenOn) {
       seenOn = c.on
       if (phase === 'learning') { phase = 'lifting'; began = t; v = 0 }
-      if (phase === 'lifting' && ++lifts > 3) phase = 'free'
+      if (phase === 'lifting' && ++lifts > LIFTS) phase = 'free'
     }
   }
 
-  // Breathing that has drifted far from where it began gets open water, not gates.
-  // If it stays there, it is the player's new rhythm: start from it, once.
+  // Breathing that has become much quicker gets open water, not gates. If it stays
+  // there, it is the player's new rhythm: start from it, once. A slower breath keeps
+  // its gates: they follow it, and come a little sooner than its turns (offset).
   function guard() {
     if (phase !== 'course' || quick || open) return
-    const far = Math.abs(pace() / P0 - 1), quickNow = recent(3).every(s => s < QUICK_S)
+    const far = 1 - pace() / P0, quickNow = recent(3).every(s => s < QUICK_S)
     if (!off && (quickNow || far > FAR)) off = { n: 0 }
     else if (off && !quickNow && far < SETTLED) off = null
     else if (off && off.n >= 6 && !pending().length) {
@@ -212,10 +253,10 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
     for (const g of gates) {
       if (g.state !== 'ahead') continue
       const d = x - g.x
-      if (Math.abs(d) <= HALF_W && !(g.side > 0 ? h >= OVER : h <= UNDER)) g.ok = false
+      if (Math.abs(d) <= HALF_W && !clear(g, h)) g.ok = false
       if (d <= HALF_W) continue
       g.state = g.ok ? 'cleared' : 'missed'; g.at = t; judged++
-      record.push({ x: g.x, side: g.side, ok: g.ok })
+      record.push({ x: g.x, side: g.side, need: g.need, ok: g.ok })
       if (g.ok) { cleared++; joinedAt = t }
     }
     gates = gates.filter(g => x - g.x < 1.2 || g.state === 'ahead')
@@ -230,11 +271,11 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
     keepTrying() { if (waitAt != null) waitAt = last },
     pause() { if (mode !== 'paused' && phase !== 'done') { giveBack('Stop pressed'); mode = 'paused'; badAt = null } },
     resume(t) { if (mode === 'paused') { last = t; mode = 'lost'; badAt = -Infinity; badWhy = ''; waitAt = t; height.reset(false); seenOn = null } },
-    ahead: (t) => pending().map(g => ({ t: arrival(g, t), side: g.side, P: g.P })),
+    ahead: (t) => pending().map(g => ({ t: arrival(g, t), side: g.side, need: g.need, P: g.P })),
 
     step(t, { live, found = true, fresh = true }) {
       const dt = last == null ? 0 : Math.max(0, Math.min(0.25, (t - last) / 1000))
-      last = t
+      last = t; firstT ??= t
       if (phase === 'done' || mode === 'paused') return
       const usable = !!live && fresh && live.state !== 'learning' && live.state !== 'unknown'
 
@@ -281,7 +322,7 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
 
       if (usable && mode !== 'lost') {
         onBreaths(live, t, mode === 'still')
-        lift += (Math.min(1, lifts / 3) - lift) * (1 - Math.exp(-dt / 0.8))
+        lift += (Math.min(1, lifts / LIFTS) - lift) * (1 - Math.exp(-dt / 0.8))
         goals.push([t, goal])
         while (goals[0][0] < t - 400) goals.shift()
         if (goals.length > 3 && Math.abs(goal - goals[0][1]) < PAUSED * 0.4) pauseS += dt
@@ -318,28 +359,29 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
       if (phase === 'learning') return 'Breathe as you like. Learning your breath.'
       if (mode === 'lost') return 'Finding your breath again. Sit as you are.'
       if (mode === 'still' && last - stillAt > PERCH_MS) return 'Breathe whenever you like.'
-      if (phase === 'lifting') return lifts < 3 ? 'Breathing in lifts the duck.' : 'Breathing out lets it sink.'
-      if (phase === 'free') return freeN < 3 ? 'Open water. Small, easy breaths are enough.' : ''
+      if (phase === 'lifting') return lifts < LIFTS ? 'Breathing in lifts the duck.' : 'Breathing out lets it sink.'
+      if (phase === 'free') return freeN < 3 ? 'Small, easy breaths are enough.' : ''
       if (phase === 'home') return 'Home.'
       if (quick) return 'Just open water this time.'
       if (open) return ''
       if (off) return 'Open water. Your own pace is enough.'
       const g = pending()[0]
-      if (g && judged < 6) {                                    // the first of each kind, in words
+      if (g && judged < 6) {                                    // the first of each side, in words
         const met = gates.some(q => q.side === g.side && (q.state === 'cleared' || q.state === 'missed'))
-        if (!met) return g.side > 0 ? 'Fly over the reeds.' : 'Fly under the branches.'
+        if (!met) return `Fly ${g.side > 0 ? 'over' : 'under'} the ${g.kind}.`
       }
       return ''
     },
 
     summary() {
-      const course = lens.filter(b => b.course), S = course.map(b => b.s), first = lens.slice(0, FREE_BREATHS + 2), base = firstP0, byMinute = []
-      for (const b of lens) (byMinute[Math.floor(b.min)] ??= []).push(b.s)
+      const flown = lens.filter(b => !b.before), course = flown.filter(b => b.course), S = course.map(b => b.s), first = flown.slice(0, 6), base = firstP0, byMinute = []
+      for (const b of flown) (byMinute[Math.floor(b.min)] ??= []).push(b.s)
       return {
         cleared, judged, total, givenBack, endedWhy, quick, rebased, soft, open, stops,
         byMinute: Array.from(byMinute, m => m ? median(m) : NaN),
         pauseStart: first.length >= 3 ? median(first.map(b => b.pause)) : NaN, pauseCourse: course.length >= 3 ? median(course.map(b => b.pause)) : NaN,
-        ignoring: ghostN >= 10 ? ghostOk / ghostN : NaN, ghostN,
+        ignoring: ghostN >= 10 ? ghostOk / ghostN : NaN, ghostN, luck: luck(record, path),
+        perMin: flownS ? judged / (flownS / 60) : NaN,
         startS: base, courseS: S.length >= 3 ? median(S) : NaN, endS: S.length >= 6 ? median(S.slice(-6)) : NaN,
         lost: flownS ? lostS / flownS : NaN, still: flownS ? stillS / flownS : NaN, noGates: flownS ? offS / flownS : NaN,
         minutes: began == null ? 0 : flownS / 60,

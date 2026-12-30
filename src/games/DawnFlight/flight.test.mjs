@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createLiveBreath } from '../shared/breath/liveBreath.js'
 import { createBreather } from './breather.js'
-import { createFlight, createResponse, HALF_W, OVER, UNDER } from './flight.js'
+import { createFlight, createResponse, GATES, HALF_W, KINDS, OVER, UNDER } from './flight.js'
 
 const DT = 0.05
 // at(t, { flight, player, live }) may change the player, or return a reason the camera cannot be believed
@@ -28,7 +28,7 @@ test('someone who steers clears far more than someone who ignores the gates', ()
   for (const T of [3.5, 4.5, 6, 8.5]) {
     const S = [], I = []
     for (let seed = 1; seed <= 6; seed++) { S.push(fly({ T, seed })); I.push(fly({ T, seed, steer: false })) }
-    assert.ok(S.every(r => r.judged === 20), `${T} s: all 20 gates`)
+    assert.ok(S.every(r => r.judged === GATES), `${T} s: all the gates`)
     assert.ok(mean(S.map(share)) > 0.88, `${T} s steering ${mean(S.map(share))}`)
     assert.ok(mean(S.map(share)) - mean(I.map(share)) > 0.2, `${T} s ignoring ${mean(I.map(share))}`)
   }
@@ -42,32 +42,66 @@ test('the course does not slow breathing much, and flights last 4 to 10 minutes'
   }
 })
 
-test('no gate asks for a breath under 3 s, and gates are at least 1.4 breaths apart', () => {
-  for (const T of [3.5, 4.5, 6]) {
-    const met = []
-    fly({ T, seed: 3, at: (t, { flight }) => { for (const g of flight.gates) if (!met.some(m => m.id === g.id)) met.push({ id: g.id, x: g.x }) ; return null } })
-    for (let i = 1; i < met.length; i++) assert.ok(met[i].x - met[i - 1].x > 1.4 * 0.375 * 0.9, `${T} s: ${met[i].x - met[i - 1].x}`)
+test('no gate asks for a breath under 3 s, or for a turn in under 1.5 s', () => {
+  for (const T of [3.5, 4.5, 6, 8.5]) for (const seed of [3, 4]) {
+    const met = new Map()
+    fly({ T, seed, at: (t, { flight }) => { for (const g of flight.gates) if (g.at && g.state !== 'gone') met.set(g.id, g); return null } })
+    const G = [...met.values()]
+    for (let i = 1; i < G.length; i++) {
+      const s = (G[i].at - G[i - 1].at) / 1000
+      assert.ok(s > (G[i].side === G[i - 1].side ? 2.9 : 1.4), `${T} s: ${s} s`)
+    }
   }
 })
 
-test('gates start off screen and arrive when they were placed to', () => {
-  const placed = new Map()
+test('something to meet nearly all the time, and never the same thing over and over', () => {
+  for (const T of [4.5, 8.5]) {
+    const kinds = new Set(), needs = new Set()
+    let last = null, empty = 0, longest = 0
+    const r = fly({ T, seed: 5, at: (t, { flight }) => {
+      if (flight.phase === 'course' && flight.judged < GATES) { empty = flight.gates.some(g => g.state === 'ahead' && g.x - flight.x < 0.75) ? 0 : empty + DT; longest = Math.max(longest, empty) }
+      for (const g of flight.gates) if (last == null || g.id > last) { last = g.id; kinds.add(g.kind); needs.add(g.side * g.need) }
+      return null
+    } })
+    assert.equal(kinds.size, KINDS.over.length + KINDS.under.length)
+    assert.equal(needs.size, OVER.length + UNDER.length)
+    assert.ok(r.perMin > 5.5, `${T} s: ${r.perMin} a minute`)
+    assert.ok(longest < 2.5 * T, `${T} s: ${longest} s with nothing in sight`)
+  }
+})
+
+test('slower breathing keeps its gates', () => {
+  const r = fly({ seed: 2, at: (t, { player }) => { if (t > 80) player.set({ T: 8 }); return null } })
+  assert.equal(r.judged, GATES)
+  assert.equal(r.noGates, 0)
+  assert.ok(share(r) > 0.75, `${share(r)}`)
+})
+
+test('luck is well below what steering clears', () => {
+  const r = fly({ seed: 2 })
+  assert.ok(r.luck > 0.2 && r.luck < 0.55 && share(r) - r.luck > 0.3, `${r.luck}, ${share(r)}`)
+})
+
+test('gates appear at least a breath ahead, nearly all off screen, and arrive when they were placed to', () => {
+  const placed = new Map(), born = []
   const r = fly({ at: (t, { flight }) => {
     for (const [i, g] of flight.gates.entries()) {
-      if (!placed.has(g.id)) { assert.ok(g.x - flight.x > 0.74, `starts at ${g.x - flight.x}`); placed.set(g.id, { due: flight.ahead(t * 1000).at(-1).t }) }
+      if (!placed.has(g.id)) { born.push(g.x - flight.x); placed.set(g.id, { due: flight.ahead(t * 1000).at(-1).t }) }
       if (g.at && !placed.get(g.id).at) placed.get(g.id).at = g.at
       void i
     }
     return null
   } })
-  assert.equal(r.judged, 20)
+  assert.equal(r.judged, GATES)
+  assert.ok(Math.min(...born) > 0.375, `${Math.min(...born)}`)
+  assert.ok(born.filter(x => x > 0.7).length > 0.9 * born.length)
   for (const p of placed.values()) assert.ok(Math.abs(p.at - p.due) < 700, `${p.at - p.due} ms from when it was due`)
 })
 
 test('holding the breath keeps the duck level, then lands it; no gate is judged and none is lost', () => {
-  let from = null, judged = 0, h0 = 0
+  let from = null, judged = 0
   const r = fly({ at: (t, { flight, player }) => {
-    if (from == null && flight.judged === 7 && flight.h > 0.8) { from = t; player.set({ hold: 20 }); judged = flight.judged; h0 = flight.h }
+    if (from == null && flight.judged === 7 && flight.h > 0.8) { from = t; player.set({ hold: 20 }); judged = flight.judged }
     return null
   } })
   assert.ok(from != null)
@@ -75,10 +109,10 @@ test('holding the breath keeps the duck level, then lands it; no gate is judged 
   assert.ok(during.every(q => q.mode === 'still' && q.ahead === 0))
   assert.equal(during.at(-1).judged - during[0].judged, 0)
   assert.ok(during[0].judged - judged <= 1)
-  assert.ok(Math.abs(r.log.find(q => q.t > from + 9).h - h0) < 0.15, 'level')
+  assert.ok(Math.abs(r.log.find(q => q.t > from + 9).h - r.log.find(q => q.t > from + 2.5).h) < 0.15, 'level')
   assert.ok(r.log.find(q => q.t > from + 9).air > 0.95, 'still up at 9 s')
   assert.ok(r.log.find(q => q.t > from + 13).air < 0.1, 'on the water soon after 10 s')
-  assert.equal(r.judged, 20)
+  assert.equal(r.judged, GATES)
 })
 
 test('a movement: the world stops, gates are given back, and it flies again', () => {
@@ -94,7 +128,7 @@ test('a movement: the world stops, gates are given back, and it flies again', ()
   const back = r.log.find(q => q.t > from + 6 && q.mode === 'fly')
   assert.ok(back.t - from < 6 + 12, `back after ${back.t - from - 6} s`)
   assert.ok(r.givenBack >= 1)
-  assert.equal(r.judged, 20)
+  assert.equal(r.judged, GATES)
   assert.ok(share(r) > 0.8)
 })
 
@@ -137,15 +171,18 @@ test('breaths under 3.3 s get open water, no gates, and an end', () => {
   assert.equal(r.flight.phase, 'done')
 })
 
-test('breathing that goes far from its start gets open water before any more gates', () => {
+test('breathing that becomes much quicker gets open water before any more gates', () => {
   let from = null
-  const r = fly({ steer: false, at: (t, { flight, player }) => {
-    if (from == null && flight.judged === 5) { from = t; player.set({ T: 7 }) }
+  const r = fly({ T: 6, steer: false, at: (t, { flight, player }) => {
+    if (from == null && flight.judged === 5) { from = t; player.set({ T: 3.6 }) }
     return null
   } })
-  const open = r.log.filter(q => q.t > from + 40 && q.t < from + 55)
-  assert.ok(open.some(q => q.ahead === 0))
-  assert.ok(r.rebased || r.endedWhy === 'pace')
+  assert.ok(r.log.some(q => q.t > from + 20 && q.t < from + 45 && q.ahead === 0), 'the sky empties')
+  assert.ok(r.noGates > 0.03 && (r.rebased || r.endedWhy === 'pace'))
+  let since = null
+  const fast = fly({ T: 6, steer: false, at: (t, { flight, player }) => { if (since == null && flight.judged === 5) { since = t; player.set({ T: 2.7 }) } return null } })
+  assert.equal(fast.endedWhy, 'quick')
+  assert.ok(fast.judged < 15, `${fast.judged}`)
 })
 
 test('stop: gates are given back and it takes off again on the next in-breath', () => {
@@ -153,7 +190,7 @@ test('stop: gates are given back and it takes off again on the next in-breath', 
   const during = r.log.filter(q => q.t > 100.1 && q.t < 109.9)
   assert.ok(during.every(q => q.mode === 'paused' && q.x === during[0].x && q.ahead === 0))
   assert.ok(r.log.some(q => q.t > 110 && q.t < 122 && q.mode === 'fly'))
-  assert.equal(r.judged, 20)
+  assert.equal(r.judged, GATES)
 })
 
 test('a softer duck bobs less on quick small breaths, and a usual breath still fills the sky', () => {
@@ -199,12 +236,11 @@ test('the numbers show pauses, slowing, and why it stopped', () => {
   assert.ok(slow.courseS > 1.4 * slow.startS, `${slow.startS} to ${slow.courseS}`)
   assert.ok(slow.pauseCourse > slow.pauseStart + 0.3, `${slow.pauseStart} to ${slow.pauseCourse}`)
   assert.ok(Math.abs(calm.pauseCourse - calm.pauseStart) < 0.4)
-  assert.ok(slow.noGates > 0.05)
   assert.ok(slow.stops.some(q => q.why === 'Moving'))
 })
 
 test('the same seed gives the same flight', () => {
   const a = fly({ seed: 9 }), b = fly({ seed: 9 })
   assert.deepEqual([a.cleared, a.t, a.flight.x], [b.cleared, b.t, b.flight.x])
-  assert.ok(OVER > UNDER && HALF_W > 0)
+  assert.ok(Math.max(...OVER) < 0.75 && Math.min(...UNDER) > 0.25 && HALF_W > 0)      // never the very top or bottom
 })

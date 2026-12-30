@@ -1,12 +1,13 @@
 // Draws a flight (flight.js) on a canvas, W x H in CSS px. Over and under are told
-// by shape: reeds stand in the water, willow branches hang from the top. The tip of
-// each is drawn where the duck's belly or head must be, so what you see is what counts.
-import { BREATH_W, DUCK_X, HALF_W, OVER, UNDER } from './flight.js'
+// by shape: reeds, rocks and a heron stand in the water; willow, wisteria and lanterns
+// hang from the top. All narrow towards the tip, and the tip of each is drawn where the duck's belly or head must be, so what you see is what counts.
+import { BREATH_W, DUCK_X, HALF_W } from './flight.js'
 
 const C = {
   sky: ['#F3BFD3', '#FBE3EA', '#FFEBDD'], sun: '#FFF6EC', far: '#E3B4C8', near: '#CE98B4',
   water: ['#E7BED0', '#B98FB0'], glint: 'rgba(255,255,255,.55)',
   dark: '#3A2840', leaf: '#4A3550', line: '#2B2030', duck: '#FFFFFF', wing: '#F1E9EE', beak: '#E58A2F', chick: '#F9DC7C',
+  stone: '#6B5670', moss: '#8A7A9C', bird: '#7C6A8C', bloom: '#8E6BB0', paper: '#F2A65A', lit: '#FFD9A0',
 }
 const ease = (x) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c) }
 const noise = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s) }
@@ -15,7 +16,7 @@ export function geometry(W, H) {
   const duck = Math.max(56, Math.min(0.17 * W, 96)), water = 0.8 * H
   const low = water - 0.62 * duck, high = 0.15 * H, sit = water - 0.14 * duck
   const flyY = (h) => low + (high - low) * h
-  return { duck, water, flyY, y: (h, air) => sit + (flyY(h) - sit) * air, reedTip: flyY(OVER) + 0.24 * duck, branchTip: flyY(UNDER) - 0.4 * duck }
+  return { duck, water, flyY, y: (h, air) => sit + (flyY(h) - sit) * air, tip: (g) => flyY(g.need) + (g.side > 0 ? 0.24 : -0.4) * duck }
 }
 
 export function drawScene(ctx, W, H, f, t, { calm = false } = {}) {
@@ -50,11 +51,13 @@ export function drawScene(ctx, W, H, f, t, { calm = false } = {}) {
   for (const g of f.gates) {
     const px = X(g.x)
     if (px < -0.3 * W || px > 1.2 * W) continue
-    ctx.globalAlpha = g.state === 'gone' ? 1 - ease((t - g.at) / 700) : 1
+    const seen = g.state === 'gone' ? 1 - ease((t - g.at) / 700) : ease((t - g.born) / 700)
+    if (seen <= 0) continue
+    ctx.globalAlpha = seen
     const bend = g.state === 'missed' ? 0.35 * Math.exp(-(t - g.at) / 1100) * Math.cos((t - g.at) / 260) : 0
     const sway = (calm ? 0 : 0.012 * Math.sin(s * 0.9 + g.id)) + bend
-    if (g.side > 0) reeds(ctx, px, G.water, G.reedTip, HALF_W * W, sway, g.id)
-    else branch(ctx, px, G.branchTip, HALF_W * W, sway, g.id, W)
+    if (g.side > 0) (STAND[g.kind] ?? reeds)(ctx, px, G.water, G.tip(g), HALF_W * W, sway, g.id)
+    else (HANG[g.kind] ?? branch)(ctx, px, G.tip(g), HALF_W * W, sway, g.id, W)
     ctx.globalAlpha = 1
   }
 
@@ -107,9 +110,68 @@ function reeds(ctx, x, base, tip, half, sway, id) {
   }
 }
 
-function branch(ctx, x, tip, half, sway, id, W) {
+// a pile of round stones, smallest on top
+function rocks(ctx, x, base, tip, half, sway, id) {
+  const tall = base - tip, n = Math.max(3, Math.round(tall / 34)), foot = base + 6
+  ctx.strokeStyle = C.line; ctx.lineWidth = 2.5
+  for (let i = 0; i < n; i++) {
+    const u = i / n, h = (foot - tip) / n, y = foot - (i + 0.5) * h
+    const w = half * (2.3 - 1.4 * u) + 5, off = (noise(id * 13 + i) - 0.5) * 6 * (1 - u) + sway * tall * u * 0.6
+    ctx.fillStyle = noise(id * 7 + i) > 0.6 ? C.moss : C.stone
+    ctx.beginPath(); ctx.ellipse(x + off, y, w, h * 0.54, (noise(id + i * 3) - 0.5) * 0.16, 0, 7); ctx.fill(); ctx.stroke()
+  }
+}
+
+// a heron asleep on its feet, neck up
+function heron(ctx, x, base, tip, half, sway) {
+  const tall = base - tip, body = Math.min(0.34 * tall, 46), by = base - 0.36 * tall, lean = sway * tall * 0.7
+  ctx.strokeStyle = C.line; ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = 3
+  for (const d of [-4, 5]) { ctx.beginPath(); ctx.moveTo(x + d, by); ctx.lineTo(x + d - 1, base + 5); ctx.stroke() }
+  ctx.fillStyle = C.bird
+  ctx.beginPath(); ctx.ellipse(x + 3, by - 0.25 * body, 0.36 * body, 0.62 * body, 0.35, 0, 7); ctx.fill(); ctx.stroke()
+  const hx = x + lean, hy = tip + 7
+  ctx.lineWidth = 9; ctx.strokeStyle = C.line
+  const neck = () => { ctx.beginPath(); ctx.moveTo(x - 2, by - 0.6 * body); ctx.bezierCurveTo(x - 16, by - body, hx + 13, hy + 0.3 * (by - hy), hx, hy); ctx.stroke() }
+  neck(); ctx.lineWidth = 5; ctx.strokeStyle = C.bird; neck()
+  ctx.lineWidth = 2.5; ctx.strokeStyle = C.line; ctx.fillStyle = C.bird
+  ctx.beginPath(); ctx.ellipse(hx - 2, hy, 9, 6.5, 0, 0, 7); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = C.beak; ctx.beginPath(); ctx.moveTo(hx - 10, hy - 3); ctx.lineTo(hx - 27, hy + 3); ctx.lineTo(hx - 9, hy + 4); ctx.closePath(); ctx.fill(); ctx.stroke()
+}
+
+function bough(ctx, x, W) {
   ctx.strokeStyle = C.dark; ctx.lineCap = 'round'; ctx.lineWidth = 9
   ctx.beginPath(); ctx.moveTo(x - 0.16 * W, -6); ctx.quadraticCurveTo(x, 16, x + 0.2 * W, -4); ctx.stroke()
+}
+
+// one long hanging flower, narrowing to its tip
+function wisteria(ctx, x, tip, half, sway, id, W) {
+  bough(ctx, x, W)
+  ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, 6); ctx.quadraticCurveTo(x, 0.5 * tip, x + sway * tip, tip - 6); ctx.stroke()
+  const n = Math.max(6, Math.round(tip / 11))
+  for (let i = 0; i < n; i++) {
+    const u = (i + 1) / n, y = 12 + u * (tip - 18), w = (half * 1.9 + 4) * (1 - 0.8 * u), cx = x + sway * tip * u * u
+    for (const k of [-1, 1, 0]) {
+      ctx.fillStyle = noise(id * 5 + i * 3 + k) > 0.55 ? C.bloom : C.leaf
+      ctx.beginPath(); ctx.ellipse(cx + k * w * 0.7, y - (k ? 4 : 0), Math.max(4, w * 0.55), 6.5, k * 0.5, 0, 7); ctx.fill()
+    }
+  }
+}
+
+// paper lanterns on a cord, smallest at the bottom
+function lanterns(ctx, x, tip, half, sway, id, W) {
+  bough(ctx, x, W)
+  const n = Math.max(2, Math.min(5, Math.round(tip / 62))), top = 14, step = (tip - top) / n
+  ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x + sway * tip, tip - 8); ctx.stroke()
+  for (let i = 0; i < n; i++) {
+    const u = (i + 1) / n, r = Math.min(half * 1.5 + 5, step * 0.4) * (1.15 - 0.35 * u), y = top + (i + 1) * step - r * 1.15, cx = x + sway * tip * u * u
+    ctx.fillStyle = (i + id) % 2 ? C.paper : C.lit; ctx.strokeStyle = C.line; ctx.lineWidth = 2.5
+    ctx.beginPath(); ctx.ellipse(cx, y, r, r * 1.15, 0, 0, 7); ctx.fill(); ctx.stroke()
+    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(cx, y, r * 0.45, r * 1.15, 0, 0, 7); ctx.stroke()
+  }
+}
+
+function branch(ctx, x, tip, half, sway, id, W) {
+  bough(ctx, x, W)
   for (let i = -4; i <= 4; i++) {
     const r = noise(id * 23 + i + 5), end = tip * (i === 0 ? 1 : 0.97 - 0.05 * Math.abs(i) - 0.14 * r)
     const px = x + i / 4 * half * 1.1, lean = sway * end
@@ -123,6 +185,8 @@ function branch(ctx, x, tip, half, sway, id, W) {
     ctx.beginPath(); ctx.ellipse(px + lean, end - 9, 2.8, 9, 0, 0, 7); ctx.fill()
   }
 }
+
+const STAND = { reeds, rocks, heron }, HANG = { willow: branch, wisteria, lanterns }
 
 function shadow(ctx, x, y, D, k) {
   ctx.fillStyle = `rgba(58,40,64,${0.22 * k})`

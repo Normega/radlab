@@ -1,7 +1,5 @@
-import { OVER, UNDER } from './flight.js'
-
-// The line that was flown, one row for each stretch of five gates.
-const ROWS = 5, W = 1000, H = 150
+// The line that was flown, eight gates to a row.
+const ROWS = 8, W = 1000, H = 150
 export default function FlightLine({ path, record }) {
   if (record.length < 2) return null
   const rows = []
@@ -19,7 +17,7 @@ export default function FlightLine({ path, record }) {
         return (
           <svg key={r} viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', display: 'block', background: 'var(--bgp)', borderRadius: 12 }} aria-hidden="true">
             {g.map((q, i) => (
-              <rect key={i} x={X(q.x) - 7} width={14} y={q.side > 0 ? Y(OVER) : 0} height={q.side > 0 ? H - Y(OVER) : Y(UNDER)} rx={4}
+              <rect key={i} x={X(q.x) - 7} width={14} y={q.side > 0 ? Y(q.need) : 0} height={q.side > 0 ? H - Y(q.need) : Y(q.need)} rx={4}
                 fill={q.ok ? 'var(--pkd)' : 'none'} stroke="var(--pkd)" strokeWidth={2.5} strokeDasharray={q.ok ? undefined : '6 5'} />
             ))}
             <polyline points={pts} fill="none" stroke="var(--tx)" strokeWidth={4} strokeLinejoin="round" />

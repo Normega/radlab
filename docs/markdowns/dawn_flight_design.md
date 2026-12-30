@@ -147,3 +147,28 @@ Changes from the design, all small:
 **Simulated** (20 flights per cell, all three ducks): careful players clear 94 to 99%, clumsy 68 to 84%; ignoring 56 to 64% and 39 to 46%. Breaths 1% shorter to 7% longer than at the start. Balanced gates are a little easier to clear without looking.
 
 **Not known:** whether this removes the pull to hold. Invented players clear as many gates with any of these ducks, and do not find the holding trick by themselves, so only real flights can tell. Holding still keeps the duck level. If people go on holding, the next thing to try is a duck that drifts to the middle in a hold.
+
+## Version 0.3 (2026-12-30): more to meet, and a first screen that shows sync
+
+**Asked for by Norm:** obstacles that vary and come much more often ("it's a long time just flying with no obstacles"); the camera view and outline kept on the first screen with options below, already set; and a Go button that lights up when the camera is in sync.
+
+**Obstacles**
+
+- **About one a breath:** 48 gates instead of 20. The next one is half a breath, one breath or one and a half away, at random, with a gap of 2.5 breaths after every 12. Slow breathers get more half-breath gaps. This changes the settled "every 10 s, every turn is a pacer" rule. Uneven gaps are the guard against pacing, so "I steered" or "I followed" matters more than before.
+- **Six kinds:** reeds, rocks and a heron to fly over; willow, wisteria and lanterns to fly under. Three heights each way: 0.45, 0.55, 0.67 over and 0.55, 0.45, 0.33 under. None needs the very top or bottom of a breath.
+- **Three causes of empty sky removed:** eight gate-free breaths at the start (now the breaths seen on the first screen are used); two empty breaths after every stop (now gates fade in 1.25 breaths ahead); and gates held back whenever breathing slowed by 25% (now they follow a slower breath, a little sooner than its turns).
+- **Safety rules kept:** same-side gates are at least 3 s apart and opposite ones 1.5 s. Breathing over 25% quicker, or three breaths under 3 s, still gets open water. Under 3.3 s still ends the flight early.
+
+**First screen (`sync.js`)**
+
+- The label on the picture says what is happening: finding your shoulders, learning your breath, following it (n of 3), in sync, or lost. The outline turns solid green in sync, and a dot rises and falls with the breath.
+- **In sync** = three breaths followed in a row, each 1.5 to 14 s long and none over three times the size of another, the last within 14 s.
+- Go stays lit for 10 s after sync goes, because reaching for the button is a movement the camera sees.
+
+**Numbers:** "Without looking" needed a long open-water start, so a flight with obstacles now gives "By luck alone" (the same gates slid along the flight). That is a lower bar: simulated players who ignore the gates but breathe in time clear 42 to 67%, against 35 to 39% by luck. The open-water flight gives the better "without seeing them" figure, over the whole flight.
+
+**Simulated** (8 flights per cell, Gentle duck, usual breath 3.5 to 8.5 s): careful players clear 93 to 96%, clumsy 65 to 79%; ignoring 59 to 67% and 42 to 47%. 6 to 12 gates a minute; nothing in sight for 3 to 5% of the course (15% for clumsy 3.5 s breathers, some of whom are too quick for gates); first gate 15 to 42 s after Go. Breaths 3% shorter to 8% longer than at the start.
+
+**On Norm's saved recordings** (movement numbers from ten sessions, played as someone who never sees the gates): Go lit in all ten, 24 to 37 s from the start of the breathing trace. Sitting still it then stayed lit 80 to 100% of the time; in the two Moving sessions, about a third. In sessions without large movements the course had 5 to 7 gates a minute and nothing in sight for 6 to 44% of the time, mostly around holds.
+
+**Not known:** how the new first screen does live, and whether gates this close feel like steering.
