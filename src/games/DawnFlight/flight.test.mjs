@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createLiveBreath } from '../shared/breath/liveBreath.js'
 import { createBreather } from './breather.js'
-import { createFlight, createResponse, DUCKS, GATES, GUESTS, HALF_W, KINDS, OVER, UNDER } from './flight.js'
+import { BREATH_W, BRUSH, createFlight, createResponse, DUCKS, GATES, GUESTS, HALF_W, HIT_W, KINDS, OVER, UNDER } from './flight.js'
 
 const DT = 0.05
 // at(t, { flight, player, live }) may change the player, or return a reason the camera cannot be believed
@@ -42,16 +42,39 @@ test('the course does not slow breathing much, and flights last 4 to 10 minutes'
   }
 })
 
-test('no gate asks for a breath under 3 s, or for a turn in under 1.5 s', () => {
+test('no gate asks for a breath under 3 s, and none stands less than about a breath from the last', () => {
   for (const T of [3.5, 4.5, 6, 8.5]) for (const seed of [3, 4]) {
     const met = new Map()
     fly({ T, seed, at: (t, { flight }) => { for (const g of flight.gates) if (g.at && g.state !== 'gone') met.set(g.id, g); return null } })
     const G = [...met.values()]
     for (let i = 1; i < G.length; i++) {
       const s = (G[i].at - G[i - 1].at) / 1000
-      assert.ok(s > (G[i].side === G[i - 1].side ? 2.9 : 1.4), `${T} s: ${s} s`)
+      assert.ok(s > 2.9, `${T} s: ${s} s`)
+      assert.ok(G[i].x - G[i - 1].x > 0.7 * BREATH_W, `${T} s: ${G[i].x - G[i - 1].x} of the screen apart`)
     }
   }
+})
+
+test('a miss is judged close to the obstacle: near the tip only, and a brush of it is let off', () => {
+  let near = 0, brushed = 0
+  for (const T of [4.5, 7]) for (let seed = 1; seed <= 6; seed++) {
+    const met = new Map(), r = fly({ T, seed, at: (t, { flight }) => {
+      for (const g of flight.gates) {
+        const d = Math.abs(flight.x - g.x), short = g.side > 0 ? g.need - flight.h : flight.h - g.need
+        if (d > HALF_W || g.state === 'gone') continue
+        const m = met.get(g.id) ?? { g, inside: -9, drawn: -9 }
+        m.drawn = Math.max(m.drawn, short); if (d <= HIT_W) m.inside = Math.max(m.inside, short)
+        met.set(g.id, m)
+      }
+      return null
+    } })
+    assert.equal(r.judged, GATES)
+    for (const { g, inside, drawn } of met.values()) {
+      if (g.state === 'missed') assert.ok(drawn > BRUSH - 0.03, `missed while ${-drawn} clear of it`)
+      if (g.state === 'cleared') { assert.ok(inside <= BRUSH, `cleared while ${inside} into it`); near += drawn > BRUSH; brushed += inside > 0 }
+    }
+  }
+  assert.ok(near > 0 && brushed > 0, `${near} past the edge of what counts, ${brushed} brushed`)
 })
 
 test('something to meet nearly all the time, and never the same thing over and over', () => {
@@ -65,7 +88,7 @@ test('something to meet nearly all the time, and never the same thing over and o
     } })
     assert.equal(kinds.size, KINDS.over.length + KINDS.under.length)
     assert.equal(needs.size, OVER.length + UNDER.length)
-    assert.ok(r.perMin > 5.5, `${T} s: ${r.perMin} a minute`)
+    assert.ok(r.perMin > 4.5, `${T} s: ${r.perMin} a minute`)
     assert.ok(longest < 2.5 * T, `${T} s: ${longest} s with nothing in sight`)
   }
 })
@@ -115,6 +138,15 @@ test('holding the breath lets the duck drift to the middle, then lands it; no ga
   assert.ok(r.log.find(q => q.t > from + 9).air > 0.95, 'still up at 9 s')
   assert.ok(r.log.find(q => q.t > from + 13).air < 0.1, 'on the water soon after 10 s')
   assert.equal(r.judged, GATES)
+})
+
+test('a flicker of the signal does not end a pause: whoever holds, the duck comes to the middle', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    let from = null
+    const r = fly({ seed, maxS: 200, at: (t, { flight, player }) => { if (from == null && flight.judged >= 7 && flight.h > 0.75) { from = t; player.set({ hold: 20 }) } return null } })
+    const low = r.log.filter(q => q.t > from + 5 && q.t < from + 7)
+    assert.ok(low.some(q => Math.abs(q.h - 0.5) < 0.05), `seed ${seed}: ${low.at(-1).h}`)
+  }
 })
 
 test('a movement: the world stops, gates are given back, and it flies again', () => {
@@ -218,7 +250,7 @@ test('every duck can be steered', () => {
 })
 
 test('no one height clears both sides, so a duck parked in the middle clears nothing', () => {
-  assert.ok(Math.min(...OVER) > 0.5 && Math.max(...UNDER) < 0.5)
+  assert.ok(Math.min(...OVER) - BRUSH > 0.5 && Math.max(...UNDER) + BRUSH < 0.5)
 })
 
 test('sitting still and breathing clears the pond and brings animals; a movement breaks it, and all come back', () => {

@@ -203,3 +203,17 @@ Changes from the design, all small:
 **Watch for:** the drift teaching people never to pause (take it out if pauses or breath length change by more than 15% over the first three flights); people going stiff to please the pond; whether the longer delay is noticed.
 
 **Next, in order:** four ponds with a landing between; islands passed on either side; take off with the flock (three cued wingbeats, a check of the camera in every flight); mist. **Left out on purpose:** trails to follow (a pacer drawn as a curve), rising speed, leaderboards, points for slow or deep breaths.
+
+## Version 0.5 (2026-12-31): more room between obstacles, and a smaller area that counts
+
+**Asked for by Norm:** the obstacles were a bit too close together, and what counts as a hit should sit tighter around them.
+
+- **Spacing:** the next obstacle is now one breath or one and a half away (sometimes two for quick breathers), never half a breath. The closest pairs stand about twice as far apart, and the average gap is about a third longer. 36 obstacles instead of 48, so a flight lasts about as long as before. A usual breather meets about 8 a minute, not 10; a slow one about 5, not 6 to 7.
+- **What counts:** the drawings are unchanged. Height is checked over half the width it was, and the tip may be brushed (2% of the sky). In simulated flights compared with the drawn pixels, 5 to 18% of the misses in 0.4 came while the duck touched nothing at the obstacle. Now none do. In return, 4 to 12% of the cleared ones show a light brush.
+- **The middle still clears nothing.** The two sides stay apart even with the brush let off.
+- **The sides are still not judged.** The duck is wide, so its beak or tail often passes over the side of an obstacle it has cleared, on a phone most of all. Counting that would make the game far harder.
+- **A fault from 0.4, put right:** a flicker of the signal restarted the pause clock, so in many held breaths the duck never drifted to the middle. Only a movement longer than 0.3 s now ends a pause. In eight simulated holds it reached the middle in all eight.
+
+**Simulated** (6 flights per cell, Gentle, usual breath 3.5 to 8.5 s): careful players clear 95 to 98%, clumsy 67 to 81%; ignoring 63 to 72% and 43 to 53%; luck 39 to 43%. Easier than 0.4 for everyone, and breathing in time without looking clears more, because obstacles a whole breath apart fit an even rhythm. Breaths 1% shorter to 8% longer than at the start. The breath-holding player also gains, by 2 to 16 points; the wider spacing itself gave no advantage to holding.
+
+**Compare numbers only within a version.** Scores from 0.5 will be higher than from 0.4 for the same flying.

@@ -22,26 +22,29 @@
 //
 // Steering, not a pacer: nothing here says when to breathe. A gate is placed about two
 // breaths ahead from the player's own recent rhythm, at a small random offset, and
-// never moves. Gates come at uneven distances and heights, about one a breath.
+// never moves. Gates come at uneven distances and heights, a breath or more apart, give or take a quarter.
 // A gate on screen when the signal goes is given back, not judged.
 import { median } from '../shared/breath/breathEvents.js'
 
-export const GATES = 48, STRETCH = 12, REST = 2.5   // a longer gap, in breaths, after each stretch
+export const GATES = 36, STRETCH = 12, REST = 2.5   // a longer gap, in breaths, after each stretch
 // Height needed above, or below: easy, middling, far. No one height clears both sides,
 // so a duck parked in the middle clears nothing.
 export const OVER = [0.53, 0.57, 0.62], UNDER = [0.47, 0.43, 0.38]
 export const KINDS = { over: ['reeds', 'rocks', 'heron'], under: ['willow', 'wisteria', 'lanterns'] }
 export const BREATH_W = 0.375                   // screen widths flown in one breath
-export const HALF_W = 0.06 * BREATH_W           // half the stretch of flight in which height is checked
+export const HALF_W = 0.06 * BREATH_W           // half the width an obstacle is drawn at, near its tip
+// What counts is a little smaller than what is drawn: half the width, and the tip may be
+// brushed. OVER and UNDER stay apart by more than two brushes, so the middle still clears nothing.
+export const HIT_W = 0.5 * HALF_W, BRUSH = 0.02
 export const DUCK_X = 0.25                      // where the duck sits, from the left
 const SEEN = 1 - DUCK_X + 0.05                  // gates start this far ahead: just off screen
 const LIFTS = 2                                 // in-breaths that lift the duck off the water
 const KNOWN = 5                                 // breaths seen, before the flight or in it, before the first gate; they set P0
 const SOON = 1.25                               // breaths ahead a gate may appear, fading in, when the sky is empty
-// Breaths between gates and how often: half a breath is over then under. Slow breathers
-// get more of those, so that everyone meets something every 4 to 6 s.
-const GAPS = [0.5, 1, 1.5], OFTEN = (p) => p < 4 ? [0.2, 0.5, 0.3] : p < 6 ? [0.35, 0.45, 0.2] : [0.55, 0.35, 0.1]
-const RUN = 3                                   // most half-breath gaps in a row
+// Breaths between gates and how often: one and a half is over then under. Never half a
+// breath: over and under that close looked crowded (Norm, 2026-12-31). Slow breathers get
+// fewer of the long ones, so that nobody waits long for the next.
+const GAPS = [1, 1.5, 2], OFTEN = (p) => p < 4 ? [0.45, 0.4, 0.15] : p < 6 ? [0.5, 0.5, 0] : [0.65, 0.35, 0]
 // Gates come sooner than the player's own turn as often as later. Version 0.1 only had
 // later ones, so waiting with the breath held was always the easy answer (Norm, 2026-12-29).
 const OVER_BY = [-0.10, 0.10], UNDER_BY = [-0.10, 0.15], OVER_SOONER = [-0.10, 0], UNDER_SOONER = [-0.20, -0.10]   // of a breath
@@ -59,6 +62,7 @@ export const DUCKS = { Quick: { tau: 0.2, fill: 0.9 }, Gentle: { tau: 0.35, fill
 export const DUCK = 'Gentle'
 // A pause this much longer than the player's own lets the duck drift to the middle.
 const REST_MORE_S = 1, REST_MAX_S = 1.5, DRIFT_TAU = 0.8, MIDDLE = 0.5
+const STIR_S = 0.3                              // movement shorter than this is a flicker of the signal, not the end of a pause
 const MIRROR_S = 20, FADE_S = 8, RIPPLE_S = 1.2                                          // to clear; to dull in a hold; to break
 export const GUESTS = ['otter', 'swan', 'fawn', 'turtle', 'frog', 'fish']
 const GUEST_MS = 14000, GUEST_GAP_MS = 8000, SEEN_MS = 2000
@@ -125,7 +129,7 @@ export function createResponse(duck = DUCK) {
   }
 }
 
-const clear = (g, h) => g.side > 0 ? h >= g.need : h <= g.need
+const clear = (g, h) => g.side > 0 ? h >= g.need - BRUSH : h <= g.need + BRUSH
 
 // The same gates slid along the flight that was flown: what luck alone would clear.
 // Breathing in time without looking does better than this, as gates follow the rhythm.
@@ -135,7 +139,7 @@ export function luck(record, path) {
   const from = record[0].x, span = record[record.length - 1].x - from, N = 40
   let n = 0, ok = 0
   for (const g of record) for (let k = 0; k < N; k++) {
-    const at = from + span * (k + 0.5) / N, near = up.filter(p => Math.abs(p.x - at) <= HALF_W)
+    const at = from + span * (k + 0.5) / N, near = up.filter(p => Math.abs(p.x - at) <= HIT_W)
     if (near.length < 2) continue
     n++; if (near.every(p => clear(g, p.h))) ok++
   }
@@ -148,10 +152,10 @@ export function createFlight({ seed = 1, gates: total = GATES, duck = DUCK, open
   let last = null, firstT = null, began = null, lift = 0, lifts = 0, seenOn = null, lastEnd = -Infinity, freeN = 0
   let badAt = null, badWhy = '', stillAt = null, stillH = 0, quietAt = null, waitAt = null, needSizes = 0
   let P0 = NaN, firstP0 = NaN, off = null, rebased = false, quick = false, homeAt = null, endedWhy = null
-  let gates = [], lastT = -Infinity, gap = 1, lastSide = 0, lastD = 0, lastKind = '', run = 0, cleared = 0, judged = 0, givenBack = 0, id = 0, joinedAt = -Infinity
+  let gates = [], lastT = -Infinity, gap = 1, lastSide = 0, lastKind = '', cleared = 0, judged = 0, givenBack = 0, id = 0, joinedAt = -Infinity
   let ghosts = [], ghostN = 0, ghostOk = 0, ghostNext = 0
   let lostS = 0, stillS = 0, flownS = 0, offS = 0, pauseS = 0, driftS = 0, mirrorS = 0
-  let rest = 0, longest = 0, drift = 0, mirror = 0, flock = 1, guest = null, guestAt = -Infinity, order = []
+  let rest = 0, stirred = 0, longest = 0, drift = 0, mirror = 0, flock = 1, guest = null, guestAt = -Infinity, order = []
   const rests = [], seen = []                   // rests: the longest pause in each of the first breaths
   const stops = [], goals = []                  // stops: { min, why, gates }: each time the world stopped
   const lens = [], path = [], record = []       // lens: { min, s, course, pause }, path: { x, h, air }
@@ -196,20 +200,18 @@ export function createFlight({ seed = 1, gates: total = GATES, duck = DUCK, open
     if (phase !== 'course' || off || quick || open || placed >= total || !live.current || height.sizes < needSizes) return
     if (waiting.length && stale) return                         // let the sky empty, then change speed
     // never so close that a breath under 3 s would be needed
-    const least = lastT + 1000 * Math.max(p * (gap - (gap === 0.5 ? 0.14 : 0.25)), gap === 0.5 ? QUICK_S / 2 : QUICK_S)
+    const least = lastT + 1000 * Math.max(p * (gap - 0.25), QUICK_S)
     if (least > t + 1000 * Math.max(2 * p, (SEEN + (V - v) * V_TAU) / V)) return
     const side = !lastSide || !waiting.length ? pick([1, -1]) : gap % 1 ? -lastSide : lastSide
-    // two gates half a breath apart are moved together, so neither asks for a hurried breath
-    const d = gap === 0.5 && waiting.length ? lastD : offset(side), h1 = need(side)
+    const d = offset(side), h1 = need(side)
     const far = h1 === OVER[2] || h1 === UNDER[2]
     const at = target(live, Math.max(least, t + 1000 * SOON * p), side, far ? d / 2 : d)
     lastKind = pick((side > 0 ? KINDS.over : KINDS.under).filter(k => k !== lastKind))
     gates.push({ id: id++, side, need: h1, kind: lastKind, x: x + V * (at - t) / 1000 - (V - v) * V_TAU, ok: true, state: 'ahead', P: p, born: t })
-    lastT = at; lastSide = side; lastD = d
-    if ((placed + 1) % STRETCH === 0) { gap = REST; run = 0; return }
+    lastT = at; lastSide = side
+    if ((placed + 1) % STRETCH === 0) { gap = REST; return }
     const [a, b] = OFTEN(p), u = rand()
-    gap = u < a && run < RUN ? GAPS[0] : u < a + b ? GAPS[1] : GAPS[2]
-    run = gap === 0.5 ? run + 1 : 0
+    gap = u < a ? GAPS[0] : u < a + b ? GAPS[1] : GAPS[2]
   }
 
   // Gates nobody sees, on a flight without any: what breathing without looking would
@@ -218,7 +220,7 @@ export function createFlight({ seed = 1, gates: total = GATES, duck = DUCK, open
     if (open && phase === 'course' && live.current && t >= ghostNext) {
       ghostNext = t + 300
       const side = rand() < 0.5 ? 1 : -1, p = P()
-      ghosts.push({ side, need: need(side), at: target(live, t + 2000 * p, side, offset(side)), half: 60 * p, ok: true })
+      ghosts.push({ side, need: need(side), at: target(live, t + 2000 * p, side, offset(side)), half: 1000 * p * HIT_W / BREATH_W, ok: true })
     }
     ghosts = ghosts.filter(g => {
       if (Math.abs(t - g.at) <= g.half && !clear(g, h)) g.ok = false
@@ -291,8 +293,8 @@ export function createFlight({ seed = 1, gates: total = GATES, duck = DUCK, open
     for (const g of gates) {
       if (g.state !== 'ahead') continue
       const d = x - g.x
-      if (Math.abs(d) <= HALF_W && !clear(g, h)) g.ok = false
-      if (d <= HALF_W) continue
+      if (Math.abs(d) <= HIT_W && !clear(g, h)) g.ok = false
+      if (d <= HIT_W) continue
       g.state = g.ok ? 'cleared' : 'missed'; g.at = t; judged++
       record.push({ x: g.x, side: g.side, need: g.need, ok: g.ok })
       if (g.ok) { cleared++; joinedAt = t }
@@ -364,7 +366,8 @@ export function createFlight({ seed = 1, gates: total = GATES, duck = DUCK, open
         lift += (Math.min(1, lifts / LIFTS) - lift) * (1 - Math.exp(-dt / 0.8))
         goals.push([t, goal])
         while (goals[0][0] < t - 400) goals.shift()
-        if (goals.length > 3 && Math.abs(goal - goals[0][1]) < PAUSED * 0.4) { pauseS += dt; rest += dt; longest = Math.max(longest, rest) } else rest = 0
+        if (goals.length > 3 && Math.abs(goal - goals[0][1]) < PAUSED * 0.4) { pauseS += dt; stirred = 0 } else stirred += dt
+        if (goals.length > 3 && stirred < STIR_S) { rest += dt; longest = Math.max(longest, rest) } else rest = 0
         // Waiting with the breath held is not a way to fly: the duck drifts to the middle.
         // What it has drifted wears off as the breath moves, so it always goes with the breath.
         const over = rest > restLimit()

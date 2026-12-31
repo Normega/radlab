@@ -2,7 +2,8 @@
 // by shape: reeds, rocks and a heron stand in the water; willow, wisteria and lanterns
 // hang from the top. The pond is a mirror while the flight's `mirror` is up, and an
 // animal comes out on it. The newest ducklings fly behind; the rest swim along below.
-// All obstacles narrow towards the tip, and the tip of each is drawn where the duck's belly or head must be, so what you see is what counts.
+// All obstacles narrow towards the tip, and the tip of each is drawn where the duck's belly or head must be.
+// What counts is a little smaller than what is drawn (HIT_W and BRUSH in flight.js).
 import { BREATH_W, DUCK_X, HALF_W } from './flight.js'
 
 const C = {

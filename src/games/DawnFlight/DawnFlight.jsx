@@ -21,7 +21,7 @@ import { drawScene } from './scene.js'
 import { createSync } from './sync.js'
 import FlightLine from './FlightLine'
 
-const VERSION = '0.4'
+const VERSION = '0.5'
 const PICK = [['Quick', 'follows each breath closely'], ['Gentle', 'rises and sinks softly'], ['Floaty', 'softer still, and a little later']]
 const A = { otter: 'an otter', swan: 'a swan', fawn: 'a fawn', turtle: 'a turtle', frog: 'a frog', fish: 'a leaping fish' }
 const FRESH_MS = 700                      // no picture for this long = cannot tell
