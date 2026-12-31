@@ -5,8 +5,8 @@
 // page draws it (scene.js), the tests fly it with invented players (breather.js).
 // Design and reasons: docs/markdowns/dawn_flight_design.md
 //
-//   const f = createFlight({ seed, soft, open })
-//       soft   seconds the duck takes to answer the breath (SOFT)
+//   const f = createFlight({ seed, duck, open })
+//       duck   'Quick' | 'Gentle' | 'Floaty': how it answers the breath (DUCKS)
 //       open   true: no gates at all, to see how breathing goes without them
 //   f.step(tMs, { live, found, fresh })    once a frame
 //       live   createLiveBreath(); found: the camera has found the tiles that
@@ -16,6 +16,9 @@
 //   f.h       height drawn and judged, 0 = usual bottom of a breath, 1 = usual top
 //   f.air     0 on the water, 1 flying
 //   f.x       distance flown, in screen widths
+//   f.mirror  0 rippled, 1 a mirror: grows while the camera can follow a moving breath
+//   f.flock   1 the ducklings are together, 0 scattered by a movement; none is ever lost
+//   f.guest   { kind, spot, x, born, left } an animal that came out on still water, or null
 //
 // Steering, not a pacer: nothing here says when to breathe. A gate is placed about two
 // breaths ahead from the player's own recent rhythm, at a small random offset, and
@@ -24,7 +27,9 @@
 import { median } from '../shared/breath/breathEvents.js'
 
 export const GATES = 48, STRETCH = 12, REST = 2.5   // a longer gap, in breaths, after each stretch
-export const OVER = [0.45, 0.55, 0.67], UNDER = [0.55, 0.45, 0.33]      // height needed above, or below: easy, middling, far
+// Height needed above, or below: easy, middling, far. No one height clears both sides,
+// so a duck parked in the middle clears nothing.
+export const OVER = [0.53, 0.57, 0.62], UNDER = [0.47, 0.43, 0.38]
 export const KINDS = { over: ['reeds', 'rocks', 'heron'], under: ['willow', 'wisteria', 'lanterns'] }
 export const BREATH_W = 0.375                   // screen widths flown in one breath
 export const HALF_W = 0.06 * BREATH_W           // half the stretch of flight in which height is checked
@@ -47,7 +52,16 @@ const MOVED = 0.15                              // change of height that ends a 
 const ASK_MS = 30000, ASK_FIRST_MS = 45000      // then the page offers help
 const V_TAU = 0.4, LIMIT_S = 720, QUICK_FLIGHT_S = 120, OPEN_FLIGHT_S = 330
 const PAUSED = 0.1                              // of the sky a second: slower than this is a pause
-export const SOFT = 0.4
+// tau: seconds of each of two smoothings. fill: share of the sky a usual breath crosses.
+// Less of both means less push up and down: on ten recordings the sharpest pushes of
+// Gentle are half those of version 0.3, whose Gentle was about what Quick is now.
+export const DUCKS = { Quick: { tau: 0.2, fill: 0.9 }, Gentle: { tau: 0.35, fill: 0.6 }, Floaty: { tau: 0.55, fill: 0.5 } }
+export const DUCK = 'Gentle'
+// A pause this much longer than the player's own lets the duck drift to the middle.
+const REST_MORE_S = 1, REST_MAX_S = 1.5, DRIFT_TAU = 0.8, MIDDLE = 0.5
+const MIRROR_S = 20, FADE_S = 8, RIPPLE_S = 1.2                                          // to clear; to dull in a hold; to break
+export const GUESTS = ['otter', 'swan', 'fawn', 'turtle', 'frog', 'fish']
+const GUEST_MS = 14000, GUEST_GAP_MS = 8000, SEEN_MS = 2000
 const TRACE_LAG_MS = 188                        // liveBreath dates a turn this much before its sample
 
 export function rng(seed) {
@@ -91,22 +105,22 @@ export function createHeight() {
   }
 }
 
-// The duck answers the breath a little late and smooths it, so quick small breaths bob
-// it less and need not be replaced by a hold. The usual breath still fills the sky.
-export function createResponse(soft = SOFT) {
-  const MID = 0.47
-  let a = null
+// The duck answers the breath a little late and smooths it twice, so it is pushed up and
+// down gently, and quick small breaths bob it less and need not be replaced by a hold.
+export function createResponse(duck = DUCK) {
+  const { tau, fill } = DUCKS[duck], MID = 0.47
+  let a = null, b = null
   const lim = (x) => x > 0.9 ? 0.9 + 0.15 * Math.tanh((x - 0.9) / 0.15) : x < 0.1 ? 0.1 - 0.15 * Math.tanh((0.1 - x) / 0.15) : x
   return {
-    lagS: (P) => Math.atan(2 * Math.PI / P * soft) * P / (2 * Math.PI),
-    reset() { a = null },
-    copy() { const r = createResponse(soft); r.put(a); return r },
-    put(x) { a = x },
+    lagS: (P) => 2 * Math.atan(2 * Math.PI / P * tau) * P / (2 * Math.PI),
+    reset() { a = b = null },
+    copy() { const r = createResponse(duck); r.put(a, b); return r },
+    put(x, y) { a = x; b = y },
     step(goal, dt, P) {
-      if (!soft) return goal
-      a ??= goal
-      a += (goal - a) * (1 - Math.exp(-dt / soft))
-      return lim(MID + Math.sqrt(1 + (2 * Math.PI / P * soft) ** 2) * (a - MID))
+      a ??= goal; b ??= goal
+      const k = 1 - Math.exp(-dt / tau)
+      a += (goal - a) * k; b += (a - b) * k
+      return lim(MID + fill * (1 + (2 * Math.PI / P * tau) ** 2) * (b - MID))
     },
   }
 }
@@ -128,15 +142,17 @@ export function luck(record, path) {
   return n > 100 ? ok / n : NaN
 }
 
-export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open = false } = {}) {
-  const rand = rng(seed * 104729 + 7), height = createHeight(), answer = createResponse(soft)
+export function createFlight({ seed = 1, gates: total = GATES, duck = DUCK, open = false } = {}) {
+  const rand = rng(seed * 104729 + 7), luckOf = rng(seed * 7 + 3), height = createHeight(), answer = createResponse(duck)
   let phase = 'finding', mode = 'fly', air = 0, h = 0, x = 0, v = 0, V = BREATH_W / 4.5
   let last = null, firstT = null, began = null, lift = 0, lifts = 0, seenOn = null, lastEnd = -Infinity, freeN = 0
   let badAt = null, badWhy = '', stillAt = null, stillH = 0, quietAt = null, waitAt = null, needSizes = 0
   let P0 = NaN, firstP0 = NaN, off = null, rebased = false, quick = false, homeAt = null, endedWhy = null
   let gates = [], lastT = -Infinity, gap = 1, lastSide = 0, lastD = 0, lastKind = '', run = 0, cleared = 0, judged = 0, givenBack = 0, id = 0, joinedAt = -Infinity
   let ghosts = [], ghostN = 0, ghostOk = 0, ghostNext = 0
-  let lostS = 0, stillS = 0, flownS = 0, offS = 0, pauseS = 0
+  let lostS = 0, stillS = 0, flownS = 0, offS = 0, pauseS = 0, driftS = 0, mirrorS = 0
+  let rest = 0, longest = 0, drift = 0, mirror = 0, flock = 1, guest = null, guestAt = -Infinity, order = []
+  const rests = [], seen = []                   // rests: the longest pause in each of the first breaths
   const stops = [], goals = []                  // stops: { min, why, gates }: each time the world stopped
   const lens = [], path = [], record = []       // lens: { min, s, course, pause }, path: { x, h, air }
 
@@ -148,6 +164,9 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
     const p = Math.max(QUICK_S, Math.min(9, pace()))
     return Number.isNaN(P0) ? p : Math.max(KEEP * P0, p)         // gates follow a slower breath, not a quicker one
   }
+  // The player's own pause, from the first six breaths of the flight and then fixed, so
+  // that a habit of holding does not stretch it.
+  const restLimit = () => REST_MORE_S + Math.min(REST_MAX_S, rests.length < 3 ? 0.15 * P() : median(rests))
   const arrival = (g, t) => t + 1000 * (g.x - x + (V - v) * V_TAU) / V
 
   function giveBack(why) {
@@ -217,7 +236,8 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
       const before = b.end < firstT                             // seen while getting ready
       if (before && b.end < firstT - 45000) continue
       lens.push({ min: flownS / 60, s: (b.end - b.on) / 1000, course: phase === 'course', pause: pauseS, before })
-      pauseS = 0
+      if (!before && rests.length < 6) rests.push(longest)
+      pauseS = 0; longest = 0
       if (phase === 'free') freeN++
       if (phase === 'free' && lens.length >= KNOWN) {
         P0 = median(recent(6))
@@ -249,6 +269,24 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
     }
   }
 
+  // The pond answers sitting still and breathing, never holding: a mirror while the camera
+  // follows a moving breath, dull in a long pause, broken by a movement. Animals come out
+  // on the mirror and slip away when it breaks. The ducklings scatter and swim back.
+  function pond(t, dt) {
+    const resting = rest > restLimit() || mode === 'still'
+    mirror = Math.max(0, Math.min(1, mirror + dt * (mode === 'lost' ? -1 / RIPPLE_S : resting ? -1 / FADE_S : 1 / MIRROR_S)))
+    flock = Math.max(0, Math.min(1, flock + dt * (mode === 'lost' ? -1 / 0.8 : 1 / (1.25 * P()))))
+    if (mirror > 0.9) mirrorS += dt
+    if (guest) {
+      if (!guest.left && (mirror < 0.5 || t - guest.born > GUEST_MS)) { guest.left = t; guestAt = t }
+      if (!guest.left && !guest.counted && t - guest.born > SEEN_MS) { guest.counted = true; if (!seen.includes(guest.kind)) seen.push(guest.kind) }
+      if (guest.left && t - guest.left > 2000) guest = null
+    } else if (mirror === 1 && t - guestAt > GUEST_GAP_MS && phase !== 'home') {
+      if (!order.length) order = GUESTS.map(k => [luckOf(), k]).sort((a, b) => a[0] - b[0]).map(q => q[1])
+      guest = { kind: order.pop(), spot: 0.55 + 0.3 * luckOf(), x, born: t, left: null, counted: false }
+    }
+  }
+
   function judge(t) {
     for (const g of gates) {
       if (g.state !== 'ahead') continue
@@ -266,6 +304,7 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
     get phase() { return phase }, get mode() { return mode }, get h() { return h }, get air() { return air }, get x() { return x },
     get gates() { return gates }, get cleared() { return cleared }, get judged() { return judged }, get total() { return total },
     get joinedAt() { return joinedAt }, get path() { return path }, get record() { return record }, get quick() { return quick }, get open() { return !!off },
+    get mirror() { return mirror }, get flock() { return flock }, get guest() { return guest },
     // the camera has been no use for so long that the page should offer help
     get stuck() { return waitAt != null && last - waitAt > (phase === 'finding' || phase === 'learning' ? ASK_FIRST_MS : ASK_MS) },
     keepTrying() { if (waitAt != null) waitAt = last },
@@ -295,7 +334,7 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
       } else if (badAt != null) {
         if (mode !== 'lost') badAt = null
         else if (live.current && live.state === 'inhale') {     // up again on the next clear in-breath
-          height.reset(badWhy === 'new'); answer.reset(); pauseS = 0; needSizes = badWhy === 'new' ? 2 : 0
+          height.reset(badWhy === 'new'); answer.reset(); pauseS = 0; rest = longest = drift = 0; goals.length = 0; needSizes = badWhy === 'new' ? 2 : 0
           mode = 'fly'; badAt = null; waitAt = null; stillAt = null; seenOn = null
           if (phase === 'lifting') lifts = Math.max(0, lifts - 1)
         }
@@ -325,10 +364,16 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
         lift += (Math.min(1, lifts / LIFTS) - lift) * (1 - Math.exp(-dt / 0.8))
         goals.push([t, goal])
         while (goals[0][0] < t - 400) goals.shift()
-        if (goals.length > 3 && Math.abs(goal - goals[0][1]) < PAUSED * 0.4) pauseS += dt
-        h += (answer.step(goal, dt, P()) - h) * (1 - Math.exp(-dt / 0.04))            // the trace has 20 steps a second, the screen 60
+        if (goals.length > 3 && Math.abs(goal - goals[0][1]) < PAUSED * 0.4) { pauseS += dt; rest += dt; longest = Math.max(longest, rest) } else rest = 0
+        // Waiting with the breath held is not a way to fly: the duck drifts to the middle.
+        // What it has drifted wears off as the breath moves, so it always goes with the breath.
+        const over = rest > restLimit()
+        if (over && phase !== 'home') driftS += dt
+        drift += ((over ? MIDDLE - goal : 0) - drift) * (1 - Math.exp(-dt / DRIFT_TAU))
+        h += (answer.step(goal + drift, dt, P()) - h) * (1 - Math.exp(-dt / 0.04))            // the trace has 20 steps a second, the screen 60
       }
 
+      pond(t, dt)
       const down = mode === 'lost' || (mode === 'still' && t - stillAt > PERCH_MS) || (phase === 'home' && homeAt != null && t - homeAt > 5000)
       air += ((down ? 0 : 1) - air) * (1 - Math.exp(-dt / (down ? 0.6 : 0.4)))
       const V1 = mode === 'fly' && !(phase === 'home' && down) ? V * (phase === 'lifting' ? lift : 1) : 0
@@ -377,12 +422,13 @@ export function createFlight({ seed = 1, gates: total = GATES, soft = SOFT, open
       const flown = lens.filter(b => !b.before), course = flown.filter(b => b.course), S = course.map(b => b.s), first = flown.slice(0, 6), base = firstP0, byMinute = []
       for (const b of flown) (byMinute[Math.floor(b.min)] ??= []).push(b.s)
       return {
-        cleared, judged, total, givenBack, endedWhy, quick, rebased, soft, open, stops,
+        cleared, judged, total, givenBack, endedWhy, quick, rebased, duck, open, stops, guests: [...seen],
         byMinute: Array.from(byMinute, m => m ? median(m) : NaN),
         pauseStart: first.length >= 3 ? median(first.map(b => b.pause)) : NaN, pauseCourse: course.length >= 3 ? median(course.map(b => b.pause)) : NaN,
         ignoring: ghostN >= 10 ? ghostOk / ghostN : NaN, ghostN, luck: luck(record, path),
         perMin: flownS ? judged / (flownS / 60) : NaN,
         startS: base, courseS: S.length >= 3 ? median(S) : NaN, endS: S.length >= 6 ? median(S.slice(-6)) : NaN,
+        drift: flownS ? driftS / flownS : NaN, mirror: flownS ? mirrorS / flownS : NaN,
         lost: flownS ? lostS / flownS : NaN, still: flownS ? stillS / flownS : NaN, noGates: flownS ? offS / flownS : NaN,
         minutes: began == null ? 0 : flownS / 60,
       }

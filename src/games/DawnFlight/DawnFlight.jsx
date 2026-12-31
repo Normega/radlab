@@ -16,13 +16,14 @@ import { createCameraProcessor } from '../shared/breath/cameraProcessor.js'
 import { createLiveBreath } from '../shared/breath/liveBreath.js'
 import { useCameraFrames } from '../shared/breath/useCameraFrames.js'
 import { createBreather } from './breather.js'
-import { createFlight } from './flight.js'
+import { createFlight, DUCK } from './flight.js'
 import { drawScene } from './scene.js'
 import { createSync } from './sync.js'
 import FlightLine from './FlightLine'
 
-const VERSION = '0.3'
-const DUCKS = [['Quick', 0, 'follows each breath closely'], ['Gentle', 0.4, 'glides a little'], ['Floaty', 0.7, 'glides more']]
+const VERSION = '0.4'
+const PICK = [['Quick', 'follows each breath closely'], ['Gentle', 'rises and sinks softly'], ['Floaty', 'softer still, and a little later']]
+const A = { otter: 'an otter', swan: 'a swan', fawn: 'a fawn', turtle: 'a turtle', frog: 'a frog', fish: 'a leaping fish' }
 const FRESH_MS = 700                      // no picture for this long = cannot tell
 const SIM_FIND_S = 9
 const NO_SYNC = { step: 'off', n: 0, text: 'Camera off', ready: false }
@@ -37,7 +38,7 @@ export default function DawnFlight() {
   const [panel, setPanel] = useState(null)                // over the flight: null | 'stop' | 'stuck'
   const [line, setLine] = useState('')
   const [result, setResult] = useState(null)
-  const [soft, setSoft] = useState(DUCKS[1][1])           // seconds the duck takes to answer
+  const [duck, setDuck] = useState(DUCK)                  // how it answers the breath
   const [open, setOpen] = useState(false)                 // no gates
   const [sync, setSync] = useState(NO_SYNC)               // is the camera following the breath? (first screen)
   const [copied, setCopied] = useState(false)
@@ -87,8 +88,8 @@ export default function DawnFlight() {
   }, [screen, camOn, isSim, simSteer, simFast])
 
   const begin = async () => {
-    sim.current?.set({ soft })
-    flight.current = createFlight({ seed: Math.floor(Math.random() * 1e9), soft, open })
+    sim.current?.set({ duck })
+    flight.current = createFlight({ seed: Math.floor(Math.random() * 1e9), duck, open })
     setPanel(null); setLine(''); setCopied(false); setScreen('flight')
     try {
       await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
@@ -222,7 +223,7 @@ export default function DawnFlight() {
               <div style={S.col}>
                 <fieldset style={S.set}>
                   <legend style={S.legend}>How the duck answers your breath</legend>
-                  {DUCKS.map(([name, s, what]) => <label key={name} style={S.pick}><input type="radio" name="duck" checked={soft === s} onChange={() => setSoft(s)} style={S.dot} />{name}: {what}</label>)}
+                  {PICK.map(([name, what]) => <label key={name} style={S.pick}><input type="radio" name="duck" checked={duck === name} onChange={() => setDuck(name)} style={S.dot} />{name}: {what}</label>)}
                 </fieldset>
                 <fieldset style={S.set}>
                   <legend style={S.legend}>This flight</legend>
@@ -237,6 +238,8 @@ export default function DawnFlight() {
                 <ul style={S.ul}>
                   <li>Sit down, with the phone or webcam on a stand 50 to 70 cm away. It must not be held.</li>
                   <li>Small, easy breaths are enough. A bigger breath takes the duck no higher.</li>
+                  <li>Sit still and keep breathing, and the pond clears like a mirror. Animals may come out. If you move, the ducklings scatter, then swim back to you.</li>
+                  <li>There is no need to hold your breath. If you wait, the duck drifts to the middle.</li>
                   <li>Fly over what stands in the water and under what hangs down. Every one you clear brings a duckling along, and a miss costs nothing.</li>
                 </ul>
                 <p style={S.p}>If you feel dizzy, light-headed, tingly or short of air, stop and breathe normally.</p>
@@ -261,6 +264,7 @@ export default function DawnFlight() {
             <Card as="section" title={ending(result)}>
               <div style={S.col}>
                 <FlightLine path={result.path} record={result.record} />
+                {result.guests.length > 0 && <p style={S.p}>Out on the still water: {list(result.guests.map(k => A[k]))}.</p>}
                 {result.record.length > 1 && <p style={S.hint}>The line you flew. Filled gates were cleared; dashed ones were missed.</p>}
                 <div style={S.row}>
                   <Button onClick={() => { setResult(null); setScreen('setup') }}>Fly again</Button>
@@ -307,6 +311,7 @@ export default function DawnFlight() {
   )
 }
 
+const list = (a) => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`
 function ending(r) {
   if (!r.judged) return r.quick || r.open ? 'A quiet flight over open water' : 'Back on the water'
   return r.cleared === 0 ? 'No ducklings this time' : r.cleared === 1 ? 'One duckling came along' : `${r.cleared} ducklings came along`
@@ -316,9 +321,9 @@ const WHY = { stopped: 'You stopped it', pace: 'Your breathing had settled far f
 function rows(r) {
   const s = (x) => Number.isFinite(x) ? `${x.toFixed(1)} s` : 'not enough breaths'
   const change = r.courseS / r.startS - 1
-  const duck = DUCKS.find(d => d[1] === r.soft)?.[0], stops = r.stops.filter(q => q.why !== 'Finished')
+  const stops = r.stops.filter(q => q.why !== 'Finished')
   return [
-    ['Duck', duck], ['Course', r.open ? 'Open water only' : 'Obstacles'],
+    ['Duck', r.duck], ['Course', r.open ? 'Open water only' : 'Obstacles'],
     ['Gates cleared', r.judged ? `${r.cleared} of ${r.judged} (${pct(r.cleared / r.judged)})` : 'none met'],
     ...(r.open
       ? [['Obstacles you would have cleared without seeing them', Number.isFinite(r.ignoring) ? `about ${pct(r.ignoring)} of ${r.ghostN}` : 'not enough breaths']]
@@ -329,6 +334,8 @@ function rows(r) {
     ['Last six breaths', s(r.endS)],
     ['Breath length, minute by minute', r.byMinute.map(x => Number.isFinite(x) ? x.toFixed(1) : '?').join(', ') || 'not enough breaths'],
     ['Paused in each breath', Number.isFinite(r.pauseCourse) ? `${s(r.pauseStart)} at the start, ${s(r.pauseCourse)} after` : 'not enough breaths'],
+    ['Drifting to the middle, after a long pause', Number.isFinite(r.drift) ? `${pct(r.drift)} of the flight` : 'not measured'],
+    ['Pond still as a mirror', Number.isFinite(r.mirror) ? `${pct(r.mirror)} of the flight, ${r.guests.length} kinds of animal` : 'not measured'],
     ['Camera could not tell', Number.isFinite(r.lost) ? `${pct(r.lost)} of the flight` : 'not measured'],
     ['No breath seen', Number.isFinite(r.still) ? `${pct(r.still)} of the flight` : 'not measured'],
     ['Gates held back, breaths too quick', Number.isFinite(r.noGates) ? `${pct(r.noGates)} of the flight` : 'not measured'],
@@ -377,7 +384,7 @@ const S = {
   stage: { position: 'fixed', inset: 0, zIndex: 60, background: 'var(--bgp)', display: 'flex', justifyContent: 'center' },
   frame: { position: 'relative', height: '100dvh', width: 'min(100vw, 62dvh)', overflow: 'hidden' },
   canvas: { width: '100%', height: '100%', display: 'block' },
-  line: { position: 'absolute', left: 16, right: 16, bottom: 88, margin: 0, textAlign: 'center', fontFamily: '"DM Serif Display", Georgia, serif', fontSize: 28, lineHeight: 1.2, color: 'var(--tx)', pointerEvents: 'none' },
+  line: { position: 'absolute', left: 16, right: 16, top: 48, textShadow: '0 0 8px var(--bgc), 0 0 8px var(--bgc), 0 0 16px var(--bgc)', margin: 0, textAlign: 'center', fontFamily: '"DM Serif Display", Georgia, serif', fontSize: 28, lineHeight: 1.2, color: 'var(--tx)', pointerEvents: 'none' },
   stop: { position: 'absolute', bottom: 24, left: 16 },
   panel: { position: 'absolute', left: 24, right: 24, top: '50%', transform: 'translateY(-50%)', background: 'var(--bgc)', border: '1px solid var(--bd)', borderRadius: 12, padding: 24, display: 'flex', flexDirection: 'column', gap: 16, zIndex: 62 },
   low: { top: 'auto', bottom: 24, transform: 'none' },

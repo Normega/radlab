@@ -172,3 +172,34 @@ Changes from the design, all small:
 **On Norm's saved recordings** (movement numbers from ten sessions, played as someone who never sees the gates): Go lit in all ten, 24 to 37 s from the start of the breathing trace. Sitting still it then stayed lit 80 to 100% of the time; in the two Moving sessions, about a third. In sessions without large movements the course had 5 to 7 gates a minute and nothing in sight for 6 to 44% of the time, mostly around holds.
 
 **Not known:** how the new first screen does live, and whether gates this close feel like steering.
+
+## Version 0.4 (2026-12-30): a softer duck, and a pond that answers sitting still
+
+**Asked for by Norm:** a game as engaging as it can be with the camera's view of the breath coming first, and even less acceleration up and down. Opus and Fable each wrote a design without seeing the other's. Both said the same: the fun way to fly should be the way the camera reads best. This version is the first two of six steps. Norm said to build it before anyone had sent numbers from 0.3.
+
+**Softer duck**
+
+- Two smoothings instead of one, and a usual breath crosses less of the sky (about 0.7 instead of all of it). More smoothing alone cut the sharpest pushes by only a quarter, because the game then stretched the movement back out.
+- On ten recordings, the sharpest pushes (95th percentile) of Gentle are 48% of those in 0.3. Floaty is 35%. Quick is now close to the old Gentle (88%). The old Quick is gone.
+- The cost is delay: Gentle now answers in about 0.65 s, not 0.36 s. Gates are placed later to match.
+
+**Holding pays less**
+
+- After a pause 1 s longer than the player's own usual pause (from the first six breaths, then fixed), the duck drifts to the middle. Any breath takes it up or down again, and the drift never works against the breath.
+- The heights needed no longer overlap: over 0.53, 0.57, 0.62; under 0.47, 0.43, 0.38. A duck parked in the middle clears nothing. In 0.3 it cleared a third.
+- An invented player who moves quickly and then waits clears, in 0.3 and 0.4: 97 and 96% with short waits, 91 and 80%, 90 and 68%, 96 and 74% with the longest. So holding still works to a degree.
+
+**The pond**
+
+- Sitting still while breathing clears the water to a mirror in 20 s. Then an animal comes out now and then: otter, swan, fawn, turtle, frog, a leaping fish. The end screen names them.
+- A movement breaks the mirror in about a second, the animal slips away, and the ducklings scatter. They swim back one at a time once the breath is found. None is lost and no count drops.
+- A long held breath dulls the mirror and brings nothing out. It scatters nobody.
+- Every duckling now shows: the newest fly behind, the rest swim below. Before, only about five fitted on the screen.
+
+**Simulated** (8 flights per cell, Gentle, usual breath 3.5 to 8.5 s): careful players clear 89 to 91%, clumsy 62 to 72%; ignoring 54 to 57% and 39 to 44%; luck 31 to 35%. This is a little harder than 0.3 (93 to 96% and 65 to 79%). The mark in the steering test was lowered from 88 to 84% for this. Breaths 1 to 10% longer than at the start.
+
+**On ten recordings** (played as someone who never sees the gates): the duck was drifting 0 to 7% of the time in most sessions and 11 to 23% in those with holds or moves. The pond was a mirror for 57 to 85% of the time in the steady, small and Changing pace sessions, and never in Moving or Changing position.
+
+**Watch for:** the drift teaching people never to pause (take it out if pauses or breath length change by more than 15% over the first three flights); people going stiff to please the pond; whether the longer delay is noticed.
+
+**Next, in order:** four ponds with a landing between; islands passed on either side; take off with the flock (three cued wingbeats, a check of the camera in every flight); mist. **Left out on purpose:** trails to follow (a pacer drawn as a curve), rising speed, leaderboards, points for slow or deep breaths.

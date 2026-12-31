@@ -4,12 +4,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createLiveBreath } from '../shared/breath/liveBreath.js'
 import { createBreather } from './breather.js'
-import { createFlight, createResponse, GATES, HALF_W, KINDS, OVER, UNDER } from './flight.js'
+import { createFlight, createResponse, DUCKS, GATES, GUESTS, HALF_W, KINDS, OVER, UNDER } from './flight.js'
 
 const DT = 0.05
 // at(t, { flight, player, live }) may change the player, or return a reason the camera cannot be believed
 function fly({ at = () => null, maxS = 900, ...o } = {}) {
-  const live = createLiveBreath(), flight = createFlight({ seed: o.seed ?? 1, soft: o.soft, open: o.open }), player = createBreather(o), log = []
+  const live = createLiveBreath(), flight = createFlight({ seed: o.seed ?? 1, duck: o.duck, open: o.open }), player = createBreather(o), log = []
   let t = 0
   while (flight.phase !== 'done' && t < maxS) {
     t += DT
@@ -17,7 +17,7 @@ function fly({ at = () => null, maxS = 900, ...o } = {}) {
     const v = player.step(t, DT, flight.ahead(t * 1000))
     if (said !== 'dark') live.push(t * 1000, v, 1, why)
     flight.step(t * 1000, { live, fresh: said !== 'dark' })
-    log.push({ t, phase: flight.phase, mode: flight.mode, h: flight.h, air: flight.air, x: flight.x, judged: flight.judged, ahead: flight.ahead(t * 1000).length, stuck: flight.stuck })
+    log.push({ t, mirror: flight.mirror, flock: flight.flock, guest: flight.guest?.kind, left: !!flight.guest?.left, phase: flight.phase, mode: flight.mode, h: flight.h, air: flight.air, x: flight.x, judged: flight.judged, ahead: flight.ahead(t * 1000).length, stuck: flight.stuck })
   }
   return { ...flight.summary(), flight, player, live, log, t }
 }
@@ -29,7 +29,7 @@ test('someone who steers clears far more than someone who ignores the gates', ()
     const S = [], I = []
     for (let seed = 1; seed <= 6; seed++) { S.push(fly({ T, seed })); I.push(fly({ T, seed, steer: false })) }
     assert.ok(S.every(r => r.judged === GATES), `${T} s: all the gates`)
-    assert.ok(mean(S.map(share)) > 0.88, `${T} s steering ${mean(S.map(share))}`)
+    assert.ok(mean(S.map(share)) > 0.84, `${T} s steering ${mean(S.map(share))}`)
     assert.ok(mean(S.map(share)) - mean(I.map(share)) > 0.2, `${T} s ignoring ${mean(I.map(share))}`)
   }
 })
@@ -98,10 +98,10 @@ test('gates appear at least a breath ahead, nearly all off screen, and arrive wh
   for (const p of placed.values()) assert.ok(Math.abs(p.at - p.due) < 700, `${p.at - p.due} ms from when it was due`)
 })
 
-test('holding the breath keeps the duck level, then lands it; no gate is judged and none is lost', () => {
+test('holding the breath lets the duck drift to the middle, then lands it; no gate is judged and none is lost', () => {
   let from = null, judged = 0
   const r = fly({ at: (t, { flight, player }) => {
-    if (from == null && flight.judged === 7 && flight.h > 0.8) { from = t; player.set({ hold: 20 }); judged = flight.judged }
+    if (from == null && flight.judged >= 7 && flight.h > 0.75) { from = t; player.set({ hold: 20 }); judged = flight.judged }
     return null
   } })
   assert.ok(from != null)
@@ -109,7 +109,9 @@ test('holding the breath keeps the duck level, then lands it; no gate is judged 
   assert.ok(during.every(q => q.mode === 'still' && q.ahead === 0))
   assert.equal(during.at(-1).judged - during[0].judged, 0)
   assert.ok(during[0].judged - judged <= 1)
-  assert.ok(Math.abs(r.log.find(q => q.t > from + 9).h - r.log.find(q => q.t > from + 2.5).h) < 0.15, 'level')
+  assert.ok(Math.abs(r.log.find(q => q.t > from + 6).h - 0.5) < 0.08, 'in the middle')
+  const held = r.log.filter(q => q.t > from + 1 && q.t < from + 6).map(q => q.h)
+  assert.ok(held.every((h, i) => !i || h - held[i - 1] < 0.01), 'eases down, never up')
   assert.ok(r.log.find(q => q.t > from + 9).air > 0.95, 'still up at 9 s')
   assert.ok(r.log.find(q => q.t > from + 13).air < 0.1, 'on the water soon after 10 s')
   assert.equal(r.judged, GATES)
@@ -193,29 +195,58 @@ test('stop: gates are given back and it takes off again on the next in-breath', 
   assert.equal(r.judged, GATES)
 })
 
-test('a softer duck bobs less on quick small breaths, and a usual breath still fills the sky', () => {
-  const swing = (soft, P, size) => {
-    const r = createResponse(soft), H = []
+test('a softer duck is pushed up and down less, and bobs less on quick small breaths', () => {
+  const swing = (duck, P, size) => {
+    const r = createResponse(duck), H = []
     for (let t = 0; t < 40; t += DT) { const y = r.step(0.47 + size * 0.5 * Math.sin(2 * Math.PI * t / P), DT, 4.5); if (t > 20) H.push(y) }
-    return Math.max(...H) - Math.min(...H)
+    return { travel: Math.max(...H) - Math.min(...H), push: Math.max(...H.map((h, i) => i > 1 ? Math.abs(h - 2 * H[i - 1] + H[i - 2]) / DT ** 2 : 0)) }
   }
-  assert.ok(swing(0.4, 2, 0.5) < 0.8 * swing(0, 2, 0.5), `${swing(0.4, 2, 0.5)} of ${swing(0, 2, 0.5)}`)
-  assert.ok(swing(0.7, 2, 0.5) < swing(0.4, 2, 0.5))
-  for (const soft of [0.4, 0.7]) assert.ok(Math.abs(swing(soft, 4.5, 0.8) - 0.8) < 0.08, `${swing(soft, 4.5, 0.8)}`)
+  for (const [P, size] of [[4.5, 1], [2, 0.5]]) {
+    const [q, g, f] = Object.keys(DUCKS).map(d => swing(d, P, size))
+    assert.ok(g.push < 0.75 * q.push && f.push < 0.9 * g.push, `${P} s: ${q.push} ${g.push} ${f.push}`)
+    assert.ok(g.travel < q.travel && f.travel < g.travel)
+  }
+  assert.ok(swing('Gentle', 4.5, 1).travel > 0.5, 'a usual breath still crosses the sky')
 })
 
 test('every duck can be steered', () => {
-  for (const soft of [0, 0.4, 0.7]) {
+  for (const duck of Object.keys(DUCKS)) {
     const S = [], I = []
-    for (let seed = 1; seed <= 6; seed++) { S.push(share(fly({ seed, soft }))); I.push(share(fly({ seed, soft, steer: false }))) }
-    assert.ok(mean(S) > 0.85 && mean(S) - mean(I) > 0.2, `${soft}: ${mean(S)} ${mean(I)}`)
+    for (let seed = 1; seed <= 6; seed++) { S.push(share(fly({ seed, duck }))); I.push(share(fly({ seed, duck, steer: false }))) }
+    assert.ok(mean(S) > 0.8 && mean(S) - mean(I) > 0.2, `${duck}: ${mean(S)} ${mean(I)}`)
   }
+})
+
+test('no one height clears both sides, so a duck parked in the middle clears nothing', () => {
+  assert.ok(Math.min(...OVER) > 0.5 && Math.max(...UNDER) < 0.5)
+})
+
+test('sitting still and breathing clears the pond and brings animals; a movement breaks it, and all come back', () => {
+  let from = null
+  const r = fly({ seed: 3, at: (t, { flight }) => {
+    if (from == null && flight.judged >= 12 && flight.guest && !flight.guest.left) from = t
+    return from != null && t < from + 5 ? 'Moving' : null
+  } })
+  const at = (s) => r.log.find(q => q.t > from + s)
+  assert.ok(at(-1).mirror === 1 && at(-1).flock === 1)
+  assert.ok(at(3).mirror < 0.05 && at(3).flock < 0.05 && (at(3).left || !at(3).guest))
+  assert.ok(at(30).flock === 1 && at(45).mirror === 1)
+  assert.ok(r.guests.length >= 3 && r.guests.every(k => GUESTS.includes(k)))
+  assert.equal(r.flight.cleared, r.log.length ? r.cleared : 0)
+})
+
+test('the mirror is for breathing: a held breath dulls it and brings no animal out', () => {
+  let from = null
+  const r = fly({ at: (t, { flight, player }) => { if (from == null && flight.judged >= 7 && flight.mirror === 1) { from = t; player.set({ hold: 20 }) } return null } })
+  assert.ok(r.log.find(q => q.t > from + 14).mirror < 0.1)
+  assert.ok(r.log.filter(q => q.t > from + 11 && q.t < from + 20).every(q => !q.guest || q.left))
+  assert.ok(r.log.filter(q => q.t > from && q.t < from + 20).every(q => q.flock === 1), 'a held breath scatters nobody')
 })
 
 test('gates come sooner than the usual turn about as often as later', () => {
   let sum = 0, n = 0
   for (let seed = 1; seed <= 8; seed++) {
-    const r = fly({ seed, soft: 0, steer: false, noise: 0.02 }), H = r.log
+    const r = fly({ seed, duck: 'Quick', steer: false, noise: 0.02 }), H = r.log
     for (const g of r.flight.record) {                    // the nearest top (over) or bottom (under) to where the gate stood
       const near = H.filter(q => Math.abs(q.x - g.x) < 0.19), best = near.reduce((a, q) => (g.side > 0 ? q.h > a.h : q.h < a.h) ? q : a)
       sum += (g.x - best.x) / 0.375; n++

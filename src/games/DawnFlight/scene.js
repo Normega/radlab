@@ -1,13 +1,15 @@
 // Draws a flight (flight.js) on a canvas, W x H in CSS px. Over and under are told
 // by shape: reeds, rocks and a heron stand in the water; willow, wisteria and lanterns
-// hang from the top. All narrow towards the tip, and the tip of each is drawn where the duck's belly or head must be, so what you see is what counts.
+// hang from the top. The pond is a mirror while the flight's `mirror` is up, and an
+// animal comes out on it. The newest ducklings fly behind; the rest swim along below.
+// All obstacles narrow towards the tip, and the tip of each is drawn where the duck's belly or head must be, so what you see is what counts.
 import { BREATH_W, DUCK_X, HALF_W } from './flight.js'
 
 const C = {
   sky: ['#F3BFD3', '#FBE3EA', '#FFEBDD'], sun: '#FFF6EC', far: '#E3B4C8', near: '#CE98B4',
   water: ['#E7BED0', '#B98FB0'], glint: 'rgba(255,255,255,.55)',
   dark: '#3A2840', leaf: '#4A3550', line: '#2B2030', duck: '#FFFFFF', wing: '#F1E9EE', beak: '#E58A2F', chick: '#F9DC7C',
-  stone: '#6B5670', moss: '#8A7A9C', bird: '#7C6A8C', bloom: '#8E6BB0', paper: '#F2A65A', lit: '#FFD9A0',
+  stone: '#6B5670', moss: '#8A7A9C', bird: '#7C6A8C', bloom: '#8E6BB0', paper: '#F2A65A', lit: '#FFD9A0', fur: '#7A5648', fawn: '#C98F62', pad: '#6F9277', shell: '#5F7560', scale: '#D98E8E',
 }
 const ease = (x) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c) }
 const noise = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s) }
@@ -35,19 +37,6 @@ export function drawScene(ctx, W, H, f, t, { calm = false } = {}) {
   shore(ctx, W, G.water, x0 * 0.12, 0.07 * H, C.far, 3)
   shore(ctx, W, G.water, x0 * 0.3, 0.04 * H, C.near, 11)
 
-  // water, with slow glints that show the way it flies
-  const wat = ctx.createLinearGradient(0, G.water, 0, H)
-  C.water.forEach((c, i) => wat.addColorStop(i, c))
-  ctx.fillStyle = wat; ctx.fillRect(0, G.water, W, H - G.water)
-  ctx.strokeStyle = C.glint; ctx.lineCap = 'round'
-  for (let i = 0; i < 26; i++) {
-    const deep = noise(i + 1), y = G.water + 6 + deep * (H - G.water - 10), len = (0.03 + 0.08 * deep) * W
-    const px = (((noise(i + 40) * 1.4 - x0 * (0.6 + 0.8 * deep)) % 1.4 + 1.4) % 1.4 - 0.2) * W
-    ctx.lineWidth = 1 + 1.6 * deep; ctx.globalAlpha = 0.35 + 0.4 * noise(i + 80)
-    ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px + len, y); ctx.stroke()
-  }
-  ctx.globalAlpha = 1
-
   for (const g of f.gates) {
     const px = X(g.x)
     if (px < -0.3 * W || px > 1.2 * W) continue
@@ -61,24 +50,136 @@ export function drawScene(ctx, W, H, f, t, { calm = false } = {}) {
     ctx.globalAlpha = 1
   }
 
-  // the line of ducklings, newest first, each where the duck was
-  const size = 0.4 * G.duck, joining = ease((t - f.joinedAt) / 1600), gap = 0.75 * size / W
-  for (let i = Math.min(f.cleared, 12) - 1; i >= 0; i--) {
-    const back = (0.42 * G.duck + 0.4 * size) / W + (i + joining - 1) * gap, grown = i === 0 ? joining : 1
-    if (back * W > DUCK_X * W + size) continue
-    const p = along(f.path, x0 - back) ?? { h: f.h, air: f.air }, air = Math.min(p.air, f.air) * (i === 0 ? joining : 1)
-    chick(ctx, X(x0 - back), G.y(p.h, air) + 0.1 * G.duck, size * (0.4 + 0.6 * grown), s * 2 + i, air)
-  }
-
+  // the newest ducklings fly behind the duck, each where it was
+  const size = 0.4 * G.duck, joining = ease((t - f.joinedAt) / 1600), gap = 0.75 * size / W, near = (0.42 * G.duck + 0.4 * size) / W
+  const flying = Math.min(f.cleared, Math.max(1, Math.floor((DUCK_X - near) / gap + 1.4)))
   const asleep = f.phase === 'finding' && f.air < 0.1
   const old = along(f.path, x0 - 0.03 * BREATH_W), rise = old ? f.h - old.h : 0
   const y = G.y(f.h, f.air), bob = f.air < 0.5 && !calm ? Math.sin(s * 1.3) * 1.6 : 0
-  shadow(ctx, W * DUCK_X, G.water + 0.1 * G.duck, G.duck, 1 - 0.7 * f.air * Math.max(0, Math.min(1, f.h)))
-  duck(ctx, W * DUCK_X, y + bob, G.duck, { tilt: -Math.max(-0.22, Math.min(0.22, rise * 1.6)) * f.air, air: f.air, flap: calm ? 0.3 : Math.sin(s * 5.2) * (rise > 0.01 ? 1 : 0.45), asleep })
+  const birds = () => {
+    for (let i = flying - 1; i >= 0; i--) {
+      const back = near + (i + joining - 1) * gap, grown = i === 0 ? joining : 1, home = ease(f.flock * (flying + 1) - i)
+      const q = along(f.path, x0 - back) ?? { h: f.h, air: f.air }, air = Math.min(q.air, f.air) * (i === 0 ? joining : 1)
+      const cx = X(x0 - back) - (1 - home) * (0.2 + 0.3 * noise(i + 60)) * G.duck, cy = G.y(q.h, air) + 0.1 * G.duck + (1 - home) * (0.1 + 0.3 * noise(i + 70)) * G.duck
+      chick(ctx, cx, cy, size * (0.4 + 0.6 * grown), s * 2 + i, air)
+    }
+    duck(ctx, W * DUCK_X, y + bob, G.duck, { tilt: -Math.max(-0.22, Math.min(0.22, rise * 1.6)) * f.air, air: f.air, flap: calm ? 0.3 : Math.sin(s * 5.2) * (rise > 0.01 ? 1 : 0.45), asleep })
+  }
+  birds()
+
+  const mirror = ease(f.mirror), deep = H - G.water
+  // water: what stands above it, upside down, as clear as the pond is still; slow glints show
+  // the way it flies
+  const wat = ctx.createLinearGradient(0, G.water, 0, H)
+  C.water.forEach((c, i) => wat.addColorStop(i, c))
+  ctx.fillStyle = wat; ctx.fillRect(0, G.water, W, H - G.water)
+  if (mirror > 0.02) {
+    const k = ctx.getTransform().a, up = Math.min(G.water, deep / 0.45)
+    ctx.save(); ctx.globalAlpha = 0.62 * mirror; ctx.translate(0, G.water); ctx.scale(1, -1)
+    ctx.drawImage(ctx.canvas, 0, (G.water - up) * k, W * k, up * k, 0, -deep, W, deep)
+    ctx.restore()
+  }
+  ctx.strokeStyle = C.glint; ctx.lineCap = 'round'
+  for (let i = 0; i < 26; i++) {
+    const d = noise(i + 1), y = G.water + 6 + d * (deep - 10), len = (0.03 + 0.08 * d) * W
+    const px = (((noise(i + 40) * 1.4 - x0 * (0.6 + 0.8 * d)) % 1.4 + 1.4) % 1.4 - 0.2) * W
+    ctx.lineWidth = 1 + 1.6 * d; ctx.globalAlpha = (0.35 + 0.4 * noise(i + 80)) * (1 - 0.75 * mirror)
+    ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px + len, y); ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+
+  // rings on the water when a movement breaks the mirror
+  if (!calm && f.mode === 'lost' && f.flock > 0) {
+    ctx.lineWidth = 2
+    for (let i = 0; i < 4; i++) {
+      const u = (1 - f.flock) * (0.6 + 0.4 * noise(i + 5))
+      ctx.globalAlpha = 0.8 * (1 - u); ctx.beginPath(); ctx.ellipse(W * (0.12 + 0.2 * i), G.water + (0.25 + 0.4 * noise(i + 3)) * deep, 8 + 70 * u, 3 + 16 * u, 0, 0, 7); ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+
+  if (f.guest) {
+    const g = f.guest, there = ease((t - g.born) / 1500) * (g.left ? 1 - ease((t - g.left) / 900) : 1), D = 0.62 * G.duck
+    const gx = (g.spot - 0.35 * (x0 - g.x)) * W
+    if (there > 0 && gx > -D) {
+      ctx.save(); ctx.globalAlpha = there; ctx.lineWidth = 2.5; ctx.lineJoin = ctx.lineCap = 'round'; ctx.strokeStyle = C.line
+      ctx.translate(gx, g.kind === 'fawn' ? G.water - 0.012 * H : G.water + 0.16 * deep + (1 - there) * 0.2 * D); ctx.scale(D / 100, D / 100); ctx.lineWidth = 4
+      ANIMAL[g.kind](ctx, calm ? 0 : s)
+      ctx.restore()
+    }
+  }
+
+  // every other duckling swims along below, so that the last one shows as much as the first
+  const swim = f.cleared - flying, small = Math.max(14, 0.25 * G.duck), across = Math.max(6, Math.floor(0.9 * W / (1.25 * small)))
+  for (let i = 0; i < swim; i++) {
+    const row = Math.floor(i / across), col = i % across, home = ease(f.flock * (swim + 1) - i), fresh = i === swim - 1 ? joining : 1
+    const px = W * 0.05 + (col + 0.5 + (row % 2) * 0.4) * 1.25 * small, py = G.water + 0.34 * deep + row * 0.72 * small
+    const out = 1 - home, a = 6.283 * noise(i + 21)
+    chick(ctx, px * fresh - (1 - fresh) * small + out * Math.cos(a) * 0.16 * W, py + out * Math.sin(a) * 0.12 * deep + (calm ? 0 : Math.sin(s * 1.4 + i * 1.7) * 1.2), small, s * 2 + i, 0)
+  }
+
+  shadow(ctx, W * DUCK_X, G.water + 0.1 * G.duck, G.duck, (1 - 0.7 * f.air * Math.max(0, Math.min(1, f.h))) * (1 - 0.6 * mirror))
+  if (f.air < 0.95) birds()                                       // on the water, in front of it
   if (asleep) {
     ctx.fillStyle = C.dark; ctx.font = `${Math.round(0.24 * G.duck)}px "DM Serif Display", Georgia, serif`
     ctx.fillText('z', W * DUCK_X + 0.55 * G.duck, y - 0.45 * G.duck); ctx.fillText('z', W * DUCK_X + 0.7 * G.duck, y - 0.7 * G.duck)
   }
+}
+
+// ── The animals of still water ── each about 100 wide, standing or floating at 0, 0
+const fillStroke = (ctx, c) => { ctx.fillStyle = c; ctx.fill(); ctx.stroke() }
+const eye = (ctx, x, y) => { ctx.fillStyle = C.line; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill() }
+const ANIMAL = {
+  otter(ctx, s) {                                                 // on its back, paws on its chest
+    ctx.rotate(0.03 * Math.sin(s))
+    ctx.beginPath(); ctx.moveTo(38, -2); ctx.quadraticCurveTo(62, -10, 70, 0); ctx.quadraticCurveTo(56, 8, 36, 6); fillStroke(ctx, C.fur)
+    ctx.beginPath(); ctx.ellipse(4, 0, 42, 15, 0, 0, 7); fillStroke(ctx, C.fur)
+    ctx.beginPath(); ctx.ellipse(4, -5, 26, 8, 0, 0, 7); ctx.fillStyle = C.fawn; ctx.fill()
+    ctx.beginPath(); ctx.arc(-42, -10, 17, 0, 7); fillStroke(ctx, C.fur)
+    ctx.beginPath(); ctx.ellipse(-46, -13, 9, 7, 0, 0, 7); ctx.fillStyle = C.paper; ctx.globalAlpha *= 0.7; ctx.fill(); ctx.globalAlpha /= 0.7
+    eye(ctx, -37, -17); eye(ctx, -51, -18); ctx.beginPath(); ctx.arc(-45, -14, 2.6, 0, 7); ctx.fill()
+    for (const x of [-8, 6]) { ctx.beginPath(); ctx.ellipse(x, -13, 5, 7, 0.3, 0, 7); fillStroke(ctx, C.fur) }
+  },
+  swan(ctx, s) {
+    ctx.translate(0, Math.sin(s * 0.8))
+    ctx.beginPath(); ctx.moveTo(-30, -4); ctx.quadraticCurveTo(-20, 16, 22, 12); ctx.quadraticCurveTo(50, 6, 54, -20); ctx.quadraticCurveTo(28, -26, 6, -18); ctx.quadraticCurveTo(-14, -16, -30, -4); fillStroke(ctx, C.duck)
+    const neck = () => { ctx.beginPath(); ctx.moveTo(-22, 0); ctx.bezierCurveTo(-48, -22, -8, -46, -30, -62); ctx.stroke() }
+    ctx.lineWidth = 15; neck(); ctx.lineWidth = 8; ctx.strokeStyle = C.duck; neck(); ctx.lineWidth = 4; ctx.strokeStyle = C.line
+    ctx.beginPath(); ctx.ellipse(-34, -64, 11, 8, -0.2, 0, 7); fillStroke(ctx, C.duck)
+    ctx.beginPath(); ctx.moveTo(-44, -66); ctx.lineTo(-58, -58); ctx.lineTo(-42, -58); ctx.closePath(); fillStroke(ctx, C.beak); eye(ctx, -36, -66)
+  },
+  fawn(ctx, s) {
+    for (const x of [-22, -12, 16, 26]) { ctx.beginPath(); ctx.moveTo(x, -34); ctx.lineTo(x + 1, 0); ctx.stroke() }
+    ctx.beginPath(); ctx.ellipse(2, -42, 34, 16, 0, 0, 7); fillStroke(ctx, C.fawn)
+    ctx.beginPath(); ctx.moveTo(-20, -46); ctx.lineTo(-38, -78); ctx.lineTo(-24, -82); ctx.lineTo(-10, -54); ctx.closePath(); fillStroke(ctx, C.fawn)
+    const n = 3 * Math.sin(s * 0.7)
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(-30 + d * 13, -96 + n, 10, 5, d * -0.5, 0, 7); fillStroke(ctx, C.fawn) }
+    ctx.beginPath(); ctx.ellipse(-34, -84 + n, 15, 10, -0.35, 0, 7); fillStroke(ctx, C.fawn); eye(ctx, -34, -87 + n); eye(ctx, -47, -80 + n)
+    ctx.fillStyle = C.duck; for (const [x, y] of [[-8, -48], [4, -51], [15, -47], [0, -42], [22, -41]]) { ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 7); ctx.fill() }
+  },
+  turtle(ctx, s) {
+    ctx.beginPath(); ctx.ellipse(4, 12, 58, 9, 0, 0, 7); fillStroke(ctx, C.fur)                          // a log
+    ctx.beginPath(); ctx.ellipse(-34 - 2 * Math.sin(s * 0.6), -10, 13, 9, -0.3, 0, 7); fillStroke(ctx, C.pad); eye(ctx, -39 - 2 * Math.sin(s * 0.6), -13)
+    for (const x of [-14, 22]) { ctx.beginPath(); ctx.ellipse(x, 4, 8, 5, 0, 0, 7); fillStroke(ctx, C.pad) }
+    ctx.beginPath(); ctx.moveTo(-26, 2); ctx.quadraticCurveTo(-20, -36, 6, -36); ctx.quadraticCurveTo(32, -36, 36, 2); ctx.closePath(); fillStroke(ctx, C.shell)
+    ctx.beginPath(); ctx.moveTo(-8, -32); ctx.lineTo(-10, 1); ctx.moveTo(18, -33); ctx.lineTo(20, 1); ctx.moveTo(-21, -14); ctx.lineTo(31, -14); ctx.stroke()
+  },
+  frog(ctx, s) {
+    ctx.beginPath(); ctx.moveTo(0, 6); ctx.ellipse(0, 6, 54, 12, 0, 0.25, 6.1); ctx.closePath(); fillStroke(ctx, C.pad)
+    const p = 1 + 0.05 * Math.sin(s * 3)
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(d * 22, -4, 12, 8, d * 0.4, 0, 7); fillStroke(ctx, C.leaf) }
+    ctx.beginPath(); ctx.ellipse(0, -13, 24, 17 * p, 0, 0, 7); fillStroke(ctx, C.pad)
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(d * 12, -30, 7.5, 0, 7); fillStroke(ctx, C.pad); eye(ctx, d * 12, -31) }
+    ctx.beginPath(); ctx.moveTo(-13, -14); ctx.quadraticCurveTo(0, -6, 13, -14); ctx.stroke()
+  },
+  fish(ctx, s) {                                                  // up out of the water and back, with a ring where it goes in
+    const u = (s % 3.4) / 1.5, up = u < 1
+    ctx.strokeStyle = C.glint; ctx.beginPath(); const w = up ? u : Math.min(1, u - 1); ctx.ellipse(up ? -30 : 30, 6, 10 + 26 * w, 3 + 7 * w, 0, 0, 7); ctx.stroke(); ctx.strokeStyle = C.line
+    if (!up && s) return
+    ctx.translate(-30 + 60 * u, 4 - 190 * u * (1 - u)); ctx.rotate(-1.1 + 2.2 * u)
+    ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-34, -11); ctx.lineTo(-32, 11); ctx.closePath(); fillStroke(ctx, C.scale)
+    ctx.beginPath(); ctx.ellipse(0, 0, 22, 11, 0, 0, 7); fillStroke(ctx, C.scale); eye(ctx, 12, -3)
+  },
 }
 
 // path is in order of x: the last point at or before wx
